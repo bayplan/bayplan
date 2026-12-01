@@ -472,7 +472,9 @@
       "MemoryPressure": "Speicherdruck",
       "DiskPressure": "Festplattendruck",
       "PIDPressure": "PID-Druck",
-      "NetworkUnavailable": "Netzwerk nicht verfügbar"
+      "NetworkUnavailable": "Netzwerk nicht verfügbar",
+      "FluxNotReady": "Flux-Objekt fehlerhaft",
+      "GitOpsSyncFailed": "GitOps-Synchronisation fehlgeschlagen"
     },
     "usageTitle": "Tatsächliche Nutzung",
     "usageHint": "metrics-server, alle 30 s aktualisiert",
@@ -1010,7 +1012,8 @@
       "result": "Ergebnis",
       "empty": "Es wurde noch nichts gesendet."
     },
-    "insecure": "TLS-Zertifikat des Webhooks nicht prüfen (nur für Testumgebungen)"
+    "insecure": "TLS-Zertifikat des Webhooks nicht prüfen (nur für Testumgebungen)",
+    "kindGitOpsSource": "GitOps-Quelle (Bayplan)"
   },
   "registries": {
     "title": "Image-Registries",

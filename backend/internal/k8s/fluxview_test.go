@@ -248,3 +248,34 @@ status: {conditions: [{type: Ready, status: "False", message: "auth failed for h
 		t.Fatalf("credentials leaked: %+v", r)
 	}
 }
+
+// A failing Flux object is a problem; healthy, reconciling (Unknown) and
+// suspended ones are not.
+func TestFluxIssue(t *testing.T) {
+	k, _ := fluxKindFor("kustomizations")
+	mk := func(ready string, suspend bool) *unstructured.Unstructured {
+		u := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "kustomize.toolkit.fluxcd.io/v1", "kind": "Kustomization",
+			"metadata": map[string]any{"name": "apps", "namespace": "flux-system"},
+			"spec":     map[string]any{"suspend": suspend},
+			"status": map[string]any{"conditions": []any{map[string]any{
+				"type": "Ready", "status": ready, "reason": "BuildFailed", "message": "kustomize build failed",
+				"lastTransitionTime": "2026-12-01T10:00:00Z",
+			}}},
+		}}
+		return u
+	}
+	is := FluxIssue(k, mk("False", false))
+	if is == nil || is.Reason != ReasonFluxNotReady || is.Kind != "Kustomization" || is.Namespace != "flux-system" ||
+		is.Detail != "BuildFailed: kustomize build failed" || !is.Since.Equal(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)) {
+		t.Fatalf("issue: %+v", is)
+	}
+	for _, c := range []struct {
+		ready   string
+		suspend bool
+	}{{"True", false}, {"Unknown", false}, {"False", true}} {
+		if FluxIssue(k, mk(c.ready, c.suspend)) != nil {
+			t.Fatalf("ready=%s suspend=%v must not be an issue", c.ready, c.suspend)
+		}
+	}
+}

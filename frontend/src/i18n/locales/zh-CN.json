@@ -472,7 +472,9 @@
       "MemoryPressure": "内存压力",
       "DiskPressure": "磁盘压力",
       "PIDPressure": "PID 压力",
-      "NetworkUnavailable": "网络不可用"
+      "NetworkUnavailable": "网络不可用",
+      "FluxNotReady": "Flux 对象失败",
+      "GitOpsSyncFailed": "GitOps 同步失败"
     },
     "usageTitle": "实际用量",
     "usageHint": "metrics-server，每 30 秒刷新",
@@ -1010,7 +1012,8 @@
       "result": "结果",
       "empty": "尚未发送任何通知。"
     },
-    "insecure": "不验证 webhook 的 TLS 证书（仅限实验环境）"
+    "insecure": "不验证 webhook 的 TLS 证书（仅限实验环境）",
+    "kindGitOpsSource": "GitOps 源（Bayplan）"
   },
   "registries": {
     "title": "镜像仓库",

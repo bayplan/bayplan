@@ -270,10 +270,21 @@ var KnownReasons = []string{
 	"Pending", "NotReady", "Unknown", "Terminating", "Failed",
 	"RolloutIncomplete", "RolloutStalled", "Unavailable", "Paused",
 	"Cordoned", "MemoryPressure", "DiskPressure", "PIDPressure", "NetworkUnavailable",
+	k8s.ReasonFluxNotReady, ReasonGitOpsSyncFailed,
 }
 
 // KnownKinds are the kinds that can have problems.
-var KnownKinds = []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "Node", KindCluster}
+var KnownKinds = []string{"Pod", "Deployment", "StatefulSet", "DaemonSet", "Node", KindCluster,
+	"Kustomization", "HelmRelease", "GitRepository", "OCIRepository", "HelmRepository", KindGitOpsSource}
+
+// KindGitOpsSource and ReasonGitOpsSyncFailed are the synthetic problem of a
+// Bayplan GitOps source whose last sync failed: like the disconnected
+// cluster, it is not a Kubernetes resource but it is "Git not reaching the
+// cluster", which the team wants to hear about.
+const (
+	KindGitOpsSource       = "GitOpsSource"
+	ReasonGitOpsSyncFailed = "GitOpsSyncFailed"
+)
 
 // IssueKey identifies a problem stably across ticks.
 func IssueKey(clusterID int64, i k8s.Issue) string {

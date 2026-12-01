@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -451,6 +452,15 @@ func (h *GitOpsHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 		h.Logger.Error("gitops.webhook", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
+	}
+	// A push to another branch (or a tag) changes nothing this source
+	// applies: no clone. A body that does not say syncs, as before.
+	if branches, known := gitops.WebhookBranches(body); known {
+		src, err := h.Rec.Get(r.Context(), sid)
+		if err == nil && !slices.Contains(branches, src.Branch) {
+			writeJSON(w, http.StatusAccepted, map[string]string{"ignored": "the push is not for branch " + src.Branch})
+			return
+		}
 	}
 	go func() {
 		_, _ = h.Rec.Sync(context.WithoutCancel(r.Context()), sid, "webhook")

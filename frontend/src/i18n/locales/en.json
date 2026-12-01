@@ -472,7 +472,9 @@
       "MemoryPressure": "Memory pressure",
       "DiskPressure": "Disk pressure",
       "PIDPressure": "PID pressure",
-      "NetworkUnavailable": "Network unavailable"
+      "NetworkUnavailable": "Network unavailable",
+      "FluxNotReady": "Flux object failing",
+      "GitOpsSyncFailed": "GitOps sync failed"
     },
     "usageTitle": "Actual usage",
     "usageHint": "metrics-server, refreshed every 30 s",
@@ -1010,7 +1012,8 @@
       "result": "Result",
       "empty": "Nothing has been sent yet."
     },
-    "insecure": "Do not verify the webhook TLS certificate (lab only)"
+    "insecure": "Do not verify the webhook TLS certificate (lab only)",
+    "kindGitOpsSource": "GitOps source (Bayplan)"
   },
   "registries": {
     "title": "Image registries",
