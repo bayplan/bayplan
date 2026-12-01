@@ -341,7 +341,7 @@
     "hostKeyUnverified": "未検証のホスト",
     "kustomize": "Kustomize でビルド（パス内の kustomization.yaml）",
     "prune": "Prune",
-    "pruneHint": "Prune：適用したオブジェクトに bayplan.io/gitops-source ラベルを付け、同期が成功するたびに、そのラベルを持ちリポジトリにもう存在しないものをクラスターから削除します。",
+    "pruneHint": "Prune：同期が成功するたびに、このソースが適用し、リポジトリにもう存在しないオブジェクトを削除します。そのコピー、bayplan.io/prune: disabled 注釈付きのオブジェクト、bayplan.io/prune: enabled のない Namespace・PVC・PV は残ります。",
     "lastPruned": "最終同期で削除",
     "pruned": "削除済み",
     "edit": "編集",
@@ -353,7 +353,10 @@
     "pruneAdminOnly": "有効化や、これを使うソースの編集はクラスター管理者のみ可能です。",
     "rotateWebhook": "新しい Webhook トークン",
     "confirmRotateWebhook": "「{{name}}」の新しい Webhook トークンを生成しますか?現在のトークンは直ちに無効になります。Git プロバイダー側も更新してください。",
-    "rotatedTitle": "「{{name}}」の新しい Webhook トークン"
+    "rotatedTitle": "「{{name}}」の新しい Webhook トークン",
+    "applyAsAdmin": "管理者として適用",
+    "applyAsAdminHint": "編集者ではなくクラスターの管理者権限で適用します。クラスターの RBAC が管理者に許可していれば、CRD などクラスター全体のオブジェクトをインストールできます。",
+    "asAdmin": "管理者として"
   },
   "docker": {
     "containers": "コンテナ",

@@ -12,6 +12,25 @@ All published versions are listed here. The format follows
   Kustomize and prune) keeping its webhook URL, token and managed objects. Editing a source
   with prune, or enabling it, requires cluster admin.
 - GitOps: generate a new webhook token for a source (the old one stops working at once).
+- GitOps: "Apply as admin" option per source (cluster admins only), so a source can install CRDs
+  and other cluster-wide objects where the cluster's RBAC allows it to admins.
+- GitOps prune: an object can be kept out of the prune with the annotation
+  `bayplan.io/prune: disabled`.
+
+### Changed
+
+- GitOps prune only deletes objects whose `bayplan.io/gitops-tracking` annotation matches their
+  own identity: a copy of a managed object (same label, other namespace or name) is no longer
+  deleted. Objects applied by an earlier version get the annotation on their next sync; those
+  already removed from the repo before upgrading are no longer pruned and must be deleted by hand.
+- GitOps prune no longer deletes Namespaces, PersistentVolumeClaims or PersistentVolumes unless
+  they carry `bayplan.io/prune: enabled`.
+
+### Security
+
+- YAML editor: only a cluster admin can set the `bayplan.io/gitops-source` label or the
+  `bayplan.io/gitops-tracking` annotation; an editor could otherwise mark someone else's object
+  for deletion by a prune source.
 
 ### Fixed
 

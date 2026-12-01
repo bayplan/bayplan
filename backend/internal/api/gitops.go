@@ -94,6 +94,7 @@ type sourceSpec struct {
 	SSHKnownHosts   string `json:"sshKnownHosts"`
 	Prune           bool   `json:"prune"`
 	Kustomize       bool   `json:"kustomize"`
+	ApplyAsAdmin    bool   `json:"applyAsAdmin"`
 }
 
 // normalize trims and fills the defaults, then validates. creating requires
@@ -165,10 +166,11 @@ func (b *sourceSpec) normalize(creating bool) string {
 }
 
 // isClusterAdmin: prune deletes with the admins group (editors have no
-// delete), so only an admin on the cluster may enable it or edit a source
-// that has it; otherwise an editor could delete via GitOps what they cannot
-// delete by hand (pointing the source at another repo or path prunes
-// everything it deployed).
+// delete) and applyAsAdmin applies with it, so only an admin on the cluster
+// may enable either or edit a source that has one; otherwise an editor could
+// delete or deploy via GitOps what they cannot by hand (pointing the source
+// at another repo or path prunes everything it deployed, or applies anything
+// as admin).
 func isClusterAdmin(r *http.Request) bool {
 	role, ok := middleware.RoleFromContext(r.Context())
 	return ok && role.AtLeast(rbac.RoleAdmin)
@@ -190,8 +192,8 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
-	if body.Prune && !isClusterAdmin(r) {
-		http.Error(w, "enabling prune requires being admin on the cluster", http.StatusForbidden)
+	if (body.Prune || body.ApplyAsAdmin) && !isClusterAdmin(r) {
+		http.Error(w, "enabling prune or apply as admin requires being admin on the cluster", http.StatusForbidden)
 		return
 	}
 	var username string
@@ -201,7 +203,7 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	src, token, err := h.Rec.Create(r.Context(), gitops.CreateInput{
 		ClusterID: id, Name: body.Name, RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: body.Namespace,
 		Username: body.Username, Token: body.Token, IntervalSeconds: body.IntervalSeconds, CreatedBy: username,
-		AuthType: body.AuthType, SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize,
+		AuthType: body.AuthType, SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize, ApplyAsAdmin: body.ApplyAsAdmin,
 	})
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -212,7 +214,7 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	h.audit(r, "gitops.create", id, src.Name, nil, map[string]any{"repo": src.RepoURL, "branch": src.Branch, "path": src.Path, "authType": src.AuthType, "prune": src.Prune, "kustomize": src.Kustomize})
+	h.audit(r, "gitops.create", id, src.Name, nil, map[string]any{"repo": src.RepoURL, "branch": src.Branch, "path": src.Path, "authType": src.AuthType, "prune": src.Prune, "kustomize": src.Kustomize, "applyAsAdmin": src.ApplyAsAdmin})
 	writeJSON(w, http.StatusCreated, createSourceResponse{Source: src, WebhookToken: token, WebhookPath: webhookPath(src.ID)})
 }
 
@@ -237,14 +239,14 @@ func (h *GitOpsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
-	if (body.Prune || src.Prune) && !isClusterAdmin(r) {
-		http.Error(w, "editing a source with prune requires being admin on the cluster", http.StatusForbidden)
+	if (body.Prune || src.Prune || body.ApplyAsAdmin || src.ApplyAsAdmin) && !isClusterAdmin(r) {
+		http.Error(w, "editing a source with prune or apply as admin requires being admin on the cluster", http.StatusForbidden)
 		return
 	}
 	out, err := h.Rec.Update(r.Context(), src.ID, gitops.UpdateInput{
 		RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: body.Namespace, Username: body.Username,
 		Token: body.Token, ClearToken: body.ClearToken, IntervalSeconds: body.IntervalSeconds, AuthType: body.AuthType,
-		SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize,
+		SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize, ApplyAsAdmin: body.ApplyAsAdmin,
 	})
 	if errors.Is(err, gitops.ErrInvalidSource) {
 		h.audit(r, "gitops.update", src.ClusterID, src.Name, err, nil)
@@ -282,6 +284,7 @@ func sourceChanges(before, after gitops.Source, newToken, newKnownHosts bool) ma
 	diff("authType", before.AuthType, after.AuthType)
 	diff("prune", before.Prune, after.Prune)
 	diff("kustomize", before.Kustomize, after.Kustomize)
+	diff("applyAsAdmin", before.ApplyAsAdmin, after.ApplyAsAdmin)
 	if newToken || before.HasToken != after.HasToken {
 		out["credential"] = "changed"
 	}

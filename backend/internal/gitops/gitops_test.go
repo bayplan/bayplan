@@ -112,19 +112,63 @@ func TestLabelObjectsAndPruneCandidates(t *testing.T) {
 		t.Fatalf("label set wrong: %v", objs[0].GetLabels())
 	}
 
+}
+
+// tracked builds a live object as the source left it: label + the tracking
+// annotation with its own identity, plus extra annotations.
+func tracked(src int64, key, group, kind, ns, name string, extra map[string]string) k8s.ObjectRef {
+	ann := map[string]string{TrackingAnnotation: trackingID(src, group, kind, ns, name)}
+	for k, v := range extra {
+		ann[k] = v
+	}
+	return k8s.ObjectRef{KindKey: key, Group: group, Kind: kind, Namespace: ns, Name: name, Annotations: ann}
+}
+
+func TestPruneCandidates(t *testing.T) {
+	const src = 7
+	copied := tracked(src, "configmaps", "", "ConfigMap", "default", "cfg", nil)
+	copied.Namespace = "other" // kubectl get -o yaml | change namespace | apply: label and annotation copied
+	renamed := tracked(src, "configmaps", "", "ConfigMap", "default", "cfg", nil)
+	renamed.Name = "cfg-copy"
+	otherSource := tracked(8, "configmaps", "", "ConfigMap", "default", "x", nil)
+	legacy := k8s.ObjectRef{KindKey: "configmaps", Kind: "ConfigMap", Namespace: "default", Name: "legacy"} // applied before tracking
 	existing := []k8s.ObjectRef{
-		{KindKey: "configmaps", Kind: "ConfigMap", Namespace: "default", Name: "a"},
-		{KindKey: "configmaps", Kind: "ConfigMap", Namespace: "default", Name: "old"},
-		{KindKey: "services", Kind: "Service", Namespace: "web", Name: "s"},
-		{KindKey: "deployments", Kind: "Deployment", Namespace: "web", Name: "gone"},
+		tracked(src, "configmaps", "", "ConfigMap", "default", "cfg", nil),    // still in the repo
+		tracked(src, "services", "", "Service", "web", "s", nil),              // still in the repo
+		tracked(src, "deployments", "apps", "Deployment", "web", "gone", nil), // removed from the repo
+		tracked(src, "configmaps", "", "ConfigMap", "web", "keep", map[string]string{PruneAnnotation: "disabled"}),
+		tracked(src, "namespaces", "", "Namespace", "", "web", nil), // protected
+		tracked(src, "persistentvolumeclaims", "", "PersistentVolumeClaim", "web", "data", nil),
+		tracked(src, "persistentvolumeclaims", "", "PersistentVolumeClaim", "web", "scratch", map[string]string{PruneAnnotation: "enabled"}),
+		copied, renamed, otherSource, legacy,
 	}
 	applied := []k8s.ApplyResult{
-		{Kind: "ConfigMap", Namespace: "default", Name: "a"},
-		{Kind: "Service", Namespace: "web", Name: "s"},
+		{Kind: "ConfigMap", APIVersion: "v1", Namespace: "default", Name: "cfg"},
+		{Kind: "Service", APIVersion: "v1", Namespace: "web", Name: "s"},
 	}
-	got := PruneCandidates(existing, applied)
-	if len(got) != 2 || got[0].Name != "old" || got[1].Name != "gone" {
-		t.Fatalf("expected [old gone], got %+v", got)
+	toDelete, skipped := PruneCandidates(existing, applied, src)
+	var del []string
+	for _, r := range toDelete {
+		del = append(del, r.Kind+"/"+r.Name)
+	}
+	if strings.Join(del, ",") != "Deployment/gone,PersistentVolumeClaim/scratch" {
+		t.Fatalf("toDelete: %v", del)
+	}
+	reasons := map[string]string{}
+	for _, sk := range skipped {
+		reasons[sk.Ref.Namespace+"/"+sk.Ref.Name] = sk.Reason
+	}
+	want := map[string]string{
+		"web/keep": "disabled", "/web": "protected", "web/data": "protected",
+		"other/cfg": "untracked", "default/cfg-copy": "untracked", "default/x": "untracked", "default/legacy": "untracked",
+	}
+	if len(reasons) != len(want) {
+		t.Fatalf("skipped: %v", reasons)
+	}
+	for k, v := range want {
+		if reasons[k] != v {
+			t.Fatalf("%s: want %s, got %q (all: %v)", k, v, reasons[k], reasons)
+		}
 	}
 }
 
@@ -351,5 +395,17 @@ func TestSameRepo(t *testing.T) {
 		if got := sameRepo(c.a, c.b); got != c.want {
 			t.Errorf("sameRepo(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
 		}
+	}
+}
+
+func TestReservedMetadataIn(t *testing.T) {
+	plain, _ := k8s.ParseManifests("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  labels: {app: x}\n")
+	if got := ReservedMetadataIn(plain); got != "" {
+		t.Fatalf("plain object flagged: %s", got)
+	}
+	label, _ := k8s.ParseManifests("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: b\n  labels: {bayplan.io/gitops-source: \"7\"}\n")
+	ann, _ := k8s.ParseManifests("apiVersion: v1\nkind: Secret\nmetadata:\n  name: c\n  annotations: {bayplan.io/gitops-tracking: \"7:/Secret:default/c\"}\n")
+	if ReservedMetadataIn(label) != "ConfigMap/b" || ReservedMetadataIn(ann) != "Secret/c" {
+		t.Fatal("reserved GitOps metadata not detected")
 	}
 }

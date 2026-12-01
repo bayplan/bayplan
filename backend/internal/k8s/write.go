@@ -125,6 +125,14 @@ func ParseManifests(raw string) ([]*unstructured.Unstructured, error) {
 // Objects without a namespace in a namespaced kind go to defaultNamespace (what
 // the user has selected), just like kubectl does with the context's namespace.
 func (m *Manager) Apply(ctx context.Context, id int64, objs []*unstructured.Unstructured, defaultNamespace, actingUser, actingGroup string, dryRun bool) ([]ApplyResult, error) {
+	return m.ApplyWith(ctx, id, objs, defaultNamespace, actingUser, actingGroup, dryRun, nil)
+}
+
+// ApplyWith is Apply with a hook that runs on each object right before it is
+// written, once its namespace is resolved (defaultNamespace for a namespaced
+// object without one, empty for a cluster-scoped one): GitOps uses it to stamp
+// the tracking annotation with the object's real identity.
+func (m *Manager) ApplyWith(ctx context.Context, id int64, objs []*unstructured.Unstructured, defaultNamespace, actingUser, actingGroup string, dryRun bool, beforeWrite func(*unstructured.Unstructured)) ([]ApplyResult, error) {
 	conn, err := m.getConn(id)
 	if err != nil {
 		return nil, err
@@ -269,6 +277,9 @@ func (m *Manager) Apply(ctx context.Context, id int64, objs []*unstructured.Unst
 			operation = "created"
 		}
 
+		if beforeWrite != nil {
+			beforeWrite(obj)
+		}
 		data, err := json.Marshal(obj.Object)
 		if err != nil {
 			return results, fmt.Errorf("k8s: failed to serialize %s/%s: %w", gvk.Kind, obj.GetName(), err)

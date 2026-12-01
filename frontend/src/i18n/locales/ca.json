@@ -341,7 +341,7 @@
     "hostKeyUnverified": "host sense verificar",
     "kustomize": "Generar amb Kustomize (kustomization.yaml a la ruta)",
     "prune": "Prune",
-    "pruneHint": "Prune: els objectes aplicats porten l'etiqueta bayplan.io/gitops-source i, després de cada sincronització correcta, s'esborren del clúster els que la porten i ja no són al repositori.",
+    "pruneHint": "Prune: després de cada sync correcta, s'esborren els objectes que va aplicar aquesta font i que ja no són al repo. Es conserven les seves còpies, els objectes amb l'anotació bayplan.io/prune: disabled i els Namespaces, PVC i PV tret que portin bayplan.io/prune: enabled.",
     "lastPruned": "Esborrats a l'última sincronització",
     "pruned": "esborrats",
     "edit": "Edita",
@@ -353,7 +353,10 @@
     "pruneAdminOnly": "Només un admin del clúster el pot activar o editar una font que el tingui.",
     "rotateWebhook": "Nou token del webhook",
     "confirmRotateWebhook": "Vols generar un nou token del webhook per a \"{{name}}\"? L'actual deixa de funcionar a l'instant: actualitza'l al proveïdor git.",
-    "rotatedTitle": "Nou token del webhook per a \"{{name}}\""
+    "rotatedTitle": "Nou token del webhook per a \"{{name}}\"",
+    "applyAsAdmin": "Aplica com a admin",
+    "applyAsAdminHint": "Aplica amb els permisos d'admin del clúster en lloc dels d'editor, perquè la font pugui instal·lar CRD i altres objectes de tot el clúster si el RBAC del clúster ho permet als admins.",
+    "asAdmin": "com a admin"
   },
   "docker": {
     "containers": "Contenidors",

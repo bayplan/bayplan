@@ -341,7 +341,7 @@
     "hostKeyUnverified": "hôte non vérifié",
     "kustomize": "Construire avec Kustomize (kustomization.yaml dans le chemin)",
     "prune": "Prune",
-    "pruneHint": "Prune : les objets appliqués portent le label bayplan.io/gitops-source et, après chaque synchronisation réussie, ceux qui le portent et ne sont plus dans le dépôt sont supprimés du cluster.",
+    "pruneHint": "Prune : après chaque synchronisation réussie, les objets appliqués par cette source qui ne sont plus dans le dépôt sont supprimés. Sont conservés : leurs copies, les objets annotés bayplan.io/prune: disabled, et les Namespaces, PVC et PV sauf s'ils portent bayplan.io/prune: enabled.",
     "lastPruned": "Supprimés lors de la dernière synchronisation",
     "pruned": "supprimés",
     "edit": "Modifier",
@@ -353,7 +353,10 @@
     "pruneAdminOnly": "Seul un admin du cluster peut l'activer ou modifier une source qui l'utilise.",
     "rotateWebhook": "Nouveau jeton de webhook",
     "confirmRotateWebhook": "Générer un nouveau jeton de webhook pour « {{name}} » ? L'actuel cesse de fonctionner immédiatement : mettez-le à jour chez le fournisseur git.",
-    "rotatedTitle": "Nouveau jeton de webhook pour « {{name}} »"
+    "rotatedTitle": "Nouveau jeton de webhook pour « {{name}} »",
+    "applyAsAdmin": "Appliquer en tant qu'admin",
+    "applyAsAdminHint": "Applique avec les droits d'admin du cluster au lieu de ceux d'éditeur, afin que la source puisse installer des CRD et d'autres objets à l'échelle du cluster si le RBAC du cluster l'autorise aux admins.",
+    "asAdmin": "en admin"
   },
   "docker": {
     "containers": "Conteneurs",

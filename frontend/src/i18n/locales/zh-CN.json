@@ -341,7 +341,7 @@
     "hostKeyUnverified": "主机未验证",
     "kustomize": "使用 Kustomize 构建（路径下的 kustomization.yaml）",
     "prune": "清理",
-    "pruneHint": "清理：已应用的对象带有 bayplan.io/gitops-source 标签；每次成功同步后，带此标签但已不在仓库中的对象会从集群中删除。",
+    "pruneHint": "Prune：每次同步成功后，删除此源应用过但已不在仓库中的对象。以下对象会保留：它们的副本、带有 bayplan.io/prune: disabled 注解的对象，以及未带 bayplan.io/prune: enabled 的 Namespace、PVC 和 PV。",
     "lastPruned": "最近一次同步删除",
     "pruned": "已删除",
     "edit": "编辑",
@@ -353,7 +353,10 @@
     "pruneAdminOnly": "只有集群管理员可以启用它或编辑启用了它的源。",
     "rotateWebhook": "新的 Webhook 令牌",
     "confirmRotateWebhook": "为“{{name}}”生成新的 Webhook 令牌？当前令牌将立即失效：请在 Git 提供方处更新。",
-    "rotatedTitle": "“{{name}}”的新 Webhook 令牌"
+    "rotatedTitle": "“{{name}}”的新 Webhook 令牌",
+    "applyAsAdmin": "以管理员身份应用",
+    "applyAsAdminHint": "使用集群的管理员权限而非编辑者权限进行应用，这样当集群的 RBAC 允许管理员时，该源即可安装 CRD 和其他集群级对象。",
+    "asAdmin": "管理员身份"
   },
   "docker": {
     "containers": "容器",

@@ -146,6 +146,7 @@ export function GitOpsSources() {
             {s.authType === 'ssh' && !s.hasHostKey && <Badge tone="warning">{t('gitops.hostKeyUnverified')}</Badge>}
             {s.kustomize && <Badge tone="neutral">Kustomize</Badge>}
             {s.prune && <Badge tone="warning">{t('gitops.prune')}</Badge>}
+            {s.applyAsAdmin && <Badge tone="warning">{t('gitops.asAdmin')}</Badge>}
           </div>
         </div>
       ),
@@ -190,7 +191,7 @@ export function GitOpsSources() {
             {s.enabled ? <Pause className={ICON} aria-hidden="true" /> : <Play className={ICON} aria-hidden="true" />}
             {s.enabled ? t('gitops.pause') : t('gitops.resume')}
           </MenuItem>
-          {(!s.prune || isAdmin) && (
+          {((!s.prune && !s.applyAsAdmin) || isAdmin) && (
             <MenuItem
               onSelect={() => {
                 updateMutation.reset()
@@ -443,6 +444,7 @@ function SourceForm({
     sshKnownHosts: '',
     prune: source?.prune ?? false,
     kustomize: source?.kustomize ?? false,
+    applyAsAdmin: source?.applyAsAdmin ?? false,
     clearToken: false,
   }))
   // What is already stored and still usable. Switching the auth type drops
@@ -529,6 +531,13 @@ function SourceForm({
         checked={form.prune ?? false}
         disabled={!isAdmin}
         onChange={(e) => setForm((f) => ({ ...f, prune: e.target.checked }))}
+      />
+      <Checkbox
+        label={t('gitops.applyAsAdmin')}
+        hint={isAdmin ? t('gitops.applyAsAdminHint') : `${t('gitops.applyAsAdminHint')} ${t('gitops.pruneAdminOnly')}`}
+        checked={form.applyAsAdmin ?? false}
+        disabled={!isAdmin}
+        onChange={(e) => setForm((f) => ({ ...f, applyAsAdmin: e.target.checked }))}
       />
       {error && <Alert tone="danger">{error}</Alert>}
       <Button type="submit" variant="primary" disabled={pending} className="w-full">
