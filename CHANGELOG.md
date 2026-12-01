@@ -8,6 +8,14 @@ All published versions are listed here. The format follows
 
 ### Added
 
+- GitOps sync history: the last 100 syncs of each source with trigger, commit, status, error and
+  what each one applied, pruned, kept out of the prune (with the reason) or could not parse, in
+  the source's detail and at `GET /api/clusters/{id}/gitops/{sid}/syncs`.
+- GitOps prune keeps a server-side inventory of what each source applied: an object is only
+  pruned if the source applied it, so labels and annotations forged in the cluster are not
+  enough to get it deleted. Existing sources build it from their last successful sync.
+- GitOps: a manual sync requested while another runs says it is queued instead of doing nothing
+  visible.
 - Flux-aware panel: every object shows its origin (Flux with its Kustomization or HelmRelease,
   revision and path; Helm; Bayplan's GitOps; manual), confirmed with the Kustomization's inventory
   and inherited by pods and ReplicaSets. What Flux would revert (YAML apply, scale, rollback,

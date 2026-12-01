@@ -357,7 +357,25 @@
     "rotatedTitle": "「{{name}}」の新しい Webhook トークン",
     "applyAsAdmin": "管理者として適用",
     "applyAsAdminHint": "編集者ではなくクラスターの管理者権限で適用します。クラスターの RBAC が管理者に許可していれば、CRD などクラスター全体のオブジェクトをインストールできます。",
-    "asAdmin": "管理者として"
+    "asAdmin": "管理者として",
+    "history": "同期履歴",
+    "noHistory": "まだ同期はありません。",
+    "historyCounts": "適用 {{applied}} · 削除 {{pruned}} · 保持 {{kept}}",
+    "kept": "保持",
+    "invalidFiles": "読み込めなかったファイル",
+    "syncQueued": "すでに同期が実行中でした。この同期はキューに入り、終了後すぐに実行されます。",
+    "trigger": {
+      "schedule": "定期",
+      "webhook": "Webhook",
+      "manual": "手動",
+      "pending": "キュー"
+    },
+    "keptReason": {
+      "notInventoried": "このソースが適用したものではない",
+      "untracked": "追跡アノテーションが一致しない",
+      "disabled": "bayplan.io/prune: disabled",
+      "protected": "保護された種類（bayplan.io/prune: enabled が必要）"
+    }
   },
   "docker": {
     "containers": "コンテナ",

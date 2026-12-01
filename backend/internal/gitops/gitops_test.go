@@ -146,7 +146,22 @@ func TestPruneCandidates(t *testing.T) {
 		{Kind: "ConfigMap", APIVersion: "v1", Namespace: "default", Name: "cfg"},
 		{Kind: "Service", APIVersion: "v1", Namespace: "web", Name: "s"},
 	}
-	toDelete, skipped := PruneCandidates(existing, applied, src)
+	// The inventory: what this source applied, server-side. The copies, the
+	// other source's object and the legacy one are not in it; "forged" is,
+	// but its annotation does not match (someone edited it).
+	inventory := map[InventoryKey]bool{}
+	for _, e := range existing {
+		if e.Name == "cfg-copy" || e.Namespace == "other" || e.Name == "x" || e.Name == "legacy" {
+			continue
+		}
+		inventory[inventoryKeyOfRef(e)] = true
+	}
+	forged := tracked(src, "configmaps", "", "ConfigMap", "web", "forged", nil)
+	forged.Annotations[TrackingAnnotation] = "7:/ConfigMap:web/something-else"
+	existing = append(existing, forged)
+	inventory[inventoryKeyOfRef(forged)] = true
+
+	toDelete, skipped := PruneCandidates(existing, applied, src, inventory)
 	var del []string
 	for _, r := range toDelete {
 		del = append(del, r.Kind+"/"+r.Name)
@@ -159,8 +174,8 @@ func TestPruneCandidates(t *testing.T) {
 		reasons[sk.Ref.Namespace+"/"+sk.Ref.Name] = sk.Reason
 	}
 	want := map[string]string{
-		"web/keep": "disabled", "/web": "protected", "web/data": "protected",
-		"other/cfg": "untracked", "default/cfg-copy": "untracked", "default/x": "untracked", "default/legacy": "untracked",
+		"web/keep": "disabled", "/web": "protected", "web/data": "protected", "web/forged": "untracked",
+		"other/cfg": "notInventoried", "default/cfg-copy": "notInventoried", "default/x": "notInventoried", "default/legacy": "notInventoried",
 	}
 	if len(reasons) != len(want) {
 		t.Fatalf("skipped: %v", reasons)
@@ -169,6 +184,29 @@ func TestPruneCandidates(t *testing.T) {
 		if reasons[k] != v {
 			t.Fatalf("%s: want %s, got %q (all: %v)", k, v, reasons[k], reasons)
 		}
+	}
+}
+
+// After a prune the inventory forgets what was deleted and what disappeared
+// from the cluster without being applied now; it keeps what is live.
+func TestStaleInventory(t *testing.T) {
+	k := func(kind, ns, name string) InventoryKey { return InventoryKey{"", kind, ns, name} }
+	inv := map[InventoryKey]bool{
+		k("ConfigMap", "a", "live"): true, k("ConfigMap", "a", "pruned"): true,
+		k("ConfigMap", "a", "gone-by-hand"): true, k("ConfigMap", "a", "applied"): true,
+	}
+	existing := []k8s.ObjectRef{
+		{Kind: "ConfigMap", Namespace: "a", Name: "live"},
+		{Kind: "ConfigMap", Namespace: "a", Name: "pruned"},
+	}
+	applied := []k8s.ApplyResult{{Kind: "ConfigMap", APIVersion: "v1", Namespace: "a", Name: "applied"}}
+	pruned := []k8s.ObjectRef{{Kind: "ConfigMap", Namespace: "a", Name: "pruned"}}
+	var got []string
+	for _, s := range StaleInventory(inv, existing, applied, pruned) {
+		got = append(got, s.Name)
+	}
+	if strings.Join(got, ",") != "gone-by-hand,pruned" {
+		t.Fatalf("stale: %v", got)
 	}
 }
 

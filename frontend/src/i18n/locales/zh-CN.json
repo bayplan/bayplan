@@ -357,7 +357,25 @@
     "rotatedTitle": "“{{name}}”的新 Webhook 令牌",
     "applyAsAdmin": "以管理员身份应用",
     "applyAsAdminHint": "使用集群的管理员权限而非编辑者权限进行应用，这样当集群的 RBAC 允许管理员时，该源即可安装 CRD 和其他集群级对象。",
-    "asAdmin": "管理员身份"
+    "asAdmin": "管理员身份",
+    "history": "同步历史",
+    "noHistory": "暂无同步。",
+    "historyCounts": "已应用 {{applied}} · 已删除 {{pruned}} · 已保留 {{kept}}",
+    "kept": "已保留",
+    "invalidFiles": "无法解析的文件",
+    "syncQueued": "已有同步正在进行：本次已排队，结束后立即执行。",
+    "trigger": {
+      "schedule": "定时",
+      "webhook": "Webhook",
+      "manual": "手动",
+      "pending": "排队"
+    },
+    "keptReason": {
+      "notInventoried": "不是此源应用的",
+      "untracked": "跟踪注解不匹配",
+      "disabled": "bayplan.io/prune: disabled",
+      "protected": "受保护的类型（需要 bayplan.io/prune: enabled）"
+    }
   },
   "docker": {
     "containers": "容器",

@@ -357,7 +357,25 @@
     "rotatedTitle": "New webhook token for \"{{name}}\"",
     "applyAsAdmin": "Apply as admin",
     "applyAsAdminHint": "Applies with the cluster's admin permissions instead of editor ones, so the source can install CRDs and other cluster-wide objects if the cluster's RBAC allows it to admins.",
-    "asAdmin": "as admin"
+    "asAdmin": "as admin",
+    "history": "Sync history",
+    "noHistory": "No syncs yet.",
+    "historyCounts": "{{applied}} applied · {{pruned}} pruned · {{kept}} kept",
+    "kept": "kept",
+    "invalidFiles": "Files that could not be parsed",
+    "syncQueued": "A sync was already running: this one is queued and runs as soon as it ends.",
+    "trigger": {
+      "schedule": "scheduled",
+      "webhook": "webhook",
+      "manual": "manual",
+      "pending": "queued"
+    },
+    "keptReason": {
+      "notInventoried": "not applied by this source",
+      "untracked": "its tracking annotation does not match",
+      "disabled": "bayplan.io/prune: disabled",
+      "protected": "protected kind (needs bayplan.io/prune: enabled)"
+    }
   },
   "docker": {
     "containers": "Containers",
