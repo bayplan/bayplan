@@ -6,6 +6,15 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- GitOps: a YAML file that looks like a manifest but does not parse is no longer skipped
+  silently. The rest is applied, the sync fails listing the broken files and prune is skipped,
+  so a typo can no longer delete that file's objects from the cluster.
+- GitOps: a webhook that arrives while a sync is running is no longer lost; the running sync
+  repeats once at the end.
+- GitOps: a manual sync is no longer cancelled halfway when the browser tab is closed.
+
 ## [0.1.4] - 2026-12-01
 
 ### Security

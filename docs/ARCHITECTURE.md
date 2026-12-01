@@ -867,8 +867,12 @@ go-git (depth 1; HTTPS with an encrypted token, or SSH with an encrypted private
 column and `auth_type='ssh'`, migration `0025`) and applies all the `*.yaml`/`*.yml` in the path
 with `k8s.Manager.Apply` (server-side apply) under the identity `bayplan:gitops:<source>` + group
 `bayplan:editors`: what it can deploy is decided by the cluster's RBAC, just like for a human
-editor. A YAML that is not a manifest (values.yaml, CI config) is ignored, it does not abort the
-sync. With `kustomize` the path is built with krusty (`LoadRestrictionsRootOnly`, no plugins:
+editor. A YAML that is not a manifest (values.yaml, CI config: no document has `apiVersion` or
+`kind`, or it is a kustomization) is ignored. A file that looks like a manifest but does not parse
+(syntax error, missing `metadata.name`, one bad document in a multi-document file) is **not**
+dropped silently: the valid files are still applied, but the sync ends in `error` listing the
+broken files (`invalidFiles`) and **does not prune**, because the objects of a broken file are not
+in the applied list and a typo would delete them from the cluster. With `kustomize` the path is built with krusty (`LoadRestrictionsRootOnly`, no plugins:
 nothing outside the directory and nothing that executes code on the server) instead of reading
 loose YAML files.
 
@@ -901,8 +905,12 @@ loose YAML files.
   because the editors group does not have `delete`. That is why **enabling prune requires admin
   on the cluster** (`GitOpsHandler.Create`): an editor could, with forced SSA, label someone
   else's object and delete it via GitOps without having `delete`. What is deleted is recorded in
-  `last_pruned`. A half-failed apply never prunes: what was not applied is not in the list and
+  `last_pruned`. A half-failed apply, or one with broken files, never prunes: what was not applied is not in the list and
   would be deleted. The inventory is not stored in our DB: the cluster is the source of truth.
+Only one sync per source runs at a time; a request that arrives during one (a webhook during the
+scheduled sync) returns `skipped` and the running sync repeats once at the end, so a pushed commit
+is never left waiting for the next interval. The manual sync is detached from the request's
+cancellation (closing the tab must not cut an apply or a prune halfway).
 Triggers: interval, `POST .../sync` (manual, synchronous) and `POST /api/gitops/webhook/{id}` (no
 session; authenticates with the per-source token in the `X-Webhook-Token`/`X-Gitlab-Token`
 header, or with the HMAC-SHA256 signature of the body `X-Hub-Signature-256` using the token as
