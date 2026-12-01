@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Eye, GitBranch, GitCompare, KeyRound, Pause, Pencil, Play, RefreshCw, Trash2, X } from 'lucide-react'
+import { Copy, Eye, GitBranch, GitCommitHorizontal, GitCompare, KeyRound, Pause, Pencil, Play, RefreshCw, Tag, Trash2, X } from 'lucide-react'
 import * as gitopsApi from '../api/gitops'
 import { listClusters } from '../api/clusters'
 import { SearchInput } from '../components/SearchInput'
@@ -153,8 +153,8 @@ export function GitOpsSources() {
         <div className="min-w-0">
           <div className="truncate">{s.repoUrl}</div>
           <div className="flex items-center gap-1">
-            <GitBranch className="h-3 w-3" aria-hidden="true" />
-            {s.branch}
+            <RefIcon type={s.refType} />
+            {s.refType === 'commit' ? s.branch.slice(0, 8) : s.branch}
             {s.path !== '.' && ` · /${s.path}`}
             {s.namespace && ` · ns ${s.namespace}`}
           </div>
@@ -291,7 +291,7 @@ export function GitOpsSources() {
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
               <dt className="text-fg-muted">{t('gitops.repo')}</dt>
               <dd className="font-mono break-all">{detail.repoUrl}</dd>
-              <dt className="text-fg-muted">{t('gitops.branch')}</dt>
+              <dt className="text-fg-muted">{t(`gitops.refType.${detail.refType}`)}</dt>
               <dd className="font-mono">{detail.branch}</dd>
               <dt className="text-fg-muted">{t('gitops.path')}</dt>
               <dd className="font-mono">{detail.path}</dd>
@@ -534,6 +534,12 @@ function DriftSection({ source, canCheck, checking, onCheck }: { source: gitopsA
   )
 }
 
+function RefIcon({ type }: { type: gitopsApi.RefType }) {
+  const { t } = useTranslation()
+  const Icon = type === 'tag' ? Tag : type === 'commit' ? GitCommitHorizontal : GitBranch
+  return <Icon className="h-3 w-3 shrink-0" aria-label={t(`gitops.refType.${type}`)} />
+}
+
 function SyncHistory({ clusterId, sourceId }: { clusterId: number; sourceId: number }) {
   const { t } = useTranslation()
   const q = useQuery({
@@ -656,6 +662,7 @@ function SourceForm({
     applyAsAdmin: source?.applyAsAdmin ?? false,
     commitStatus: source?.commitStatus ?? '',
     syncMode: source?.syncMode ?? 'auto',
+    refType: source?.refType ?? 'branch',
     clearToken: false,
   }))
   // What is already stored and still usable. Switching the auth type drops
@@ -688,28 +695,52 @@ function SourceForm({
       <Field label={t('gitops.repo')}>
         <Input mono value={form.repoUrl} onChange={(e) => setForm((f) => ({ ...f, repoUrl: e.target.value }))} required placeholder="https://github.com/org/repo.git" />
       </Field>
+      {/* Full width: a commit hash is 40 characters. */}
+      <Field label={t('gitops.ref')} hint={form.refType === 'branch' ? undefined : t('gitops.refPinnedHint')}>
+        <div className="flex gap-2">
+          <Select
+            value={form.refType ?? 'branch'}
+            onChange={(e) => {
+              const refType = e.target.value as gitopsApi.RefType
+              // A branch name is not a tag or a commit: switching type starts empty (main for a branch).
+              setForm((f) => ({ ...f, refType, branch: refType === 'branch' ? 'main' : '' }))
+            }}
+            className="w-32 shrink-0"
+            aria-label={t('gitops.refTypeLabel')}
+          >
+            <option value="branch">{t('gitops.refType.branch')}</option>
+            <option value="tag">{t('gitops.refType.tag')}</option>
+            <option value="commit">{t('gitops.refType.commit')}</option>
+          </Select>
+          <Input
+            mono
+            value={form.branch ?? ''}
+            onChange={(e) => setForm((f) => ({ ...f, branch: e.target.value.trim() }))}
+            required={form.refType !== 'branch'}
+            placeholder={form.refType === 'tag' ? 'v1.2.0' : form.refType === 'commit' ? t('gitops.commitPlaceholder') : 'main'}
+          />
+        </div>
+      </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t('gitops.branch')}>
-          <Input mono value={form.branch ?? ''} onChange={(e) => setForm((f) => ({ ...f, branch: e.target.value }))} />
-        </Field>
         <Field label={t('gitops.path')}>
           <Input mono value={form.path ?? ''} onChange={(e) => setForm((f) => ({ ...f, path: e.target.value }))} placeholder="deploy/k8s" />
         </Field>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
         <Field label={t('gitops.defaultNamespace')}>
           <Input mono value={form.namespace ?? ''} onChange={(e) => setForm((f) => ({ ...f, namespace: e.target.value }))} placeholder="default" />
         </Field>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
         <Field label={t('gitops.intervalSeconds')}>
           <Input type="number" min={30} max={86400} value={form.intervalSeconds ?? 300} onChange={(e) => setForm((f) => ({ ...f, intervalSeconds: Number(e.target.value) }))} />
         </Field>
+        <Field label={t('gitops.syncMode')}>
+          <Select value={form.syncMode ?? 'auto'} onChange={(e) => setForm((f) => ({ ...f, syncMode: e.target.value as gitopsApi.SyncMode }))}>
+            <option value="auto">{t('gitops.syncModeAuto')}</option>
+            <option value="manual">{t('gitops.syncModeManual')}</option>
+          </Select>
+        </Field>
       </div>
-      <Field label={t('gitops.syncMode')} hint={t('gitops.syncModeHint')}>
-        <Select value={form.syncMode ?? 'auto'} onChange={(e) => setForm((f) => ({ ...f, syncMode: e.target.value as gitopsApi.SyncMode }))}>
-          <option value="auto">{t('gitops.syncModeAuto')}</option>
-          <option value="manual">{t('gitops.syncModeManual')}</option>
-        </Select>
-      </Field>
+      <p className="-mt-1 text-xs text-fg-muted">{t('gitops.syncModeHint')}</p>
       <Field label={t('gitops.authType')}>
         <Select value={form.authType ?? 'https'} onChange={(e) => setForm((f) => ({ ...f, authType: e.target.value as 'https' | 'ssh', token: '', clearToken: false, commitStatus: '' }))}>
           <option value="https">HTTPS</option>

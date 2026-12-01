@@ -396,7 +396,16 @@
     "driftNewCommit": "New commit in the branch: {{commit}} (applied: {{applied}})",
     "driftMissing": "missing",
     "driftChanged": "modified",
-    "driftPrune": "would be pruned"
+    "driftPrune": "would be pruned",
+    "ref": "Ref",
+    "refTypeLabel": "Kind of ref",
+    "refType": {
+      "branch": "Branch",
+      "tag": "Tag",
+      "commit": "Commit"
+    },
+    "refPinnedHint": "Pinned: every sync applies the same content. Pushes to the branch change nothing; to roll out or roll back, edit the tag or commit here.",
+    "commitPlaceholder": "full hash (40 characters)"
   },
   "docker": {
     "containers": "Containers",

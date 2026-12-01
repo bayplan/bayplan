@@ -396,7 +396,16 @@
     "driftNewCommit": "分支中有新提交：{{commit}}（已应用：{{applied}}）",
     "driftMissing": "缺失",
     "driftChanged": "已修改",
-    "driftPrune": "将被删除"
+    "driftPrune": "将被删除",
+    "ref": "引用",
+    "refTypeLabel": "引用类型",
+    "refType": {
+      "branch": "分支",
+      "tag": "标签",
+      "commit": "提交"
+    },
+    "refPinnedHint": "已固定：每次同步都应用相同的内容。推送到分支不会改变任何内容；要发布或回滚，请在此修改标签或提交。",
+    "commitPlaceholder": "完整哈希（40 个字符）"
   },
   "docker": {
     "containers": "容器",

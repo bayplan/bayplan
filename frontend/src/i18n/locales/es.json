@@ -396,7 +396,16 @@
     "driftNewCommit": "Commit nuevo en la rama: {{commit}} (aplicado: {{applied}})",
     "driftMissing": "falta",
     "driftChanged": "modificado",
-    "driftPrune": "se borraría"
+    "driftPrune": "se borraría",
+    "ref": "Referencia",
+    "refTypeLabel": "Tipo de referencia",
+    "refType": {
+      "branch": "Rama",
+      "tag": "Etiqueta",
+      "commit": "Commit"
+    },
+    "refPinnedHint": "Fijada: cada sync aplica el mismo contenido. Los push a la rama no cambian nada; para desplegar o volver atrás, cambia aquí la etiqueta o el commit.",
+    "commitPlaceholder": "hash completo (40 caracteres)"
   },
   "docker": {
     "containers": "Contenedores",

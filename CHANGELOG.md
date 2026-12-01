@@ -20,6 +20,8 @@ All published versions are listed here. The format follows
   prune; sources show "Out of sync". The sync history shows which fields each sync changed.
 - GitOps manual sync mode: the interval and the webhook only check for drift, and the source
   applies when someone presses sync.
+- GitOps sources can follow a tag or a commit instead of a branch: every sync applies the same
+  content, and rolling back is pointing at the previous tag or commit.
 - GitOps sync history: the last 100 syncs of each source with trigger, commit, status, error and
   what each one applied, pruned, kept out of the prune (with the reason) or could not parse, in
   the source's detail and at `GET /api/clusters/{id}/gitops/{sid}/syncs`.

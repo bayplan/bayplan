@@ -98,6 +98,7 @@ type sourceSpec struct {
 	ApplyAsAdmin    bool   `json:"applyAsAdmin"`
 	CommitStatus    string `json:"commitStatus"`
 	SyncMode        string `json:"syncMode"`
+	RefType         string `json:"refType"`
 }
 
 // normalize trims and fills the defaults, then validates. creating requires
@@ -118,8 +119,14 @@ func (b *sourceSpec) normalize(creating bool) string {
 	if b.SyncMode != gitops.SyncModeAuto && b.SyncMode != gitops.SyncModeManual {
 		return "syncMode must be auto or manual"
 	}
-	if b.Branch == "" {
+	if b.RefType == "" {
+		b.RefType = gitops.RefBranch
+	}
+	if b.Branch == "" && b.RefType == gitops.RefBranch {
 		b.Branch = "main"
+	}
+	if msg := gitops.ValidateRef(b.RefType, b.Branch); msg != "" {
+		return msg
 	}
 	if b.Path == "" {
 		b.Path = "."
@@ -223,7 +230,7 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		ClusterID: id, Name: body.Name, RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: body.Namespace,
 		Username: body.Username, Token: body.Token, IntervalSeconds: body.IntervalSeconds, CreatedBy: username,
 		AuthType: body.AuthType, SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize, ApplyAsAdmin: body.ApplyAsAdmin,
-		CommitStatus: body.CommitStatus, SyncMode: body.SyncMode,
+		CommitStatus: body.CommitStatus, SyncMode: body.SyncMode, RefType: body.RefType,
 	})
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -234,7 +241,7 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	h.audit(r, "gitops.create", id, src.Name, nil, map[string]any{"repo": src.RepoURL, "branch": src.Branch, "path": src.Path, "authType": src.AuthType, "prune": src.Prune, "kustomize": src.Kustomize, "applyAsAdmin": src.ApplyAsAdmin, "commitStatus": src.CommitStatus, "syncMode": src.SyncMode})
+	h.audit(r, "gitops.create", id, src.Name, nil, map[string]any{"repo": src.RepoURL, "branch": src.Branch, "path": src.Path, "authType": src.AuthType, "prune": src.Prune, "kustomize": src.Kustomize, "applyAsAdmin": src.ApplyAsAdmin, "commitStatus": src.CommitStatus, "syncMode": src.SyncMode, "refType": src.RefType})
 	writeJSON(w, http.StatusCreated, createSourceResponse{Source: src, WebhookToken: token, WebhookPath: webhookPath(src.ID)})
 }
 
@@ -267,7 +274,7 @@ func (h *GitOpsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: body.Namespace, Username: body.Username,
 		Token: body.Token, ClearToken: body.ClearToken, IntervalSeconds: body.IntervalSeconds, AuthType: body.AuthType,
 		SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize, ApplyAsAdmin: body.ApplyAsAdmin,
-		CommitStatus: body.CommitStatus, SyncMode: body.SyncMode,
+		CommitStatus: body.CommitStatus, SyncMode: body.SyncMode, RefType: body.RefType,
 	})
 	if errors.Is(err, gitops.ErrInvalidSource) {
 		h.audit(r, "gitops.update", src.ClusterID, src.Name, err, nil)
@@ -298,6 +305,7 @@ func sourceChanges(before, after gitops.Source, newToken, newKnownHosts bool) ma
 	}
 	diff("repo", before.RepoURL, after.RepoURL)
 	diff("branch", before.Branch, after.Branch)
+	diff("refType", before.RefType, after.RefType)
 	diff("path", before.Path, after.Path)
 	diff("namespace", before.Namespace, after.Namespace)
 	diff("username", before.Username, after.Username)
@@ -497,12 +505,18 @@ func (h *GitOpsHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	// A push to another branch (or a tag) changes nothing this source
-	// applies: no clone. A body that does not say syncs, as before.
-	if branches, known := gitops.WebhookBranches(body); known {
-		src, err := h.Rec.Get(r.Context(), sid)
-		if err == nil && !slices.Contains(branches, src.Branch) {
-			writeJSON(w, http.StatusAccepted, map[string]string{"ignored": "the push is not for branch " + src.Branch})
+	// A push to another ref changes nothing this source applies: no clone.
+	// A source pinned to a commit ignores every push (its content cannot
+	// change); one pinned to a tag syncs when that tag is pushed (moved). A
+	// body that does not say syncs, as before.
+	if src, err := h.Rec.Get(r.Context(), sid); err == nil {
+		full := gitops.FullRef(src.RefType, src.Branch)
+		if full == "" {
+			writeJSON(w, http.StatusAccepted, map[string]string{"ignored": "the source is pinned to commit " + src.Branch})
+			return
+		}
+		if refs, known := gitops.WebhookRefs(body); known && !slices.Contains(refs, full) {
+			writeJSON(w, http.StatusAccepted, map[string]string{"ignored": "the push is not for " + src.RefType + " " + src.Branch})
 			return
 		}
 	}

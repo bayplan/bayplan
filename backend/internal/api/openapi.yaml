@@ -2537,6 +2537,12 @@ paths:
                   enum: ['', github, gitlab, gitea, bitbucket]
                   description: Report each sync's result as a commit status in the git host, with the source's
                     HTTPS token (it needs permission to write commit statuses). Empty turns it off.
+                refType:
+                  type: string
+                  enum: [branch, tag, commit]
+                  description: What `branch` names. branch follows its head; tag and commit (full hash) pin the
+                    content. A commit-pinned source ignores push webhooks; a tag-pinned one syncs when that tag is
+                    pushed.
                 syncMode:
                   type: string
                   enum: [auto, manual]

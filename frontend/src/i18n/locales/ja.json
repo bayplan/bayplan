@@ -396,7 +396,16 @@
     "driftNewCommit": "ブランチに新しいコミット: {{commit}}(適用済み: {{applied}})",
     "driftMissing": "不足",
     "driftChanged": "変更あり",
-    "driftPrune": "削除予定"
+    "driftPrune": "削除予定",
+    "ref": "参照",
+    "refTypeLabel": "参照の種類",
+    "refType": {
+      "branch": "ブランチ",
+      "tag": "タグ",
+      "commit": "コミット"
+    },
+    "refPinnedHint": "固定: 毎回の同期で同じ内容を適用します。ブランチへの push では何も変わりません。展開やロールバックはここでタグかコミットを変更します。",
+    "commitPlaceholder": "完全なハッシュ(40 文字)"
   },
   "docker": {
     "containers": "コンテナ",
