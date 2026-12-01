@@ -408,4 +408,11 @@ func TestReservedMetadataIn(t *testing.T) {
 	if ReservedMetadataIn(label) != "ConfigMap/b" || ReservedMetadataIn(ann) != "Secret/c" {
 		t.Fatal("reserved GitOps metadata not detected")
 	}
+	// A non-string value elsewhere in the map makes GetLabels/GetAnnotations
+	// return nil: the reserved key must still be found.
+	mixed, _ := k8s.ParseManifests("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: d\n  labels: {bayplan.io/gitops-source: \"7\", other: 1}\n")
+	mixedAnn, _ := k8s.ParseManifests("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: e\n  annotations: {bayplan.io/gitops-tracking: 7, x: true}\n")
+	if ReservedMetadataIn(mixed) != "ConfigMap/d" || ReservedMetadataIn(mixedAnn) != "ConfigMap/e" {
+		t.Fatal("reserved key hidden by a malformed sibling value")
+	}
 }

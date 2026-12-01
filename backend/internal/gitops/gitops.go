@@ -823,13 +823,21 @@ const (
 // has no delete. Pure.
 func ReservedMetadataIn(objs []*unstructured.Unstructured) string {
 	for _, o := range objs {
-		_, label := o.GetLabels()[SourceLabel]
-		_, ann := o.GetAnnotations()[TrackingAnnotation]
-		if label || ann {
+		if rawMetadataHasKey(o, "labels", SourceLabel) || rawMetadataHasKey(o, "annotations", TrackingAnnotation) {
 			return o.GetKind() + "/" + o.GetName()
 		}
 	}
 	return ""
+}
+
+// rawMetadataHasKey looks the key up in the raw metadata map, whatever the
+// type of its value. GetLabels/GetAnnotations return nil as soon as ANY value
+// is not a string, which would hide the reserved key next to a malformed one.
+func rawMetadataHasKey(o *unstructured.Unstructured, field, key string) bool {
+	meta, _ := o.Object["metadata"].(map[string]any)
+	m, _ := meta[field].(map[string]any)
+	_, ok := m[key]
+	return ok
 }
 
 // trackingID is <source id>:<group>/<kind>:<namespace>/<name>.
