@@ -13,6 +13,8 @@ All published versions are listed here. The format follows
 - Server image: Alpine packages upgraded at build time, which brings libxml2 2.13.9-r5
   (CVE-2026-11979, CVE-2026-86138, CVE-2026-86139, CVE-2026-86140, CVE-2026-86142,
   CVE-2026-86143).
+- Agent image: Alpine packages upgraded at build time, which brings openssl 3.5.9-r2
+  (CVE-2026-124709).
 - Bundled kubectl v1.37.3.
 
 ### Changed
