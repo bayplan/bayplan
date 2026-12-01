@@ -468,25 +468,43 @@ func TestFluxManagedErrorNamesObjectsAndOwners(t *testing.T) {
 	}
 }
 
-func TestWebhookBranches(t *testing.T) {
+func TestWebhookRefs(t *testing.T) {
 	cases := []struct {
 		body  string
 		want  string
 		known bool
 	}{
-		{`{"ref":"refs/heads/main","after":"abc"}`, "main", true},                                     // GitHub / Gitea
-		{`{"object_kind":"push","ref":"refs/heads/release/1.2"}`, "release/1.2", true},                // GitLab
-		{`{"ref":"refs/tags/v1.0.0"}`, "", true},                                                      // a tag: no branch
-		{`{"push":{"changes":[{"new":{"type":"branch","name":"prod"}},{"new":null}]}}`, "prod", true}, // Bitbucket
-		{`{"push":{"changes":[{"new":{"type":"tag","name":"v1"}}]}}`, "", true},
-		{`{"zen":"Keep it logically awesome.","hook_id":1}`, "", false}, // GitHub ping
+		{`{"ref":"refs/heads/main","after":"abc"}`, "refs/heads/main", true},                                                // GitHub / Gitea
+		{`{"object_kind":"push","ref":"refs/heads/release/1.2"}`, "refs/heads/release/1.2", true},                           // GitLab
+		{`{"ref":"refs/tags/v1.0.0"}`, "refs/tags/v1.0.0", true},                                                            // a tag
+		{`{"push":{"changes":[{"new":{"type":"branch","name":"prod"}},{"new":null}]}}`, "refs/heads/prod", true},            // Bitbucket
+		{`{"push":{"changes":[{"new":{"type":"tag","name":"v1"}},{"new":{"type":"x","name":"y"}}]}}`, "refs/tags/v1", true}, // Bitbucket tag
+		{`{"zen":"Keep it logically awesome.","hook_id":1}`, "", false},                                                     // GitHub ping
 		{`not json`, "", false},
 	}
 	for _, c := range cases {
-		got, known := WebhookBranches([]byte(c.body))
+		got, known := WebhookRefs([]byte(c.body))
 		if known != c.known || strings.Join(got, ",") != c.want {
 			t.Errorf("%s: got %v known=%v, want %q known=%v", c.body, got, known, c.want, c.known)
 		}
+	}
+}
+
+func TestValidateRef(t *testing.T) {
+	ok := [][2]string{{RefBranch, "main"}, {RefBranch, "release/1.2"}, {RefTag, "v1.2.0"}, {RefCommit, strings.Repeat("a", 40)}, {RefCommit, strings.Repeat("0", 64)}}
+	bad := [][2]string{{RefBranch, "a..b"}, {RefBranch, "with space"}, {RefTag, "v1~"}, {RefCommit, "abc1234"}, {RefCommit, strings.Repeat("A", 40)}, {"sha", "main"}}
+	for _, c := range ok {
+		if msg := ValidateRef(c[0], c[1]); msg != "" {
+			t.Errorf("%v: %s", c, msg)
+		}
+	}
+	for _, c := range bad {
+		if ValidateRef(c[0], c[1]) == "" {
+			t.Errorf("%v: want invalid", c)
+		}
+	}
+	if FullRef(RefTag, "v1") != "refs/tags/v1" || FullRef(RefBranch, "main") != "refs/heads/main" || FullRef(RefCommit, "abc") != "" {
+		t.Error("FullRef")
 	}
 }
 

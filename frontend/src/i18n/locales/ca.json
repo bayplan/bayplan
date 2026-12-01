@@ -396,7 +396,16 @@
     "driftNewCommit": "Commit nou a la branca: {{commit}} (aplicat: {{applied}})",
     "driftMissing": "falta",
     "driftChanged": "modificat",
-    "driftPrune": "s'esborraria"
+    "driftPrune": "s'esborraria",
+    "ref": "Referència",
+    "refTypeLabel": "Tipus de referència",
+    "refType": {
+      "branch": "Branca",
+      "tag": "Etiqueta",
+      "commit": "Commit"
+    },
+    "refPinnedHint": "Fixada: cada sync aplica el mateix contingut. Els push a la branca no canvien res; per desplegar o tornar enrere, canvia aquí l'etiqueta o el commit.",
+    "commitPlaceholder": "hash complet (40 caràcters)"
   },
   "docker": {
     "containers": "Contenidors",

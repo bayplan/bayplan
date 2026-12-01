@@ -1014,6 +1014,13 @@ sync finished meanwhile (`last_sync_at` guard). A complete sync stores "in sync"
 leaves it unknown. Every real apply also reports `changes` per object, so a sync of an unchanged
 commit that changed fields shows in the history as corrected drift. `sync_mode = 'manual'`: the
 interval and the webhook (`Reconciler.Poll`) only check; the source applies on `POST .../sync`.
+**Pinned refs** (`ref_type`, migration `0037`): `branch` names a branch (follows its head), a tag
+or a full commit hash (`ValidateRef`; a short hash could become ambiguous and a pin must never
+change meaning). A tag is cloned like a branch (depth 1, `HEAD^{commit}` so an annotated tag
+yields its commit). A commit is fetched alone (depth 1, `<hash>:refs/heads/bayplan-pinned`, which
+GitHub, GitLab, Gitea and Bitbucket allow for reachable commits); a server that refuses it gets a
+full clone and a checkout. Webhooks: a commit-pinned source ignores every push (202 `ignored`); a
+tag-pinned one syncs only when that tag is pushed (moved). Rolling back is editing the ref.
 Triggers: interval, `POST .../sync` (manual, synchronous) and `POST /api/gitops/webhook/{id}` (no
 session; authenticates with the per-source token in the `X-Webhook-Token`/`X-Gitlab-Token`
 header, or with the HMAC-SHA256 signature of the body `X-Hub-Signature-256` using the token as

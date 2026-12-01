@@ -34,7 +34,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	gitclient "github.com/go-git/go-git/v5/plumbing/transport/client"
@@ -78,7 +77,12 @@ type Source struct {
 	ClusterID int64  `json:"clusterId"`
 	Name      string `json:"name"`
 	RepoURL   string `json:"repoUrl"`
-	Branch    string `json:"branch"`
+	// Branch is the ref the source follows: a branch name, a tag name or a
+	// full commit hash, depending on RefType.
+	Branch string `json:"branch"`
+	// RefType: branch (follows its head), tag or commit (pinned: the same
+	// content at every sync, for reproducible deploys and rollbacks).
+	RefType   string `json:"refType"`
 	Path      string `json:"path"`
 	Namespace string `json:"namespace,omitempty"`
 	Username  string `json:"username,omitempty"`
@@ -187,7 +191,7 @@ func NewReconciler(pool *pgxpool.Pool, keyring *crypto.Keyring, mgr *k8s.Manager
 
 const sourceColumns = `id, cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin, last_pruned,
 	interval_seconds, enabled, last_sync_at, last_commit, last_status, last_error, last_applied, created_by, created_at, inventory_initialized,
-	commit_status, commit_status_sent, commit_status_error, sync_mode, drift`
+	commit_status, commit_status_sent, commit_status_error, sync_mode, drift, ref_type`
 
 func scanSource(row pgx.Row) (Source, error) {
 	var s Source
@@ -196,7 +200,7 @@ func scanSource(row pgx.Row) (Source, error) {
 	if err := row.Scan(&s.ID, &s.ClusterID, &s.Name, &s.RepoURL, &s.Branch, &s.Path, &ns, &user, &s.tokenEncrypted, &keyID,
 		&s.AuthType, &knownHosts, &s.Prune, &s.Kustomize, &s.ApplyAsAdmin, &pruned,
 		&s.IntervalSeconds, &s.Enabled, &s.LastSyncAt, &lastCommit, &s.LastStatus, &lastErr, &applied, &createdBy, &s.CreatedAt, &s.inventoryInitialized,
-		&csProvider, &csSent, &csErr, &s.SyncMode, &drift); err != nil {
+		&csProvider, &csSent, &csErr, &s.SyncMode, &drift, &s.RefType); err != nil {
 		return Source{}, err
 	}
 	deref := func(p *string) string {
@@ -272,6 +276,7 @@ type CreateInput struct {
 	ApplyAsAdmin    bool
 	CommitStatus    string
 	SyncMode        string
+	RefType         string
 }
 
 // Create stores the source and also returns the webhook token IN THE CLEAR,
@@ -295,10 +300,10 @@ func (r *Reconciler) Create(ctx context.Context, in CreateInput) (Source, string
 	var id int64
 	err = r.pool.QueryRow(ctx,
 		`INSERT INTO gitops_sources (cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, interval_seconds, webhook_token_hash, webhook_token_encrypted, webhook_key_id, created_by,
-		   auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin, commit_status, sync_mode)
-		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, ''), $17, $18, $19, NULLIF($20, ''), $21) RETURNING id`,
+		   auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin, commit_status, sync_mode, ref_type)
+		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, ''), $17, $18, $19, NULLIF($20, ''), $21, $22) RETURNING id`,
 		in.ClusterID, in.Name, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, hashToken(webhookToken), whEnc, string(whKeyID), in.CreatedBy,
-		in.AuthType, strings.TrimSpace(in.SSHKnownHosts), in.Prune, in.Kustomize, in.ApplyAsAdmin, in.CommitStatus, in.SyncMode,
+		in.AuthType, strings.TrimSpace(in.SSHKnownHosts), in.Prune, in.Kustomize, in.ApplyAsAdmin, in.CommitStatus, in.SyncMode, in.RefType,
 	).Scan(&id)
 	if err != nil {
 		return Source{}, "", err
@@ -367,6 +372,7 @@ type UpdateInput struct {
 	ApplyAsAdmin    bool
 	CommitStatus    string
 	SyncMode        string
+	RefType         string
 }
 
 // Update changes a source in place and restarts its loop (the new interval
@@ -428,9 +434,9 @@ func (r *Reconciler) Update(ctx context.Context, id int64, in UpdateInput) (Sour
 		`UPDATE gitops_sources SET repo_url = $2, branch = $3, path = $4, namespace = NULLIF($5, ''), username = NULLIF($6, ''),
 		   token_encrypted = $7, key_id = $8, interval_seconds = $9, auth_type = $10, ssh_known_hosts = NULLIF($11, ''),
 		   prune = $12, kustomize = $13, apply_as_admin = $14, commit_status = NULLIF($15, ''),
-		   commit_status_sent = NULL, commit_status_error = NULL, sync_mode = $16, drift = NULL, updated_at = now()
+		   commit_status_sent = NULL, commit_status_error = NULL, sync_mode = $16, drift = NULL, ref_type = $17, updated_at = now()
 		 WHERE id = $1`,
-		id, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, in.AuthType, knownHosts, in.Prune, in.Kustomize, in.ApplyAsAdmin, in.CommitStatus, in.SyncMode,
+		id, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, in.AuthType, knownHosts, in.Prune, in.Kustomize, in.ApplyAsAdmin, in.CommitStatus, in.SyncMode, in.RefType,
 	); err != nil {
 		return Source{}, fmt.Errorf("gitops: failed to update source: %w", err)
 	}
@@ -558,13 +564,13 @@ func (r *Reconciler) VerifyWebhook(ctx context.Context, id int64, headerToken, s
 	return hmac.Equal([]byte(strings.ToLower(signature)), []byte(want)), nil
 }
 
-// WebhookBranches returns the branches a push webhook's body says were
-// pushed, and whether the body said anything at all. GitHub, GitLab and Gitea
-// send "ref": "refs/heads/<branch>" (a tag is "refs/tags/...": no branch);
-// Bitbucket Cloud sends push.changes[].new {type, name}. A body that says
-// nothing (a ping, another event, an unknown provider) returns known=false and
-// the caller syncs anyway, as before. Pure.
-func WebhookBranches(body []byte) (branches []string, known bool) {
+// WebhookRefs returns the refs a push webhook's body says were pushed
+// ("refs/heads/main", "refs/tags/v1.2.0"), and whether the body said anything
+// at all. GitHub, GitLab and Gitea send "ref"; Bitbucket Cloud sends
+// push.changes[].new {type, name}. A body that says nothing (a ping, another
+// event, an unknown provider) returns known=false and the caller syncs
+// anyway, as before. Pure.
+func WebhookRefs(body []byte) (refs []string, known bool) {
 	var p struct {
 		Ref  *string `json:"ref"`
 		Push *struct {
@@ -580,18 +586,21 @@ func WebhookBranches(body []byte) (branches []string, known bool) {
 		return nil, false
 	}
 	if p.Ref != nil {
-		if b, ok := strings.CutPrefix(*p.Ref, "refs/heads/"); ok {
-			return []string{b}, true
-		}
-		return nil, true // a tag or another ref: no branch was pushed
+		return []string{*p.Ref}, true
 	}
 	if p.Push != nil {
 		for _, c := range p.Push.Changes {
-			if c.New != nil && c.New.Type == "branch" {
-				branches = append(branches, c.New.Name)
+			if c.New == nil {
+				continue
+			}
+			switch c.New.Type {
+			case "branch":
+				refs = append(refs, plumbing.NewBranchReferenceName(c.New.Name).String())
+			case "tag":
+				refs = append(refs, plumbing.NewTagReferenceName(c.New.Name).String())
 			}
 		}
-		return branches, true
+		return refs, true
 	}
 	return nil, false
 }
@@ -938,14 +947,14 @@ func (r *Reconciler) removeInventory(ctx context.Context, sourceID int64, keys [
 func (r *Reconciler) render(ctx context.Context, s Source, dir string) (rendered, error) {
 	cctx, cancel := context.WithTimeout(ctx, cloneTimeout)
 	defer cancel()
-	opts := &git.CloneOptions{URL: s.RepoURL, Depth: 1, SingleBranch: true, ReferenceName: plumbing.NewBranchReferenceName(s.Branch), Tags: git.NoTags}
+	var auth transport.AuthMethod
 	if s.HasToken {
 		tok, err := r.keyring.Decrypt(crypto.KeyID(s.keyID), s.tokenEncrypted)
 		if err != nil {
 			return rendered{}, fmt.Errorf("failed to decrypt credential: %w", err)
 		}
 		if s.AuthType == AuthSSH {
-			opts.Auth, err = sshAuth(s.Username, string(tok), s.sshKnownHosts, dir)
+			auth, err = sshAuth(s.Username, string(tok), s.sshKnownHosts, dir)
 			if err != nil {
 				return rendered{}, err
 			}
@@ -954,20 +963,15 @@ func (r *Reconciler) render(ctx context.Context, s Source, dir string) (rendered
 			if user == "" {
 				user = "git" // GitHub/GitLab accept any username with a token
 			}
-			opts.Auth = &githttp.BasicAuth{Username: user, Password: string(tok)}
+			auth = &githttp.BasicAuth{Username: user, Password: string(tok)}
 		}
 	} else if s.AuthType == AuthSSH {
 		return rendered{}, errors.New("an SSH source needs a private key")
 	}
-	repo, err := git.PlainCloneContext(cctx, dir, false, opts)
+	commit, err := checkout(cctx, dir, s.RepoURL, s.RefType, s.Branch, auth)
 	if err != nil {
-		return rendered{}, fmt.Errorf("failed to clone %s (%s): %w", s.RepoURL, s.Branch, err)
+		return rendered{}, err
 	}
-	head, err := repo.Head()
-	if err != nil {
-		return rendered{}, fmt.Errorf("failed to read HEAD: %w", err)
-	}
-	commit := head.Hash().String()
 
 	var objs []*unstructured.Unstructured
 	var invalid []InvalidFile

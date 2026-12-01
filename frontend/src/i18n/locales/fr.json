@@ -396,7 +396,16 @@
     "driftNewCommit": "Nouveau commit dans la branche : {{commit}} (appliqué : {{applied}})",
     "driftMissing": "manquant",
     "driftChanged": "modifié",
-    "driftPrune": "serait supprimé"
+    "driftPrune": "serait supprimé",
+    "ref": "Référence",
+    "refTypeLabel": "Type de référence",
+    "refType": {
+      "branch": "Branche",
+      "tag": "Tag",
+      "commit": "Commit"
+    },
+    "refPinnedHint": "Figée : chaque synchronisation applique le même contenu. Les push sur la branche ne changent rien ; pour déployer ou revenir en arrière, modifiez ici le tag ou le commit.",
+    "commitPlaceholder": "hash complet (40 caractères)"
   },
   "docker": {
     "containers": "Conteneurs",

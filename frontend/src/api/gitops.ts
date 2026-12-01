@@ -4,6 +4,7 @@ import type { ApplyResult } from './resources'
 export type CommitStatusProvider = 'github' | 'gitlab' | 'gitea' | 'bitbucket'
 
 export type SyncMode = 'auto' | 'manual'
+export type RefType = 'branch' | 'tag' | 'commit'
 
 /** What a sync would do now: found with a server-side dry run, nothing applied. */
 export interface DriftState {
@@ -25,7 +26,10 @@ export interface GitSource {
   clusterId: number
   name: string
   repoUrl: string
+  /** Branch name, tag name or full commit hash, depending on refType. */
   branch: string
+  /** branch follows its head; tag and commit pin the content. */
+  refType: RefType
   path: string
   namespace?: string
   username?: string
@@ -73,6 +77,7 @@ export interface CreateGitSourcePayload {
   /** '' turns it off. HTTPS with a token only. */
   commitStatus?: CommitStatusProvider | ''
   syncMode?: SyncMode
+  refType?: RefType
 }
 
 /**
