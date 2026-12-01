@@ -108,11 +108,7 @@ export function GitOpsSources() {
     onSuccess: () => invalidate(),
     onError: (err) => setActionError(apiErrorText(err, t('gitops.error'))),
   })
-  const deleteMutation = useMutation({
-    mutationFn: (sid: number) => gitopsApi.deleteGitSource(clusterId, sid),
-    onSuccess: invalidate,
-    onError: (err) => setActionError(apiErrorText(err, t('gitops.error'))),
-  })
+  const [deleting, setDeleting] = useState<gitopsApi.GitSource | null>(null)
 
   const filtered = useMemo(() => {
     const items = sourcesQuery.data ?? []
@@ -239,10 +235,7 @@ export function GitOpsSources() {
       {isAdmin && (
         <MenuItem
           danger
-          onSelect={async () => {
-            if (!(await confirm({ title: t('clusterAdmin.delete'), description: t('gitops.confirmDelete', { name: s.name }), danger: true }))) return
-            deleteMutation.mutate(s.id)
-          }}
+          onSelect={() => setDeleting(s)}
         >
           <Trash2 className={ICON} aria-hidden="true" />
           {t('clusterAdmin.delete')}
@@ -270,6 +263,17 @@ export function GitOpsSources() {
           <p className="text-sm text-fg-muted">{t('gitops.webhookHint')}</p>
           <WebhookBox path={webhook.source.webhookPath} token={webhook.source.webhookToken} />
         </Modal>
+      )}
+      {deleting && (
+        <DeleteSourceModal
+          clusterId={clusterId}
+          source={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null)
+            invalidate()
+          }}
+        />
       )}
       {editing && (
         <Modal onClose={() => setEditing(null)} size="md" title={t('gitops.editTitle', { name: editing.name })}>
@@ -538,6 +542,86 @@ function RefIcon({ type }: { type: gitopsApi.RefType }) {
   const { t } = useTranslation()
   const Icon = type === 'tag' ? Tag : type === 'commit' ? GitCommitHorizontal : GitBranch
   return <Icon className="h-3 w-3 shrink-0" aria-label={t(`gitops.refType.${type}`)} />
+}
+
+/**
+ * Deleting a source keeps what it applied unless asked otherwise. With the
+ * option, the server deletes it first with the prune rules (only what this
+ * source applied; never what is marked bayplan.io/prune: disabled, nor a
+ * Namespace, PVC or PV unless marked enabled), and the list shows exactly
+ * that before confirming.
+ */
+function DeleteSourceModal({ clusterId, source, onClose, onDeleted }: { clusterId: number; source: gitopsApi.GitSource; onClose: () => void; onDeleted: () => void }) {
+  const { t } = useTranslation()
+  const [withResources, setWithResources] = useState(false)
+  const plan = useQuery({ queryKey: ['gitops-delete-plan', clusterId, source.id], queryFn: () => gitopsApi.getDeletePlan(clusterId, source.id) })
+  const [failed, setFailed] = useState<gitopsApi.DeleteResult['failed']>(undefined)
+  const del = useMutation({
+    mutationFn: () => gitopsApi.deleteGitSource(clusterId, source.id, withResources),
+    onSuccess: onDeleted,
+    onError: (err) => {
+      const data = (err as { response?: { data?: unknown } }).response?.data as gitopsApi.DeleteResult | undefined
+      setFailed(data && typeof data === 'object' && data.failed ? data.failed : undefined)
+    },
+  })
+  const toDelete = plan.data?.delete ?? []
+  const kept = plan.data?.keep ?? []
+  return (
+    <Modal onClose={onClose} size="md" title={t('gitops.deleteTitle', { name: source.name })}>
+      <div className="space-y-3 text-sm">
+        <p>{t('gitops.deleteIntro')}</p>
+        <Checkbox
+          label={t('gitops.deleteResources', { count: toDelete.length })}
+          hint={t('gitops.deleteResourcesHint')}
+          checked={withResources}
+          disabled={!plan.data || toDelete.length === 0}
+          onChange={(e) => setWithResources(e.target.checked)}
+        />
+        {plan.isError && <Alert tone="warning" className="text-xs">{apiErrorText(plan.error, t('gitops.error'))}</Alert>}
+        {withResources && toDelete.length > 0 && (
+          <ul className="max-h-48 space-y-0.5 overflow-auto font-mono text-xs">
+            {toDelete.map((r) => (
+              <li key={objectLabel(r)} className="flex items-center gap-2">
+                <Badge tone="danger">{t('gitops.willDelete')}</Badge>
+                {objectLabel(r)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {withResources && kept.length > 0 && (
+          <ul className="max-h-32 space-y-0.5 overflow-auto font-mono text-xs">
+            {kept.map((k) => (
+              <li key={`keep-${objectLabel(k.ref)}`} className="flex flex-wrap items-center gap-2">
+                <Badge tone="neutral">{t('gitops.kept')}</Badge>
+                {objectLabel(k.ref)}
+                <span className="font-sans text-fg-muted">{t(`gitops.keptReason.${k.reason}`)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {failed && failed.length > 0 ? (
+          <Alert tone="danger" className="text-xs">
+            {t('gitops.deleteFailed')}
+            <ul className="mt-1 font-mono">
+              {failed.map((f) => (
+                <li key={objectLabel(f.ref)}>
+                  {objectLabel(f.ref)}: {f.error}
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        ) : (
+          del.isError && <Alert tone="danger" className="text-xs">{apiErrorText(del.error, t('gitops.error'))}</Alert>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>{t('confirm.cancel')}</Button>
+          <Button variant="danger" onClick={() => del.mutate()} disabled={del.isPending || (withResources && !plan.data)}>
+            {withResources ? t('gitops.deleteWithResources', { count: toDelete.length }) : t('clusterAdmin.delete')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
 }
 
 function SyncHistory({ clusterId, sourceId }: { clusterId: number; sourceId: number }) {

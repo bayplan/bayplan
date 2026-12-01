@@ -1021,6 +1021,14 @@ yields its commit). A commit is fetched alone (depth 1, `<hash>:refs/heads/baypl
 GitHub, GitLab, Gitea and Bitbucket allow for reachable commits); a server that refuses it gets a
 full clone and a checkout. Webhooks: a commit-pinned source ignores every push (202 `ignored`); a
 tag-pinned one syncs only when that tag is pushed (moved). Rolling back is editing the ref.
+**Deleting a source** keeps what it applied unless `DELETE .../gitops/{sid}?resources=delete`:
+then `DeleteWithResources` deletes it first with the prune rules (`PruneCandidates` with nothing
+applied: only what this source applied by inventory and tracking annotation, never `bayplan.io/prune:
+disabled`, nor Namespace/PVC/PV unless `enabled`), in reverse apply order (`SortForDelete`), as the
+acting cluster admin so the cluster's audit names them. It holds the source's sync slot the whole
+time (409 if a sync or check runs), so nothing re-applies meanwhile. If a delete fails the source
+and the rest of its inventory are kept (502 with the failures) so it can be repeated.
+`GET .../gitops/{sid}/resources` (cluster read) is the same plan, for the confirmation.
 Triggers: interval, `POST .../sync` (manual, synchronous) and `POST /api/gitops/webhook/{id}` (no
 session; authenticates with the per-source token in the `X-Webhook-Token`/`X-Gitlab-Token`
 header, or with the HMAC-SHA256 signature of the body `X-Hub-Signature-256` using the token as

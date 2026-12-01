@@ -22,6 +22,9 @@ All published versions are listed here. The format follows
   applies when someone presses sync.
 - GitOps sources can follow a tag or a commit instead of a branch: every sync applies the same
   content, and rolling back is pointing at the previous tag or commit.
+- Deleting a GitOps source can also delete what it applied, with the prune rules (never objects
+  marked `bayplan.io/prune: disabled`, nor Namespaces, PVCs or PVs unless marked `enabled`); the
+  confirmation lists what will be deleted and kept.
 - GitOps sync history: the last 100 syncs of each source with trigger, commit, status, error and
   what each one applied, pruned, kept out of the prune (with the reason) or could not parse, in
   the source's detail and at `GET /api/clusters/{id}/gitops/{sid}/syncs`.

@@ -2563,11 +2563,19 @@ paths:
       tags:
       - GitOps
       summary: Delete a source
-      description: Global admin, or admin on cluster {id} on cluster routes. With a cookie, requires the X-CSRF-Token
+      description: Global admin, or admin on cluster {id} on cluster routes. With resources=delete, first deletes
+        what the source applied (the prune rules, as if the repo were emptied; see GET .../resources) as the acting
+        admin and answers 200 with what was deleted and kept; if a delete fails it answers 502 with the failures
+        and keeps the source, so it can be repeated. Without it (or resources=keep) the resources stay and it
+        answers 204. With a cookie, requires the X-CSRF-Token
         header (value of the bayplan_csrf cookie); not with an API token.
       responses:
         '200':
-          description: OK
+          description: Source and its resources deleted
+        '204':
+          description: Source deleted, resources kept
+        '409':
+          description: A sync or check of this source is running
         '401':
           description: No session
         '403':
@@ -2590,6 +2598,11 @@ paths:
         required: true
         schema:
           type: integer
+      - name: resources
+        in: query
+        schema:
+          type: string
+          enum: [keep, delete]
   /api/clusters/{id}/gitops/{sid}/sync:
     post:
       tags:
@@ -2653,6 +2666,37 @@ paths:
           application/json:
             schema:
               type: object
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/clusters/{id}/gitops/{sid}/resources:
+    get:
+      tags:
+      - GitOps
+      summary: Resources a delete would remove
+      description: Readonly role or higher on cluster {id}. What deleting the source with resources=delete would
+        delete (in delete order) and what it would keep, with the reason (notInventoried, untracked, disabled,
+        protected).
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '502':
+          description: The cluster could not be listed
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
       parameters:
       - name: id
         in: path

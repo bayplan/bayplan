@@ -524,3 +524,14 @@ func TestDriftedObjects(t *testing.T) {
 		t.Errorf("drifted = %v", names)
 	}
 }
+
+func TestSortForDelete(t *testing.T) {
+	in := []k8s.ObjectRef{{Kind: "Namespace", Name: "app"}, {Kind: "Deployment", Name: "web"}, {Kind: "ServiceAccount", Name: "sa"}, {Kind: "Widget", Name: "w"}, {Kind: "CustomResourceDefinition", Name: "widgets"}}
+	var got []string
+	for _, r := range SortForDelete(in) {
+		got = append(got, r.Kind)
+	}
+	if strings.Join(got, ",") != "Widget,Deployment,CustomResourceDefinition,ServiceAccount,Namespace" {
+		t.Errorf("order = %v", got)
+	}
+}

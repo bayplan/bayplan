@@ -328,7 +328,6 @@
       "error": "エラー"
     },
     "lastApplied": "最終同期で適用されたオブジェクト",
-    "confirmDelete": "ソース「{{name}}」を削除しますか？クラスターに適用済みのリソースは保持されます。",
     "createdTitle": "ソース「{{name}}」を作成しました",
     "webhookHint": "プッシュ時に同期するには、git プロバイダーにこの webhook を設定してください。GitLab ではトークンを「Secret token」に、GitHub/Gitea/Bitbucket では「Secret」（本文の HMAC 署名）に設定します。トークンが URL に含まれることはありません。トークンは今回しか表示されないため、必ず保存してください。",
     "webhookSecret": "シークレット（{{headers}}）",
@@ -405,7 +404,14 @@
       "commit": "コミット"
     },
     "refPinnedHint": "固定: 毎回の同期で同じ内容を適用します。ブランチへの push では何も変わりません。展開やロールバックはここでタグかコミットを変更します。",
-    "commitPlaceholder": "完全なハッシュ(40 文字)"
+    "commitPlaceholder": "完全なハッシュ(40 文字)",
+    "deleteTitle": "ソース {{name}} を削除",
+    "deleteIntro": "ソースは同期を停止します。適用したリソースは、ここで一緒に削除しない限りクラスターに残ります。",
+    "deleteResources": "適用した {{count}} 個のリソースも削除する",
+    "deleteResourcesHint": "prune と同じルール: このソースが適用したものだけを削除します。bayplan.io/prune: disabled の付いたオブジェクトは削除せず、Namespace・PVC・PV は enabled の場合のみ削除します。",
+    "willDelete": "削除",
+    "deleteFailed": "一部のリソースを削除できませんでした。再試行できるようにソースは残しています:",
+    "deleteWithResources": "ソースと {{count}} 個のリソースを削除"
   },
   "docker": {
     "containers": "コンテナ",

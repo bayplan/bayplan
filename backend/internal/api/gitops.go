@@ -416,9 +416,63 @@ func (h *GitOpsHandler) SetEnabled(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// Resources lists what deleting the source with its resources would delete
+// and what it would keep (and why): the confirmation shows it. Cluster read,
+// like the source's lastApplied.
+func (h *GitOpsHandler) Resources(w http.ResponseWriter, r *http.Request) {
+	src, ok := h.sourceFor(w, r)
+	if !ok {
+		return
+	}
+	plan, err := h.Rec.Plan(r.Context(), src)
+	if err != nil {
+		h.Logger.Error("gitops.resources", "error", err)
+		http.Error(w, "failed to list the source's resources: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// Delete removes the source. With ?resources=delete it first deletes what
+// the source applied (the prune rules, as if the repo were emptied), as the
+// acting cluster admin; if a delete fails the source is kept, so it can be
+// repeated. Without it the resources stay in the cluster, as before.
 func (h *GitOpsHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	src, ok := h.sourceFor(w, r)
 	if !ok {
+		return
+	}
+	switch r.URL.Query().Get("resources") {
+	case "", "keep":
+	case "delete":
+		user, group := actingIdentity(r)
+		_, res, err := h.Rec.DeleteWithResources(context.WithoutCancel(r.Context()), src.ID, user, group)
+		names := make([]string, 0, len(res.Deleted))
+		for i, ref := range res.Deleted {
+			if i == 100 {
+				names = append(names, "…")
+				break
+			}
+			names = append(names, ref.String())
+		}
+		detail := map[string]any{"resources": "delete", "deleted": len(res.Deleted), "objects": names, "kept": len(res.Kept), "failed": len(res.Failed)}
+		switch {
+		case errors.Is(err, gitops.ErrBusy):
+			http.Error(w, "a sync or check of this source is running; try again", http.StatusConflict)
+		case errors.Is(err, gitops.ErrDeleteIncomplete):
+			h.audit(r, "gitops.delete", src.ClusterID, src.Name, err, detail)
+			writeJSON(w, http.StatusBadGateway, res)
+		case err != nil:
+			h.Logger.Error("gitops.delete", "error", err)
+			h.audit(r, "gitops.delete", src.ClusterID, src.Name, err, detail)
+			http.Error(w, "failed to delete the source's resources: "+err.Error(), http.StatusBadGateway)
+		default:
+			h.audit(r, "gitops.delete", src.ClusterID, src.Name, nil, detail)
+			writeJSON(w, http.StatusOK, res)
+		}
+		return
+	default:
+		http.Error(w, "resources must be keep or delete", http.StatusBadRequest)
 		return
 	}
 	if _, err := h.Rec.Delete(r.Context(), src.ID); err != nil {

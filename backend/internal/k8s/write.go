@@ -335,6 +335,16 @@ var applyOrder = func() map[string]int {
 
 // SortForApply returns the objects in apply order (stable: within a kind the
 // original order is kept). It does not modify the input slice.
+// ApplyRank is a kind's position in the apply order (lower first; unknown
+// kinds last). Deleting in reverse order removes workloads before the
+// namespaces, CRDs and RBAC they depend on.
+func ApplyRank(kind string) int {
+	if r, ok := applyOrder[kind]; ok {
+		return r
+	}
+	return len(applyOrder)
+}
+
 func SortForApply(objs []*unstructured.Unstructured) []*unstructured.Unstructured {
 	out := append([]*unstructured.Unstructured(nil), objs...)
 	rank := func(o *unstructured.Unstructured) int {
