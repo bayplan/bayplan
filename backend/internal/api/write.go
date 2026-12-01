@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/bayplan/bayplan/internal/audit"
+	"github.com/bayplan/bayplan/internal/gitops"
 	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/middleware"
 )
@@ -120,6 +121,13 @@ func (h *ResourceHandler) Apply(w http.ResponseWriter, r *http.Request) {
 	objs, err := k8s.ParseManifests(body.YAML)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	// The GitOps label/tracking annotation mark what a prune source may
+	// delete: an editor (who has no delete) must not be able to put them on
+	// someone else's object. A GitOps-managed object is edited in its repo.
+	if obj := gitops.ReservedMetadataIn(objs); obj != "" && !isClusterAdmin(r) {
+		http.Error(w, obj+": the "+gitops.SourceLabel+" label and "+gitops.TrackingAnnotation+" annotation can only be set by a cluster admin; edit GitOps-managed objects in their repository", http.StatusForbidden)
 		return
 	}
 	a, ok := h.resolveActor(w, r, id)

@@ -341,7 +341,7 @@
     "hostKeyUnverified": "host sin verificar",
     "kustomize": "Construir con Kustomize (kustomization.yaml en la ruta)",
     "prune": "Prune",
-    "pruneHint": "Prune: los objetos aplicados llevan la etiqueta bayplan.io/gitops-source y, tras cada sync correcta, se borran del clúster los que la llevan y ya no están en el repo.",
+    "pruneHint": "Prune: tras cada sync correcta, se borran los objetos que aplicó esta fuente y que ya no están en el repo. Se conservan sus copias, los objetos con la anotación bayplan.io/prune: disabled y los Namespaces, PVC y PV salvo que lleven bayplan.io/prune: enabled.",
     "lastPruned": "Borrados en la última sync",
     "pruned": "borrado",
     "edit": "Editar",
@@ -353,7 +353,10 @@
     "pruneAdminOnly": "Solo un admin del clúster puede activarlo o editar una fuente que lo tenga.",
     "rotateWebhook": "Nuevo token del webhook",
     "confirmRotateWebhook": "¿Generar un nuevo token del webhook para \"{{name}}\"? El actual deja de funcionar al momento: actualízalo en el proveedor git.",
-    "rotatedTitle": "Nuevo token del webhook para \"{{name}}\""
+    "rotatedTitle": "Nuevo token del webhook para \"{{name}}\"",
+    "applyAsAdmin": "Aplicar como admin",
+    "applyAsAdminHint": "Aplica con los permisos de admin del clúster en lugar de los de editor, para que la fuente pueda instalar CRDs y otros objetos de todo el clúster si el RBAC del clúster se lo permite a los admins.",
+    "asAdmin": "como admin"
   },
   "docker": {
     "containers": "Contenedores",

@@ -15,6 +15,8 @@ export interface GitSource {
   hasHostKey: boolean
   prune: boolean
   kustomize: boolean
+  /** Applies with the admins group (CRDs, cluster-wide objects); admin-only. */
+  applyAsAdmin: boolean
   intervalSeconds: number
   enabled: boolean
   lastSyncAt?: string
@@ -40,6 +42,7 @@ export interface CreateGitSourcePayload {
   sshKnownHosts?: string
   prune?: boolean
   kustomize?: boolean
+  applyAsAdmin?: boolean
 }
 
 /**
@@ -59,6 +62,8 @@ export interface SyncResult {
   applied: ApplyResult[]
   pruned?: { kind: string; namespace?: string; name: string }[]
   invalidFiles?: { path: string; error: string }[]
+  /** Not deleted although gone from the repo: untracked (a copy, or applied before tracking), disabled by annotation, or a protected kind. */
+  pruneSkipped?: { ref: { kind: string; namespace?: string; name: string }; reason: 'untracked' | 'disabled' | 'protected' }[]
   skipped: boolean
 }
 

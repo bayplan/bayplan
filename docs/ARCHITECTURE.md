@@ -909,15 +909,33 @@ loose YAML files.
   included, and with Kustomize the whole clone is rejected if it contains any symbolic link (its
   generators read arbitrary files from the tree).
 - **Prune** (`prune=true`): every applied object carries the label
-  `bayplan.io/gitops-source=<id>` (`labelObjects`; not in the pod template). After a
-  **complete** successful apply, `k8s.ListByLabel` (technical SA identity, all the types in
-  `yamlKinds` except nodes) lists what is labeled and `PruneCandidates` (pure, tested) subtracts
-  what was just applied; the deletion goes with `DeleteResource` impersonating `bayplan:admins`,
-  because the editors group does not have `delete`. That is why **enabling prune requires admin
-  on the cluster** (`GitOpsHandler.Create`): an editor could, with forced SSA, label someone
-  else's object and delete it via GitOps without having `delete`. What is deleted is recorded in
-  `last_pruned`. A half-failed apply, or one with broken files, never prunes: what was not applied is not in the list and
-  would be deleted. The inventory is not stored in our DB: the cluster is the source of truth.
+  `bayplan.io/gitops-source=<id>` (`labelObjects`; not in the pod template) and the annotation
+  `bayplan.io/gitops-tracking=<id>:<group>/<kind>:<namespace>/<name>`, stamped through
+  `k8s.Manager.ApplyWith` once the namespace is resolved, so it holds the object's real identity.
+  After a **complete** successful apply, `k8s.ListByLabel` (technical SA identity, all the types
+  in `yamlKinds` except nodes) lists what is labeled, with its annotations, and `PruneCandidates`
+  (pure, tested) subtracts what was just applied and keeps (reported in `pruneSkipped` and the
+  log): **untracked** objects, whose annotation is not exactly this source and their own identity
+  (the label survives `kubectl get -o yaml | edit | apply`, the identity does not, so a copy in
+  another namespace or name is never deleted; objects applied before tracking existed get it on
+  their next apply, and those already gone from the repo are left alone); objects annotated
+  `bayplan.io/prune: disabled`; and **Namespace, PVC and PV** unless annotated
+  `bayplan.io/prune: enabled` (deleting them destroys what is inside: more conservative than other
+  GitOps tools on purpose). The deletion goes with `DeleteResource` impersonating
+  `bayplan:admins`, because the editors group does not have `delete`. That is why **enabling prune
+  requires admin on the cluster** (`GitOpsHandler.Create`), and why the label and the annotation are
+  **reserved**: the YAML editor rejects them for anyone below cluster admin
+  (`gitops.ReservedMetadataIn`, 403), or an editor could put them on someone else's object and
+  delete it via a prune source without having `delete`. What is deleted is recorded in
+  `last_pruned`. A half-failed apply, or one with broken files, never prunes: what was not
+  applied is not in the list and would be deleted. The inventory is not stored in our DB: the
+  cluster is the source of truth. Custom resources are never pruned (their kinds are not in
+  `yamlKinds`).
+- **Apply as admin** (`apply_as_admin`, migration `0033`): the source applies with
+  `bayplan:admins` instead of `bayplan:editors`, so it can install CRDs and other cluster-wide
+  objects where the cluster's RBAC allows it to admins (the cluster-admin `rbac_mode`, or rules the
+  operator adds; the scoped RBAC does not grant CRDs on purpose). Like prune, only a cluster admin
+  can enable it or edit a source that has it.
 Only one sync per source runs at a time; a request that arrives during one (a webhook during the
 scheduled sync) returns `skipped` and the running sync repeats once at the end, so a pushed commit
 is never left waiting for the next interval. The manual sync is detached from the request's
@@ -933,9 +951,9 @@ an editor who never saw the token could point the source at their own server and
 the next sync, downgrade https to http and expose it, or, on the same host, have a private repo
 they cannot read (a token usually reaches the whole org) applied to a cluster they can read.
 Changing the repository requires entering the credential again; branch and path stay editable.
-`ssh_known_hosts` is not a secret and is reused for the same scheme + host (`sameRepoHost`). Editing a source that has prune, or enabling it,
-requires admin on the cluster: pointing a prune source at another repo or path would delete
-everything it deployed. The audit entry records old -> new values, and only "changed" for the
+`ssh_known_hosts` is not a secret and is reused for the same scheme + host (`sameRepoHost`). Editing a source that has prune or apply as admin, or enabling
+either, requires admin on the cluster: pointing such a source at another repo or path would
+delete everything it deployed, or apply anything as admin. The audit entry records old -> new values, and only "changed" for the
 credential. `POST .../gitops/{sid}/webhook-token` (editor) replaces the webhook token and shows
 it once; the old one stops working at once.
 Triggers: interval, `POST .../sync` (manual, synchronous) and `POST /api/gitops/webhook/{id}` (no

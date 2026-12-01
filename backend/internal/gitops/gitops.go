@@ -44,6 +44,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/ssh"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/kustomize/api/krusty"
 	"sigs.k8s.io/kustomize/api/types"
@@ -82,10 +83,14 @@ type Source struct {
 	Username  string `json:"username,omitempty"`
 	HasToken  bool   `json:"hasToken"`
 	// AuthType: https (token) or ssh (private key in token_encrypted).
-	AuthType        string          `json:"authType"`
-	HasHostKey      bool            `json:"hasHostKey"`
-	Prune           bool            `json:"prune"`
-	Kustomize       bool            `json:"kustomize"`
+	AuthType   string `json:"authType"`
+	HasHostKey bool   `json:"hasHostKey"`
+	Prune      bool   `json:"prune"`
+	Kustomize  bool   `json:"kustomize"`
+	// ApplyAsAdmin applies with the admins group instead of editors (CRDs and
+	// other cluster-wide objects); only a cluster admin can set it or edit a
+	// source that has it.
+	ApplyAsAdmin    bool            `json:"applyAsAdmin"`
 	LastPruned      json.RawMessage `json:"lastPruned,omitempty"`
 	IntervalSeconds int             `json:"intervalSeconds"`
 	Enabled         bool            `json:"enabled"`
@@ -136,7 +141,7 @@ func NewReconciler(pool *pgxpool.Pool, keyring *crypto.Keyring, mgr *k8s.Manager
 	return &Reconciler{pool: pool, keyring: keyring, k8s: mgr, logger: logger, workDir: dir, base: context.Background(), loops: map[int64]chan struct{}{}, running: map[int64]bool{}, pending: map[int64]bool{}}, nil
 }
 
-const sourceColumns = `id, cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, auth_type, ssh_known_hosts, prune, kustomize, last_pruned,
+const sourceColumns = `id, cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin, last_pruned,
 	interval_seconds, enabled, last_sync_at, last_commit, last_status, last_error, last_applied, created_by, created_at`
 
 func scanSource(row pgx.Row) (Source, error) {
@@ -144,7 +149,7 @@ func scanSource(row pgx.Row) (Source, error) {
 	var ns, user, keyID, lastCommit, lastErr, createdBy, knownHosts *string
 	var applied, pruned []byte
 	if err := row.Scan(&s.ID, &s.ClusterID, &s.Name, &s.RepoURL, &s.Branch, &s.Path, &ns, &user, &s.tokenEncrypted, &keyID,
-		&s.AuthType, &knownHosts, &s.Prune, &s.Kustomize, &pruned,
+		&s.AuthType, &knownHosts, &s.Prune, &s.Kustomize, &s.ApplyAsAdmin, &pruned,
 		&s.IntervalSeconds, &s.Enabled, &s.LastSyncAt, &lastCommit, &s.LastStatus, &lastErr, &applied, &createdBy, &s.CreatedAt); err != nil {
 		return Source{}, err
 	}
@@ -211,6 +216,7 @@ type CreateInput struct {
 	SSHKnownHosts   string
 	Prune           bool
 	Kustomize       bool
+	ApplyAsAdmin    bool
 }
 
 // Create stores the source and also returns the webhook token IN THE CLEAR,
@@ -234,10 +240,10 @@ func (r *Reconciler) Create(ctx context.Context, in CreateInput) (Source, string
 	var id int64
 	err = r.pool.QueryRow(ctx,
 		`INSERT INTO gitops_sources (cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, interval_seconds, webhook_token_hash, webhook_token_encrypted, webhook_key_id, created_by,
-		   auth_type, ssh_known_hosts, prune, kustomize)
-		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, ''), $17, $18) RETURNING id`,
+		   auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin)
+		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, ''), $17, $18, $19) RETURNING id`,
 		in.ClusterID, in.Name, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, hashToken(webhookToken), whEnc, string(whKeyID), in.CreatedBy,
-		in.AuthType, strings.TrimSpace(in.SSHKnownHosts), in.Prune, in.Kustomize,
+		in.AuthType, strings.TrimSpace(in.SSHKnownHosts), in.Prune, in.Kustomize, in.ApplyAsAdmin,
 	).Scan(&id)
 	if err != nil {
 		return Source{}, "", err
@@ -303,6 +309,7 @@ type UpdateInput struct {
 	SSHKnownHosts   string
 	Prune           bool
 	Kustomize       bool
+	ApplyAsAdmin    bool
 }
 
 // Update changes a source in place and restarts its loop (the new interval
@@ -360,9 +367,9 @@ func (r *Reconciler) Update(ctx context.Context, id int64, in UpdateInput) (Sour
 	if _, err := r.pool.Exec(ctx,
 		`UPDATE gitops_sources SET repo_url = $2, branch = $3, path = $4, namespace = NULLIF($5, ''), username = NULLIF($6, ''),
 		   token_encrypted = $7, key_id = $8, interval_seconds = $9, auth_type = $10, ssh_known_hosts = NULLIF($11, ''),
-		   prune = $12, kustomize = $13, updated_at = now()
+		   prune = $12, kustomize = $13, apply_as_admin = $14, updated_at = now()
 		 WHERE id = $1`,
-		id, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, in.AuthType, knownHosts, in.Prune, in.Kustomize,
+		id, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, in.AuthType, knownHosts, in.Prune, in.Kustomize, in.ApplyAsAdmin,
 	); err != nil {
 		return Source{}, fmt.Errorf("gitops: failed to update source: %w", err)
 	}
@@ -558,6 +565,9 @@ type SyncResult struct {
 	Commit  string            `json:"commit"`
 	Applied []k8s.ApplyResult `json:"applied"`
 	Pruned  []k8s.ObjectRef   `json:"pruned,omitempty"`
+	// PruneSkipped are objects with the source label that are no longer in
+	// the repo but were not deleted (see PruneCandidates).
+	PruneSkipped []PruneSkip `json:"pruneSkipped,omitempty"`
 	// InvalidFiles are the YAML files that look like manifests but could not
 	// be parsed: they are not applied and they make the sync fail.
 	InvalidFiles []InvalidFile `json:"invalidFiles,omitempty"`
@@ -685,7 +695,21 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 	}
 	labelObjects(objs, s.ID)
 	actor := "gitops:" + s.Name
-	applied, err := r.k8s.Apply(ctx, s.ClusterID, objs, s.Namespace, actor, k8s.GroupEditors, false)
+	group := k8s.GroupEditors
+	if s.ApplyAsAdmin {
+		group = k8s.GroupAdmins
+	}
+	// The tracking annotation is stamped once the namespace is resolved, so
+	// it holds the object's real identity (see PruneCandidates).
+	stamp := func(o *unstructured.Unstructured) {
+		ann := o.GetAnnotations()
+		if ann == nil {
+			ann = map[string]string{}
+		}
+		ann[TrackingAnnotation] = trackingID(s.ID, o.GroupVersionKind().Group, o.GetKind(), o.GetNamespace(), o.GetName())
+		o.SetAnnotations(ann)
+	}
+	applied, err := r.k8s.ApplyWith(ctx, s.ClusterID, objs, s.Namespace, actor, group, false, stamp)
 	if err != nil {
 		return SyncResult{Commit: commit, Applied: applied}, err
 	}
@@ -706,7 +730,12 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 	if err != nil {
 		return res, fmt.Errorf("prune: %w", err)
 	}
-	for _, ref := range PruneCandidates(existing, applied) {
+	toDelete, skipped := PruneCandidates(existing, applied, s.ID)
+	res.PruneSkipped = skipped
+	for _, sk := range skipped {
+		r.logger.Info("gitops: prune skipped", "source", s.Name, "object", sk.Ref.String(), "reason", sk.Reason)
+	}
+	for _, ref := range toDelete {
 		if err := r.k8s.DeleteResource(ctx, s.ClusterID, ref.KindKey, ref.Namespace, ref.Name, actor, k8s.GroupAdmins); err != nil && !errors.Is(err, k8s.ErrResourceNotFound) {
 			return res, fmt.Errorf("prune %s: %w", ref, err)
 		}
@@ -777,7 +806,56 @@ const (
 	// it is what allows prune without keeping an inventory in our DB (the
 	// cluster is the source of truth for what exists).
 	SourceLabel = "bayplan.io/gitops-source"
+	// TrackingAnnotation holds the identity an object was applied with
+	// (trackingID). The label only finds candidates: a label survives a copy
+	// (kubectl get -o yaml | edit namespace or name | apply), the identity
+	// does not match the copy, so the copy is never pruned.
+	TrackingAnnotation = "bayplan.io/gitops-tracking"
+	// PruneAnnotation on a live object: "disabled" keeps it out of the prune;
+	// "enabled" lets a protected kind (Namespace, PVC, PV) be pruned.
+	PruneAnnotation = "bayplan.io/prune"
 )
+
+// ReservedMetadataIn returns the first object that carries the GitOps label or
+// tracking annotation, or "" if none does. Whoever can set them on an object
+// can get it deleted by a prune source; through the YAML editor that is only
+// allowed to a cluster admin (who can delete anyway), not to an editor, who
+// has no delete. Pure.
+func ReservedMetadataIn(objs []*unstructured.Unstructured) string {
+	for _, o := range objs {
+		if rawMetadataHasKey(o, "labels", SourceLabel) || rawMetadataHasKey(o, "annotations", TrackingAnnotation) {
+			return o.GetKind() + "/" + o.GetName()
+		}
+	}
+	return ""
+}
+
+// rawMetadataHasKey looks the key up in the raw metadata map, whatever the
+// type of its value. GetLabels/GetAnnotations return nil as soon as ANY value
+// is not a string, which would hide the reserved key next to a malformed one.
+func rawMetadataHasKey(o *unstructured.Unstructured, field, key string) bool {
+	meta, _ := o.Object["metadata"].(map[string]any)
+	m, _ := meta[field].(map[string]any)
+	_, ok := m[key]
+	return ok
+}
+
+// trackingID is <source id>:<group>/<kind>:<namespace>/<name>.
+func trackingID(sourceID int64, group, kind, namespace, name string) string {
+	return fmt.Sprintf("%d:%s/%s:%s/%s", sourceID, group, kind, namespace, name)
+}
+
+// protectedFromPrune are the kinds whose deletion destroys more than the
+// object itself (a Namespace takes everything inside; a PVC/PV, the data):
+// pruned only with bayplan.io/prune: enabled. More conservative than other
+// GitOps tools on purpose: removing namespace.yaml must not wipe a namespace.
+var protectedFromPrune = map[string]bool{"Namespace": true, "PersistentVolumeClaim": true, "PersistentVolume": true}
+
+// PruneSkip is a prune candidate that was kept, and why.
+type PruneSkip struct {
+	Ref    k8s.ObjectRef `json:"ref"`
+	Reason string        `json:"reason"` // untracked | disabled | protected
+}
 
 // labelObjects adds the source label to every object (not to pod templates:
 // a Deployment carries the label, its pods do not).
@@ -792,22 +870,41 @@ func labelObjects(objs []*unstructured.Unstructured, sourceID int64) {
 	}
 }
 
-// PruneCandidates returns what carries the label in the cluster but was not
-// just applied. Pure, for the test. It compares by kind/namespace/name; an
-// object of a kind the panel does not know is not returned by ListByLabel and
-// therefore is never deleted (nor could it be).
-func PruneCandidates(existing []k8s.ObjectRef, applied []k8s.ApplyResult) []k8s.ObjectRef {
+// PruneCandidates splits what carries the source label in the cluster but was
+// not just applied into what to delete and what to keep. Pure, for the test.
+// It is kept when:
+//   - untracked: its tracking annotation is not exactly this source + its own
+//     group/kind/namespace/name (a copy of an applied object keeps the label
+//     but not the identity; objects applied before tracking existed get it on
+//     their next apply, and those already gone from the repo are left alone);
+//   - disabled: bayplan.io/prune: disabled;
+//   - protected: Namespace, PVC or PV without bayplan.io/prune: enabled.
+//
+// An object of a kind the panel does not know is not returned by ListByLabel
+// and therefore is never deleted (nor could it be).
+func PruneCandidates(existing []k8s.ObjectRef, applied []k8s.ApplyResult, sourceID int64) (toDelete []k8s.ObjectRef, skipped []PruneSkip) {
 	keep := map[string]bool{}
 	for _, a := range applied {
-		keep[a.Kind+"/"+a.Namespace+"/"+a.Name] = true
+		gv, _ := schema.ParseGroupVersion(a.APIVersion)
+		keep[gv.Group+"/"+a.Kind+"/"+a.Namespace+"/"+a.Name] = true
 	}
-	var out []k8s.ObjectRef
 	for _, e := range existing {
-		if !keep[e.Kind+"/"+e.Namespace+"/"+e.Name] {
-			out = append(out, e)
+		if keep[e.Group+"/"+e.Kind+"/"+e.Namespace+"/"+e.Name] {
+			continue
+		}
+		mode := e.Annotations[PruneAnnotation]
+		switch {
+		case e.Annotations[TrackingAnnotation] != trackingID(sourceID, e.Group, e.Kind, e.Namespace, e.Name):
+			skipped = append(skipped, PruneSkip{Ref: e, Reason: "untracked"})
+		case mode == "disabled":
+			skipped = append(skipped, PruneSkip{Ref: e, Reason: "disabled"})
+		case e.Group == "" && protectedFromPrune[e.Kind] && mode != "enabled":
+			skipped = append(skipped, PruneSkip{Ref: e, Reason: "protected"})
+		default:
+			toDelete = append(toDelete, e)
 		}
 	}
-	return out
+	return toDelete, skipped
 }
 
 // sshAuth builds go-git's SSH authentication: PEM private key (no passphrase)

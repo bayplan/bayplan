@@ -341,7 +341,7 @@
     "hostKeyUnverified": "Host nicht verifiziert",
     "kustomize": "Mit Kustomize bauen (kustomization.yaml im Pfad)",
     "prune": "Prune",
-    "pruneHint": "Prune: angewendete Objekte tragen das Label bayplan.io/gitops-source, und nach jeder erfolgreichen Synchronisation werden die damit markierten Objekte, die nicht mehr im Repo sind, aus dem Cluster gelöscht.",
+    "pruneHint": "Prune: Nach jeder erfolgreichen Synchronisation werden die von dieser Quelle angewendeten Objekte gelöscht, die nicht mehr im Repo sind. Erhalten bleiben Kopien davon, Objekte mit der Annotation bayplan.io/prune: disabled sowie Namespaces, PVCs und PVs ohne bayplan.io/prune: enabled.",
     "lastPruned": "In der letzten Synchronisation gelöscht",
     "pruned": "gelöscht",
     "edit": "Bearbeiten",
@@ -353,7 +353,10 @@
     "pruneAdminOnly": "Nur ein Cluster-Admin kann es aktivieren oder eine Quelle damit bearbeiten.",
     "rotateWebhook": "Neuer Webhook-Token",
     "confirmRotateWebhook": "Neuen Webhook-Token für \"{{name}}\" erzeugen? Der aktuelle funktioniert sofort nicht mehr: Aktualisiere ihn beim Git-Anbieter.",
-    "rotatedTitle": "Neuer Webhook-Token für \"{{name}}\""
+    "rotatedTitle": "Neuer Webhook-Token für \"{{name}}\"",
+    "applyAsAdmin": "Als Admin anwenden",
+    "applyAsAdminHint": "Wendet mit den Admin-Rechten des Clusters statt mit Editor-Rechten an, damit die Quelle CRDs und andere clusterweite Objekte installieren kann, sofern das RBAC des Clusters es Admins erlaubt.",
+    "asAdmin": "als Admin"
   },
   "docker": {
     "containers": "Container",

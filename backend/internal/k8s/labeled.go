@@ -19,9 +19,13 @@ import (
 // the same one DeleteResource uses), namespace and name.
 type ObjectRef struct {
 	KindKey   string `json:"kindKey"`
+	Group     string `json:"group,omitempty"`
 	Kind      string `json:"kind"`
 	Namespace string `json:"namespace,omitempty"`
 	Name      string `json:"name"`
+	// Annotations of the live object (ListByLabel): GitOps reads its
+	// tracking and prune annotations from them. Not serialized.
+	Annotations map[string]string `json:"-"`
 }
 
 func (r ObjectRef) String() string {
@@ -73,7 +77,7 @@ func (m *Manager) ListByLabel(ctx context.Context, id int64, selector string) ([
 			return nil, fmt.Errorf("k8s: failed to list %s: %w", k.kind, err)
 		}
 		for _, it := range list.Items {
-			out = append(out, ObjectRef{KindKey: key, Kind: k.kind, Namespace: it.GetNamespace(), Name: it.GetName()})
+			out = append(out, ObjectRef{KindKey: key, Group: gvk.Group, Kind: k.kind, Namespace: it.GetNamespace(), Name: it.GetName(), Annotations: it.GetAnnotations()})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].String() < out[j].String() })
