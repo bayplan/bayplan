@@ -328,7 +328,6 @@
       "error": "错误"
     },
     "lastApplied": "最近一次同步应用的对象",
-    "confirmDelete": "移除来源“{{name}}”？已应用到集群的资源会保留。",
     "createdTitle": "来源“{{name}}”已创建",
     "webhookHint": "要在推送时同步，请在 git 提供商配置此 webhook：GitLab 中将令牌填入“Secret token”；GitHub/Gitea/Bitbucket 中填入“Secret”（HMAC 请求体签名）。令牌绝不会出现在 URL 中。令牌仅显示这一次：请妥善保存。",
     "webhookSecret": "密钥（{{headers}}）",
@@ -405,7 +404,14 @@
       "commit": "提交"
     },
     "refPinnedHint": "已固定：每次同步都应用相同的内容。推送到分支不会改变任何内容；要发布或回滚，请在此修改标签或提交。",
-    "commitPlaceholder": "完整哈希（40 个字符）"
+    "commitPlaceholder": "完整哈希（40 个字符）",
+    "deleteTitle": "删除源 {{name}}",
+    "deleteIntro": "源将停止同步。它应用的资源会保留在集群中，除非你在这里一并删除。",
+    "deleteResources": "同时删除它应用的 {{count}} 个资源",
+    "deleteResourcesHint": "与 prune 规则相同：只删除此源应用的内容；绝不删除带有 bayplan.io/prune: disabled 的对象，Namespace、PVC 和 PV 只有带 enabled 时才删除。",
+    "willDelete": "删除",
+    "deleteFailed": "部分资源无法删除；已保留该源以便重试：",
+    "deleteWithResources": "删除源和 {{count}} 个资源"
   },
   "docker": {
     "containers": "容器",

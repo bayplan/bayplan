@@ -328,7 +328,6 @@
       "error": "Error"
     },
     "lastApplied": "Objectes aplicats a l'última sincronització",
-    "confirmDelete": "Treure la font \"{{name}}\"? Els recursos ja aplicats al clúster es conserven.",
     "createdTitle": "Font \"{{name}}\" creada",
     "webhookHint": "Per sincronitzar en fer push, configura aquest webhook al proveïdor git: a GitLab posa el token com a «Secret token»; a GitHub/Gitea/Bitbucket, com a «Secret» (signatura HMAC del cos). Mai no va a l'URL. El token només es mostra ara: desa'l.",
     "webhookSecret": "Secret ({{headers}})",
@@ -405,7 +404,14 @@
       "commit": "Commit"
     },
     "refPinnedHint": "Fixada: cada sync aplica el mateix contingut. Els push a la branca no canvien res; per desplegar o tornar enrere, canvia aquí l'etiqueta o el commit.",
-    "commitPlaceholder": "hash complet (40 caràcters)"
+    "commitPlaceholder": "hash complet (40 caràcters)",
+    "deleteTitle": "Esborrar la font {{name}}",
+    "deleteIntro": "La font deixa de sincronitzar. El que va aplicar es queda al clúster, tret que també ho esborris aquí.",
+    "deleteResources": "Esborrar també els {{count}} recursos que va aplicar",
+    "deleteResourcesHint": "Mateixes regles que el prune: només el que va aplicar aquesta font; mai els objectes amb bayplan.io/prune: disabled, ni Namespaces, PVC o PV tret que portin enabled.",
+    "willDelete": "s'esborra",
+    "deleteFailed": "No s'han pogut esborrar alguns recursos; la font s'ha conservat perquè ho puguis tornar a provar:",
+    "deleteWithResources": "Esborrar font i {{count}} recursos"
   },
   "docker": {
     "containers": "Contenidors",

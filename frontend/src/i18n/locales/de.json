@@ -328,7 +328,6 @@
       "error": "Fehler"
     },
     "lastApplied": "In der letzten Synchronisation angewendete Objekte",
-    "confirmDelete": "Quelle „{{name}}“ entfernen? Bereits im Cluster angewendete Ressourcen bleiben erhalten.",
     "createdTitle": "Quelle „{{name}}“ erstellt",
     "webhookHint": "Um bei jedem Push zu synchronisieren, richte diesen Webhook beim Git-Anbieter ein: in GitLab das Token als „Secret token“; in GitHub/Gitea/Bitbucket als „Secret“ (HMAC-Signatur des Bodys). Es kommt nie in die URL. Das Token wird nur jetzt angezeigt: speichere es.",
     "webhookSecret": "Secret ({{headers}})",
@@ -405,7 +404,14 @@
       "commit": "Commit"
     },
     "refPinnedHint": "Fixiert: Jede Synchronisierung wendet denselben Inhalt an. Pushes auf den Branch ändern nichts; zum Ausrollen oder Zurückrollen hier Tag oder Commit ändern.",
-    "commitPlaceholder": "vollständiger Hash (40 Zeichen)"
+    "commitPlaceholder": "vollständiger Hash (40 Zeichen)",
+    "deleteTitle": "Quelle {{name}} löschen",
+    "deleteIntro": "Die Quelle synchronisiert nicht mehr. Was sie angewendet hat, bleibt im Cluster, sofern du es hier nicht ebenfalls löschst.",
+    "deleteResources": "Auch die {{count}} angewendeten Ressourcen löschen",
+    "deleteResourcesHint": "Dieselben Regeln wie beim Prune: nur, was diese Quelle angewendet hat; nie Objekte mit bayplan.io/prune: disabled, und Namespaces, PVCs oder PVs nur mit enabled.",
+    "willDelete": "wird gelöscht",
+    "deleteFailed": "Einige Ressourcen konnten nicht gelöscht werden; die Quelle bleibt erhalten, damit du es erneut versuchen kannst:",
+    "deleteWithResources": "Quelle und {{count}} Ressourcen löschen"
   },
   "docker": {
     "containers": "Container",

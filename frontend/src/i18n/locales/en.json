@@ -328,7 +328,6 @@
       "error": "Error"
     },
     "lastApplied": "Objects applied in the last sync",
-    "confirmDelete": "Remove source \"{{name}}\"? Resources already applied in the cluster are kept.",
     "createdTitle": "Source \"{{name}}\" created",
     "webhookHint": "To sync on push, configure this webhook in the git provider: in GitLab set the token as “Secret token”; in GitHub/Gitea/Bitbucket as “Secret” (HMAC body signature). It never goes in the URL. The token is shown only now: save it.",
     "webhookSecret": "Secret ({{headers}})",
@@ -405,7 +404,14 @@
       "commit": "Commit"
     },
     "refPinnedHint": "Pinned: every sync applies the same content. Pushes to the branch change nothing; to roll out or roll back, edit the tag or commit here.",
-    "commitPlaceholder": "full hash (40 characters)"
+    "commitPlaceholder": "full hash (40 characters)",
+    "deleteTitle": "Delete source {{name}}",
+    "deleteIntro": "The source stops syncing. What it applied stays in the cluster unless you also delete it here.",
+    "deleteResources": "Also delete the {{count}} resources it applied",
+    "deleteResourcesHint": "Same rules as the prune: only what this source applied; never objects marked bayplan.io/prune: disabled, nor Namespaces, PVCs or PVs unless marked enabled.",
+    "willDelete": "delete",
+    "deleteFailed": "Some resources could not be deleted; the source was kept so you can try again:",
+    "deleteWithResources": "Delete source and {{count}} resources"
   },
   "docker": {
     "containers": "Containers",

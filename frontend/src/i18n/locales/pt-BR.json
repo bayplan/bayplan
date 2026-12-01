@@ -328,7 +328,6 @@
       "error": "Erro"
     },
     "lastApplied": "Objetos aplicados na última sincronização",
-    "confirmDelete": "Remover a fonte \"{{name}}\"? Os recursos já aplicados no cluster são mantidos.",
     "createdTitle": "Fonte \"{{name}}\" criada",
     "webhookHint": "Para sincronizar a cada push, configure este webhook no provedor git: no GitLab, informe o token como “Secret token”; no GitHub/Gitea/Bitbucket, como “Secret” (assinatura HMAC do corpo). Ele nunca vai na URL. O token é exibido apenas agora: salve-o.",
     "webhookSecret": "Segredo ({{headers}})",
@@ -405,7 +404,14 @@
       "commit": "Commit"
     },
     "refPinnedHint": "Fixada: cada sincronização aplica o mesmo conteúdo. Pushes na branch não mudam nada; para implantar ou reverter, altere aqui a tag ou o commit.",
-    "commitPlaceholder": "hash completo (40 caracteres)"
+    "commitPlaceholder": "hash completo (40 caracteres)",
+    "deleteTitle": "Excluir a fonte {{name}}",
+    "deleteIntro": "A fonte deixa de sincronizar. O que ela aplicou permanece no cluster, a menos que você também exclua aqui.",
+    "deleteResources": "Excluir também os {{count}} recursos que ela aplicou",
+    "deleteResourcesHint": "Mesmas regras do prune: apenas o que esta fonte aplicou; nunca objetos com bayplan.io/prune: disabled, nem Namespaces, PVCs ou PVs, a menos que tenham enabled.",
+    "willDelete": "será excluído",
+    "deleteFailed": "Alguns recursos não puderam ser excluídos; a fonte foi mantida para você tentar novamente:",
+    "deleteWithResources": "Excluir fonte e {{count}} recursos"
   },
   "docker": {
     "containers": "Contêineres",

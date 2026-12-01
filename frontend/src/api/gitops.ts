@@ -156,6 +156,24 @@ export function syncGitSource(clusterId: number, id: number) {
   return api.post<SyncResult>(`/clusters/${clusterId}/gitops/${id}/sync`).then((r) => r.data)
 }
 
-export function deleteGitSource(clusterId: number, id: number) {
-  return api.delete(`/clusters/${clusterId}/gitops/${id}`)
+/** What deleting the source with its resources would delete (in order) and keep. */
+export interface DeletePlan {
+  delete: ObjectRef[]
+  keep?: { ref: ObjectRef; reason: PruneSkipReason }[]
+}
+
+export interface DeleteResult {
+  deleted: ObjectRef[]
+  kept?: { ref: ObjectRef; reason: PruneSkipReason }[]
+  /** Some deletes failed: the source was kept so the delete can be repeated. */
+  failed?: { ref: ObjectRef; error: string }[]
+}
+
+export function getDeletePlan(clusterId: number, id: number) {
+  return api.get<DeletePlan>(`/clusters/${clusterId}/gitops/${id}/resources`).then((r) => r.data)
+}
+
+/** With deleteResources, first deletes what the source applied (prune rules); a 502 carries the DeleteResult with the failures. */
+export function deleteGitSource(clusterId: number, id: number, deleteResources = false) {
+  return api.delete<DeleteResult | ''>(`/clusters/${clusterId}/gitops/${id}`, { params: deleteResources ? { resources: 'delete' } : undefined }).then((r) => r.data)
 }
