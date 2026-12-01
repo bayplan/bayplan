@@ -21,6 +21,11 @@ All published versions are listed here. The format follows
 - GitOps: a webhook that arrives while a sync is running is no longer lost; the running sync
   repeats once at the end.
 - GitOps: a manual sync is no longer cancelled halfway when the browser tab is closed.
+- YAML editor and GitOps: manifests are applied in dependency order (Namespaces, CRDs, RBAC and
+  configuration before workloads, custom resources last) whatever the order of the files, so a
+  Deployment listed before its Namespace no longer fails on every sync.
+- YAML editor and GitOps: a custom resource can be applied in the same batch as its CRD; the
+  apply waits for the CRD to be served, and a dry run reports it as pending the CRD.
 
 ## [0.1.4] - 2026-12-01
 

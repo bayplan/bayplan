@@ -823,7 +823,8 @@
     "applyError": "No se pudo aplicar el YAML",
     "op": {
       "created": "crear",
-      "configured": "modificar"
+      "configured": "modificar",
+      "pendingCrd": "pendiente del CRD"
     }
   },
   "table": {

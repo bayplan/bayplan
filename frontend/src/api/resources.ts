@@ -250,7 +250,8 @@ export interface ApplyResult {
   apiVersion: string
   namespace?: string
   name: string
-  operation: 'created' | 'configured'
+  /** pendingCrd: dry run of a custom resource whose CRD is in the same batch (validated on apply). */
+  operation: 'created' | 'configured' | 'pendingCrd'
 }
 
 export interface ApplyResponse {

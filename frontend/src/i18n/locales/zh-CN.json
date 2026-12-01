@@ -823,7 +823,8 @@
     "applyError": "无法应用 YAML",
     "op": {
       "created": "创建",
-      "configured": "修改"
+      "configured": "修改",
+      "pendingCrd": "等待 CRD"
     }
   },
   "table": {
