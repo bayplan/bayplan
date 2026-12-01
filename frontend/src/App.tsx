@@ -34,6 +34,7 @@ const HelmReleases = page(() => import('./pages/HelmReleases'), 'HelmReleases')
 const HelmCatalog = page(() => import('./pages/HelmCatalog'), 'HelmCatalog')
 const HelmRepos = page(() => import('./pages/HelmRepos'), 'HelmRepos')
 const GitOpsSources = page(() => import('./pages/GitOpsSources'), 'GitOpsSources')
+const ClusterFlux = page(() => import('./pages/ClusterFlux'), 'ClusterFlux')
 const DockerContainers = page(() => import('./pages/DockerPages'), 'DockerContainers')
 const DockerImages = page(() => import('./pages/DockerPages'), 'DockerImages')
 const DockerNetworks = page(() => import('./pages/DockerPages'), 'DockerNetworks')
@@ -93,6 +94,7 @@ function ClusterTab() {
   if (tab === 'helm') return <HelmReleases />
   if (tab === 'catalog') return <HelmCatalog />
   if (tab === 'gitops') return <GitOpsSources />
+  if (tab === 'flux') return <ClusterFlux />
   if (tab === 'registries') return <ClusterRegistries />
   if (tab === 'shell') return <KubectlShell />
   if (tab === 'backups') return <ClusterBackups />

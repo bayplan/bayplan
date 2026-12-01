@@ -7,6 +7,7 @@ import { Alert, Badge, Button, Modal } from './ui'
 import { CodeEditor } from './CodeEditor'
 import { apiErrorText } from '../lib/errors'
 import { useCopy } from '../hooks/useCopy'
+import { useFluxOverride } from '../hooks/useFluxOverride'
 
 interface YamlEditorProps {
   clusterId: number
@@ -62,6 +63,18 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
   const [previewFor, setPreviewFor] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
   const [applied, setApplied] = useState<resources.ApplyResponse | null>(null)
+  // Objects Flux manages: the backend refuses the dry-run with 409, and an
+  // admin may confirm the override for THIS text (dry-run and its apply). Any
+  // edit afterwards may target other objects, so it asks again.
+  const withFluxOverride = useFluxOverride()
+  const [overrideConfirmedFor, setOverrideConfirmedFor] = useState<string | null>(null)
+  const applyText = (dryRun: boolean) => {
+    const sent = text
+    return withFluxOverride((o) => {
+      if (o) setOverrideConfirmedFor(sent)
+      return resources.applyYAML(clusterId, sent, defaultNamespace ?? namespace ?? '', dryRun, o || overrideConfirmedFor === sent)
+    })
+  }
 
   const query = useQuery({
     queryKey: ['resource-yaml', clusterId, kind, namespace, name],
@@ -76,7 +89,7 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
   }, [query.data, isNew, editing])
 
   const dryRunMutation = useMutation({
-    mutationFn: () => resources.applyYAML(clusterId, text, defaultNamespace ?? namespace ?? '', true),
+    mutationFn: () => applyText(true),
     onSuccess: (res) => {
       setPreview(res)
       setPreviewFor(text)
@@ -89,7 +102,7 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
   })
 
   const applyMutation = useMutation({
-    mutationFn: () => resources.applyYAML(clusterId, text, defaultNamespace ?? namespace ?? '', false),
+    mutationFn: () => applyText(false),
     onSuccess: (res) => {
       setApplied(res)
       setPreview(null)

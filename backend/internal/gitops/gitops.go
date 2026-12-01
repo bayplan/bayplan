@@ -699,6 +699,15 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 	if s.ApplyAsAdmin {
 		group = k8s.GroupAdmins
 	}
+	// Same boundary as the panel's write routes, with no override: a source
+	// that applies what Flux applies would fight it at every sync, forever.
+	managed, err := r.k8s.FluxManagedForApply(ctx, s.ClusterID, objs, s.Namespace, actor, group)
+	if err != nil {
+		return SyncResult{Commit: commit}, err
+	}
+	if len(managed) > 0 {
+		return SyncResult{Commit: commit}, fluxManagedError(managed)
+	}
 	// The tracking annotation is stamped once the namespace is resolved, so
 	// it holds the object's real identity (see PruneCandidates).
 	stamp := func(o *unstructured.Unstructured) {
@@ -1215,4 +1224,22 @@ func rejectSymlinks(dir string) error {
 		}
 		return nil
 	})
+}
+
+// fluxManagedError says which objects of a source Flux already applies, and
+// that nothing was applied: they are changed through Flux's repository, or
+// removed from this source.
+func fluxManagedError(managed []k8s.FluxManagedObject) error {
+	names := make([]string, 0, len(managed))
+	for _, m := range managed {
+		n := m.Object
+		if m.Namespace != "" {
+			n = m.Namespace + "/" + n
+		}
+		if m.Origin.Owner != nil {
+			n += " (" + m.Origin.Owner.Kind + " " + m.Origin.Owner.Namespace + "/" + m.Origin.Owner.Name + ")"
+		}
+		names = append(names, n)
+	}
+	return fmt.Errorf("nothing applied: Flux manages %s; change them in Flux's repository or remove them from this source", strings.Join(names, ", "))
 }

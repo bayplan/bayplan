@@ -10,7 +10,8 @@ Bayplan: generic, self-hosted multi-cluster Kubernetes management. Observability
 informer cache per cluster + audited write actions (restart, scale, rollback, cordon/drain, apply
 YAML with a prior dry-run, delete, logs, terminal), local login or generic OIDC SSO, and scoped
 RBAC with three roles (`admin` > `editor` > `readonly`). It does **not** provision clusters or
-upgrade their Kubernetes version, nor does it try to be a full GitOps system. See `README.md` for
+upgrade their Kubernetes version, nor does it try to be a full GitOps system: where Flux runs, Flux is
+the deployment engine and Bayplan the console on top of it (see "Flux"). See `README.md` for
 features and `deploy/README.md` for deployment (Podman Quadlet).
 
 The Go backend (`backend/`) embeds the already-built React frontend (`frontend/`) via
@@ -418,7 +419,12 @@ an `aggregationRule` on an empty role that the aggregation controller would fill
 is dropped; `aggregationRule` itself is refused explicitly), and **does not
 self-update with `BAYPLAN_INSECURE_SKIP_VERIFY`**. The ceiling is thus set by the agent image,
 which the operator deploys: extending the panel's RBAC with a new group or verb requires
-extending the list and publishing an agent (`TestRealRBACPassesAllowlist` warns). Neither the
+extending the list and publishing an agent (`TestRealRBACPassesAllowlist` warns). When its
+allowlist rejects a pass (`errOutsideAllowlist`, not an API server error), the agent applies
+nothing of it but still runs the self-update check: the image the server proposes is the one
+whose allowlist accepts the new RBAC, and before this an agent stopped there and stayed on its
+old ceiling until the manifest was reapplied by hand (`TestSyncUpgradesWhenAllowlistRejects`).
+The upgrade is still bounded by `upgradeTarget` (same repository, another tag). Neither the
 self-update role nor the cluster-admin bindings travel to the agent: only the manifest (switching
 to cluster-admin is still applying it). It reports in `POST /api/agent/rbac/status` the applied
 hash (`clusters.agent_rbac_*`, migration `0027`) and the cluster table shows "RBAC up to date"
@@ -662,8 +668,9 @@ Cursor with a `bpl_…` token (the token modal shows the `claude mcp add` line).
 Bayplan's own API, not a second implementation**: each tool builds a request to the existing route
 and serves it through the same mux, in process, with the caller's `Authorization` header and
 address. Per-cluster RBAC, the read-only token cap, `GuardNamespace`, Secret masking and the audit
-therefore apply exactly as in the UI; do not add tools that call `k8s.Manager` directly, add the
-route first. `audit.WithSource(ctx, "mcp")` travels in that request's context and every entry the
+therefore apply exactly as in the UI (the Flux guard too: a tool on a Flux-managed object gets the
+409, and the tools never send `fluxOverride`); do not add tools that call `k8s.Manager` directly,
+add the route first. `audit.WithSource(ctx, "mcp")` travels in that request's context and every entry the
 handlers write gets `detail.via = "mcp"`. Rules that are deliberate: tokens only (a cookie session
 would make a CSRF-able endpoint that can delete things), requests with `Origin` are refused (DNS
 rebinding; no page of ours calls it), a read-only token does not even list the write tools, and
@@ -843,7 +850,8 @@ role has its impersonated group and its ClusterRole in `deploy/rbac/serviceaccou
 middleware requires the minimum (`requireClusterEditorMutation` /
 `requireClusterAdminMutation`) and the handler resolves the exact role for the group. Extending
 what an editor can apply (custom CRDs) means adding rules to the ClusterRole: the panel passes the
-YAML as-is and the API server decides.
+YAML as-is and the API server decides. On objects Flux manages the role is not enough: the Flux
+guard refuses editors and asks admins for an explicit override (see "Flux").
 
 ### Helm (`internal/helm`): Helm 3 SDK without a kubeconfig on disk
 
@@ -965,7 +973,126 @@ encrypted for the HMAC, and is shown ONCE on creation; it responds 202 and syncs
 background because GitHub/GitLab cut off at 10 s). The
 state (`last_*`) is written by the reconciler and is outside the UPDATE audit trigger so as not
 to flood `audit_log`. **There is no health or sync waves** on purpose: it is lightweight GitOps
-with optional prune, not a full GitOps controller; the UI says so.
+with optional prune, not a full GitOps controller; the UI says so. On a cluster where Flux runs
+(`ClusterStatus.flux`) the screen warns that two controllers applying the same objects revert each
+other at every sync: there, deploy through Flux.
+
+### Flux (`k8s/flux.go`, `k8s/fluxview.go`, `k8s/flux_guard.go`, `api/flux.go`)
+
+Where Flux runs it is the **only** deployment engine (GitOps from Git with SOPS, `dependsOn` and
+health, which this panel's lightweight GitOps lacks) and Bayplan is the console on top of it:
+observe, logs, terminal, restart, topology, alerts, SSO and audit. Without this boundary an
+editor could scale, roll back or edit a Flux-managed Deployment and see it "work" until Flux
+silently reverted it at the next reconciliation.
+
+- **Every object has an origin** (`k8s/origin.go`, field `origin` of every list summary, of Helm
+  releases and of the Flux view's rows), in this order of precedence: `gitops` (Flux, from a
+  namespace configured as the team's own GitOps; none by default), `platform` (Flux, from a
+  namespace configured as the platform's; none by default), `flux` (Flux from any other
+  namespace: everything, until those lists are set), `helm` (`app.kubernetes.io/managed-by: Helm` without Flux labels, with the release
+  from the `meta.helm.sh/*` annotations), `bayplan-gitops` (`bayplan.io/gitops-source`) and
+  `manual`. The namespaces and the names shown (defaults "Team GitOps", "platform") are the `gitops`
+  settings section, global with per-cluster overrides (`settings.GitOps.Effective`,
+  `k8s.MergeOriginConfig`; a nil list takes the default, an explicitly empty one stays empty),
+  read through `Manager.SetOriginConfig` from the settings cache on every classification, so a
+  change applies at once. No layout is assumed: the defaults (`DefaultOriginConfig`) are empty
+  lists, and every category is guarded alike, so the lists only change names and the override
+  policy for the platform's objects.
+- **The label detects, the inventory confirms**: `kustomize.toolkit.fluxcd.io/name` + `/namespace`
+  or `helm.toolkit.fluxcd.io/name` + `/namespace` (helm-controller's post-renderer puts them on
+  every object of a release; both labels of a pair, the HelmRelease pair wins: `FluxOwner`). A
+  Kustomization's `status.inventory.entries[].id` (`<ns>_<name>_<group>_<Kind>`, `InventoryID`)
+  lists exactly what it applied: labels can be copied by hand, the inventory cannot. An object
+  whose label names a Kustomization that does not list it (or does not exist) is `unconfirmed`,
+  shown as "Flux label, not in inventory" and NOT treated as managed. A HelmRelease keeps no
+  inventory in that form: the label plus the HelmRelease existing is enough. When the panel cannot
+  read the Flux types (no Flux yet, no RBAC, not synced) the label is trusted, so the guard fails
+  safe. The index (`OriginIndex`, built per request from the Flux informers: a handful of
+  Kustomizations) also gives the gitops origin its applied revision, path, source, repository name
+  and a link to the path at that commit on Bitbucket/GitHub/GitLab (`browseURL`).
+- **Inheritance through ownerReferences**: pods and ReplicaSets carry no Flux labels (checked on
+  a real cluster: the pod of a Flux-applied Deployment has none). `clusterConn.originOf` walks the controller
+  references through the cache (pod → ReplicaSet → Deployment, pod → StatefulSet/DaemonSet, Job →
+  CronJob) and the object gets its top owner's origin with `via` ("Deployment/web"),
+  preferred over its own Helm label (charts copy `managed-by: Helm` into pod templates even under
+  helm-controller); its own Flux labels still win. Scale, rollback and delete only look at an
+  object's own, confirmed Flux origin (`Origin.Guarded`): deleting a pod, logs and exec stay
+  allowed. **A YAML apply also refuses an inherited origin** (`Origin.GuardedForEdit`): an edited
+  pod of a Flux Deployment is not reverted by Flux (it is not in the inventory) nor by its
+  ReplicaSet (which only counts pods), so it silently differs from its replicas until it is
+  recreated, and relabeling it out of the selector orphans it; the 409 says to change the owner.
+  Helm releases: owner from their manifest's labels (`FluxOwnerFromManifest`) or the HelmRelease
+  cache (`FluxHelmReleaseOwner`; `HelmReleaseTarget` replicates the controller's release naming).
+- **The guard is in the handlers, not in the UI**: the MCP server and API tokens go through the
+  same routes. YAML apply (dry-run included, so the editor learns it at the preview), scale,
+  rollback and delete, namespace quotas, backup restores, and Helm upgrade/rollback/uninstall of a
+  release Flux manages answer **409** `{error, code: "flux_managed", canOverride, origin,
+  objects}`. Every path that applies objects checks the LIVE ones (`FluxManagedForApply`, with the
+  technical SA when the user may not read them), never the labels of what is sent. The panel's own
+  GitOps sync runs the same check with no override at all: a source that would apply what Flux
+  applies fails with "nothing applied: Flux manages …" instead of fighting it at every sync. Our GitOps and the
+  platform's are blocked alike (Flux reverts both), with different messages: "…is managed by
+  Team GitOps (Flux Kustomization ns/name); change it in <repository>, otherwise it will be
+  reverted…" (the repository's name from the Kustomization's GitRepository) versus "…is managed by
+  the platform (…); a change made here will be reverted…". `FluxGuardVerdict` is the single rule (pure, `flux_test.go`): only a cluster
+  **admin** (role already capped for read-only tokens) with `?fluxOverride=true` goes ahead; the
+  flag is a confirmation, not a permission, so an editor sending it is still refused. The
+  `override` field of the `gitops` settings (global, per cluster) can take even that away:
+  `admins` (any Flux object), `admins-not-platform` (the default: never the platform's) or `nobody`.
+  `OriginIndex.FluxOrigin` stamps it on the origin as `locked` (inherited origins carry their
+  owner's), the guard then answers 409 with `canOverride: false` to admins too, flag or not, and
+  the UI hides the actions (`lib/origin.ts: canForce`). The way out under `nobody` is Git, or
+  suspending the Flux object from the Flux view (not locked: it is how Flux itself is paused). The
+  kubectl shell is not covered: blocking it needs an admission policy in the cluster. The override
+  writes a `flux.override` audit entry (with the action and the objects) besides the action's own
+  entry, which gets `fluxOverride: true`; a refusal is audited as the action with `reason:
+  flux_managed`. The MCP tools never send the flag: an admin overrides from the UI or the API, not
+  through a model. The UI sends every write without the flag first and only on that 409 with
+  `canOverride` asks for confirmation and repeats it (`hooks/useFluxOverride.ts`), so it never
+  decides from a possibly stale listing. A confirmation covers the text or form it was given for
+  (the YAML editor and the Helm upgrade remember it for the apply after the dry-run); any change
+  asks again. If the settings cannot be read, the guard uses the default namespaces with the
+  `nobody` policy: it fails closed. The text the user reads is built from `origin` and
+  `objects` in their language (`lib/origin.ts: fluxRefusalText`); the backend's `error` stays
+  English like all its messages, for API and MCP clients. **Not guarded on purpose**: rollout restart (an
+  annotation Git does not carry, so Flux does not revert it), logs, exec, and the kubectl shell
+  (admin only, a real kubectl). The cluster-side half, an admission policy that keeps
+  `bayplan:editors` off Flux-labeled objects whatever client they use, is platform work and is not
+  shipped by the panel.
+- **Apply looks at the LIVE objects** (`FluxOwnersForApply`, impersonated GET of each document
+  after resolving its scope like `Apply` does): the labels of the pasted YAML are not trusted,
+  since deleting them in the editor must not get a change through, and a copy of a Flux object
+  under a new name is not Flux's. A document the user cannot read is skipped (the apply will be
+  refused by the cluster anyway). The other routes read the owner from the informer cache
+  (`FluxOwnerOf`) and only when an optional informer cannot answer, live with the technical SA;
+  a failed lookup **refuses** the write: a guard that cannot look does not wave it through.
+- **The Flux view** (`GET /api/clusters/{id}/flux`, `pages/ClusterFlux.tsx`) lists
+  Kustomizations, GitRepositories/OCIRepositories/HelmRepositories and HelmReleases of all
+  namespaces with Ready/reason/message, last applied and last attempted revision (they differ
+  while a revision keeps failing), suspend, source and path/chart. They are CRDs, so they use a
+  **dynamic** informer factory, and they may not exist: `fluxLoop` asks discovery at connection
+  time (and every 5 minutes until it finds them) and only then starts the informers, with the
+  served version picked per kind, each group's preferred version first (`pickFluxGVRs`, pure: an
+  OCIRepository is `v1` on Flux 2.6+ and `v1beta2` before). A cluster without Flux never watches
+  a resource it does not serve. The informers drop `managedFields` (`SetTransform`) and record
+  their list/watch error per kind, like the optional ones; `ClusterStatus.flux` makes the UI show
+  the menu entry only where Flux exists. Fields are read by path (`SummarizeFlux`, pure), so
+  v1/v1beta2 sources and v2/v2beta HelmReleases all fit. The view is read by every role, so a
+  source URL with `user:token@` (Flux takes credentials from a secretRef, but that form works)
+  is masked, in `url` and in the condition message that may quote it (`redactURLCredentials`),
+  the same rule that makes the Helm and GitOps URLs refuse userinfo.
+- **Actions, admin only, impersonated and audited**: "reconcile now" is the merge patch the flux
+  CLI does (`reconcile.fluxcd.io/requestedAt`, audited `flux.reconcile`); suspend/resume patches
+  `spec.suspend`, and resuming also requests a reconcile (`flux.suspend`/`flux.resume`). The
+  impersonated admins group carries `get/list/patch` on the five Flux types and the technical SA
+  `get/list/watch`; editors get nothing there, because what Flux deploys is changed in Git. These
+  verbs are in the agent's allowlist (`rbacTable`). An agent built before this change rejects
+  the whole RBAC pass and, being older than the allowlist-rejection upgrade above, does not
+  update itself: those clusters need the agent manifest reapplied once (`deploy/README.md`).
+- **Left room for, not built**: "modified outside Git" from `managedFields` (a manager other than
+  kustomize-controller, helm-controller or kube-controller-manager on a GitOps object) would be one
+  more field of `Origin`; a per-cluster "outside GitOps" report (Helm without Flux plus manual) is
+  a filter over the origins already returned.
 
 ### `group_role_mappings`: the SSO gate
 
@@ -1285,9 +1412,12 @@ Kustomize build, SSH key), `session` (only the Bearer parsing), `config`, `crypt
 (self-signed CA verified by a client that only trusts it, file reload), `oidc`,
 `metrics`, `rbac` (pure logic, easy to test without a real DB/cluster), `k8s` only in its pure
 part (`attention_test.go`: issue classification, capacity and kubelet versions; `write_test.go`:
-`ParseManifests`, `KindKeyFor`; `topology_test.go`: graph edges and statuses), `dockerenv` (only the log demultiplexing), `agent` (manifest,
+`ParseManifests`, `KindKeyFor`; `topology_test.go`: graph edges and statuses; `flux_test.go` and
+`fluxview_test.go`: Flux ownership, the guard verdict, the served-version choice, the view's
+summaries, the HelmRelease target and the reconcile/suspend patches), `dockerenv` (only the log demultiplexing), `agent` (manifest,
 rendered RBAC, keys and handshake rejection before touching the DB), `api` (only
-`parseNamespaces`, `quantity` and the GitOps regexes) and `middleware`, but only the pure part of
+`parseNamespaces`, `quantity`, the GitOps regexes and the Flux guard's 409/override/audit in
+`flux_test.go`) and `middleware`, but only the pure part of
 `AuditDenied` (`shouldAudit` and the status/reason recorder, `middleware/audit_test.go`) and the
 token role cap (`token_test.go`), the login rate limiter eviction and the must-change-password
 allowlist; `auth` (username validation), `rbac` also `ReduceSSOGrants`, `api` also `csvSafeCell`,

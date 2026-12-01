@@ -55,12 +55,39 @@ export interface CostSettings {
   currency: string
 }
 
+/**
+ * Which Flux namespaces are the team's own GitOps and which the platform's,
+ * and how to name them. In a cluster override an absent list or name
+ * inherits the global one.
+ */
+export interface GitOpsScope {
+  ownNamespaces?: string[] | null
+  platformNamespaces?: string[] | null
+  ownName?: string
+  platformName?: string
+  /** Who may force a write on what Flux applies (backend k8s.Override*). */
+  override?: FluxOverridePolicy
+}
+
+/**
+ * admins: cluster admins after a confirmation; admins-not-platform: the same,
+ * except for what the platform applies (the default); nobody: not even an admin.
+ */
+export type FluxOverridePolicy = 'admins' | 'admins-not-platform' | 'nobody'
+
+export interface GitOpsSettings extends GitOpsScope {
+  /** Overrides keyed by cluster id. */
+  clusters?: Record<string, GitOpsScope>
+}
+
 export interface AllSettings {
   server: ServerSettings
   oidc?: OIDCSettings
   smtp: SMTPSettings
   costs: CostSettings
   ai: AISettings
+  /** Global scope with the defaults filled in; overrides as stored. */
+  gitops: GitOpsSettings
   /** Version of the server binary ("dev" outside a tagged build). */
   serverVersion: string
   /** Agent image used if agentImage is left empty: the one of the same version. */
@@ -85,6 +112,10 @@ export function updateOIDC(payload: OIDCSettingsPayload) {
 
 export function updateSMTP(payload: SMTPSettingsPayload) {
   return api.put<SMTPSettings>('/settings/smtp', payload).then((r) => r.data)
+}
+
+export function updateGitOps(payload: GitOpsSettings) {
+  return api.put<GitOpsSettings>('/settings/gitops', payload).then((r) => r.data)
 }
 
 export function updateCosts(payload: CostSettings) {

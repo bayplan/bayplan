@@ -15,6 +15,7 @@ import { formatBytes } from '../lib/format'
 import { NotFound } from './NotFound'
 import { apiErrorText } from '../lib/errors'
 import { formatDateTime } from '../lib/dates'
+import { useFluxOverride } from '../hooks/useFluxOverride'
 
 /**
  * Cluster configuration backups: schedules (what, where to, how
@@ -377,6 +378,8 @@ function RestoreModal({ clusterId, run, onClose, onRestored }: { clusterId: numb
   const indexQuery = useQuery({ queryKey: ['backup-index', clusterId, run.id], queryFn: () => backupsApi.getRunIndex(clusterId, run.id), staleTime: Infinity })
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [filter, setFilter] = useState('')
+  // Objects Flux manages: 409, and an admin confirms the override per call.
+  const withFluxOverride = useFluxOverride()
   const [dryRunDone, setDryRunDone] = useState(false)
   const [preview, setPreview] = useState<resources.ApplyResult[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -397,7 +400,7 @@ function RestoreModal({ clusterId, run, onClose, onRestored }: { clusterId: numb
   }, [items, t])
 
   const mutation = useMutation({
-    mutationFn: (dryRun: boolean) => backupsApi.restoreRun(clusterId, run.id, Array.from(selected), dryRun),
+    mutationFn: (dryRun: boolean) => withFluxOverride((o) => backupsApi.restoreRun(clusterId, run.id, Array.from(selected), dryRun, o)),
     onSuccess: (res, dryRun) => {
       setError(null)
       if (dryRun) {

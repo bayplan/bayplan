@@ -91,13 +91,29 @@ func (s *rbacSyncer) syncOnce(ctx context.Context) error {
 	applyErr := s.apply(ctx, body)
 	s.report(ctx, hash, applyErr)
 	if applyErr != nil {
+		// RBAC that this binary's allowlist does not cover is what a newer panel
+		// sends when it extends its permissions: the image that accepts it is
+		// the one the server proposes. Without upgrading here the agent would be
+		// stuck on its old ceiling until someone reapplied the manifest. Nothing
+		// of the rejected pass is applied; only the image may change, and only
+		// to another tag of the same repository (upgradeTarget).
+		if errors.Is(applyErr, errOutsideAllowlist) {
+			s.maybeUpgrade(ctx, resp.Header.Get("X-Bayplan-Agent-Image"))
+		}
 		return applyErr
 	}
 	s.logger.Info("rbac: applied", "hash", hash)
 
 	// With the RBAC up to date, is there a new agent version?
+	s.maybeUpgrade(ctx, resp.Header.Get("X-Bayplan-Agent-Image"))
+	return nil
+}
+
+// maybeUpgrade patches the agent's own Deployment to the image the server
+// proposes, if it is another tag of the same repository.
+func (s *rbacSyncer) maybeUpgrade(ctx context.Context, proposed string) {
 	if s.currentImage != "" {
-		target, ok, err := upgradeTarget(s.currentImage, resp.Header.Get("X-Bayplan-Agent-Image"))
+		target, ok, err := upgradeTarget(s.currentImage, proposed)
 		if err != nil {
 			s.logger.Warn("upgrade: proposed image rejected", "error", err)
 		} else if ok {
@@ -110,8 +126,11 @@ func (s *rbacSyncer) syncOnce(ctx context.Context) error {
 			}
 		}
 	}
-	return nil
 }
+
+// errOutsideAllowlist marks a pass rejected by this binary's allowlist (as
+// opposed to an API server error): a newer agent image may accept it.
+var errOutsideAllowlist = errors.New("outside this agent's allowlist")
 
 var rbacPlurals = map[string]string{"ClusterRole": "clusterroles", "ClusterRoleBinding": "clusterrolebindings"}
 
@@ -159,6 +178,13 @@ var (
 		"rbac.authorization.k8s.io/clusterroles": {"get", "create", "patch", "update"}, "rbac.authorization.k8s.io/clusterrolebindings": {"get", "create", "patch", "update"},
 		"rbac.authorization.k8s.io/rolebindings": {"get", "create", "patch", "update"},
 		"apiregistration.k8s.io/apiservices":     {"get", "create", "patch", "update"},
+		// Flux: read for the view, patch (reconcile annotation, spec.suspend) for
+		// the admins group. No create/delete: Flux objects come from Git.
+		"kustomize.toolkit.fluxcd.io/kustomizations": {"get", "list", "watch", "patch"},
+		"source.toolkit.fluxcd.io/gitrepositories":   {"get", "list", "watch", "patch"},
+		"source.toolkit.fluxcd.io/ocirepositories":   {"get", "list", "watch", "patch"},
+		"source.toolkit.fluxcd.io/helmrepositories":  {"get", "list", "watch", "patch"},
+		"helm.toolkit.fluxcd.io/helmreleases":        {"get", "list", "watch", "patch"},
 	}
 )
 
@@ -309,7 +335,7 @@ func (s *rbacSyncer) apply(ctx context.Context, body []byte) error {
 			// A document outside the allowlist invalidates the whole pass,
 			// BEFORE applying anything: from a server that sends what it should
 			// not, not even what looked fine gets applied.
-			return fmt.Errorf("rejected %s/%s: %w", d.Kind, d.Metadata.Name, err)
+			return fmt.Errorf("rejected %s/%s: %w (%w)", d.Kind, d.Metadata.Name, err, errOutsideAllowlist)
 		}
 		// What gets applied is the validated struct, never the text the server
 		// sent: see rbacDoc.

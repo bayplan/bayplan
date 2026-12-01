@@ -15,6 +15,9 @@ import { splitNamespaces } from '../lib/namespaces'
 import { useTableState } from '../hooks/useTableState'
 import { apiErrorText, unavailableReason } from '../lib/errors'
 import { NotFound } from './NotFound'
+import { OriginBadge } from '../components/OriginBadge'
+import { useFluxOverride } from '../hooks/useFluxOverride'
+import type { Origin } from '../api/flux'
 
 const POLL_INTERVAL_MS = 15000
 const ICON = 'h-4 w-4 shrink-0'
@@ -24,6 +27,7 @@ interface BaseRow {
   name: string
   namespace?: string
   createdAt: string
+  origin?: Origin
 }
 
 /** Kind-specific columns; name, namespace, age and actions are added by the page. */
@@ -255,8 +259,9 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
   const limitRangesQuery = useQuery({ queryKey: ['limitranges', clusterId, ''], queryFn: () => resources.listKind<resources.LimitRangeSummary>(clusterId, 'limitranges', []), enabled: validCluster && quotaTarget !== null, retry: false })
   const namespacesQuery = useQuery({ queryKey: ['namespaces', clusterId], queryFn: () => resources.listNamespaces(clusterId), enabled: validCluster && quotaTarget !== null })
 
+  const withFluxOverride = useFluxOverride()
   const deleteMutation = useMutation({
-    mutationFn: ({ ns, name }: { ns?: string; name: string }) => resources.deleteResource(clusterId, kind, ns, name),
+    mutationFn: ({ ns, name }: { ns?: string; name: string }) => withFluxOverride((o) => resources.deleteResource(clusterId, kind, ns, name, o)),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: [kind, clusterId] }),
     onError: (err) => setActionError(apiErrorText(err, t('cluster.actionError'))),
   })
@@ -287,9 +292,12 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
         header: t('cluster.columns.name'),
         primary: true,
         render: (r) => (
-          <Link to={detailPath(clusterId, kind, r)} className="font-mono text-link hover:underline">
-            {r.name}
-          </Link>
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Link to={detailPath(clusterId, kind, r)} className="font-mono text-link hover:underline">
+              {r.name}
+            </Link>
+            {r.origin && <OriginBadge origin={r.origin} clusterId={clusterId} compact />}
+          </span>
         ),
         sortValue: (r) => r.name,
       },

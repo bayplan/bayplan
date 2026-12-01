@@ -16,6 +16,10 @@ import { useTableState } from '../hooks/useTableState'
 import { formatBytes, formatCpu, percent } from '../lib/format'
 import { apiErrorText } from '../lib/errors'
 import { NotFound } from './NotFound'
+import { OriginBadge } from '../components/OriginBadge'
+import { useFluxOverride } from '../hooks/useFluxOverride'
+import type { Origin } from '../api/flux'
+import { canForce, isGuarded } from '../lib/origin'
 import { isoFromDatetimeLocal } from '../lib/dates'
 
 type Tab = 'pods' | 'deployments' | 'statefulsets' | 'daemonsets' | 'services' | 'nodes' | 'events'
@@ -141,6 +145,7 @@ export function ClusterView() {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
+  const withFluxOverride = useFluxOverride()
 
   // A non-numeric id (hand-written URL) is not a cluster: it resolves as 404
   // further down, and until then `validCluster` prevents the queries from
@@ -333,20 +338,20 @@ export function ClusterView() {
 
   const scaleMutation = useMutation({
     mutationFn: ({ kind, ns, name, replicas }: { kind: resources.ScalableKind; ns: string; name: string; replicas: number }) =>
-      resources.scaleWorkload(clusterId, kind, ns, name, replicas),
+      withFluxOverride((o) => resources.scaleWorkload(clusterId, kind, ns, name, replicas, o)),
     onSuccess: invalidateTab,
     onError: onActionError,
   })
 
   const rollbackMutation = useMutation({
-    mutationFn: ({ ns, name }: { ns: string; name: string }) => resources.rollbackDeployment(clusterId, ns, name),
+    mutationFn: ({ ns, name }: { ns: string; name: string }) => withFluxOverride((o) => resources.rollbackDeployment(clusterId, ns, name, o)),
     onSuccess: invalidateTab,
     onError: onActionError,
   })
 
   const deleteMutation = useMutation({
     mutationFn: ({ kind, ns, name }: { kind: resources.YamlKind; ns?: string; name: string }) =>
-      resources.deleteResource(clusterId, kind, ns, name),
+      withFluxOverride((o) => resources.deleteResource(clusterId, kind, ns, name, o)),
     onSuccess: invalidateTab,
     onError: onActionError,
   })
@@ -417,16 +422,22 @@ export function ClusterView() {
   // Replicas draft shared by Deployments and StatefulSets: the input lives in
   // the row and "Scale" applies whatever was typed.
   const replicasDraft = (ns: string, name: string, current: number) => scaleDrafts[`${ns}/${name}`] ?? current
-  const replicasInput = (ns: string, name: string, current: number) => {
+  // Flux reverts a scale or a rollback of what it applies: the backend refuses
+  // them to editors, and to admins too when the cluster's policy locks the
+  // object (409), so the row does not offer them.
+  const fluxLocked = (origin?: Origin) => isGuarded(origin) && !canForce(origin, isAdmin)
+  const replicasInput = (ns: string, name: string, current: number, origin?: Origin) => {
     const key = `${ns}/${name}`
+    const locked = fluxLocked(origin)
     return (
       <Input
+        title={locked ? t(origin?.locked ? 'flux.detail.locked' : 'flux.detail.editor') : undefined}
         type="number"
         min={0}
         max={100}
         value={scaleDrafts[key] ?? current}
         onChange={(e) => setScaleDrafts((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
-        disabled={!canWrite}
+        disabled={!canWrite || locked}
         aria-label={t('cluster.columns.replicas')}
         className="h-8 w-16 px-2"
       />
@@ -434,8 +445,9 @@ export function ClusterView() {
   }
 
   // Delete entry reused in several menus; admin only.
-  const deleteItem = (kind: resources.YamlKind, ns: string | undefined, name: string) =>
-    isAdmin ? (
+  // Not offered either when the cluster's policy locks the object (Flux).
+  const deleteItem = (kind: resources.YamlKind, ns: string | undefined, name: string, origin?: Origin) =>
+    isAdmin && !fluxLocked(origin) ? (
       <MenuItem danger onSelect={() => void handleDelete(kind, ns, name)}>
         <Trash2 className={ICON} aria-hidden="true" />
         {t('cluster.delete')}
@@ -446,10 +458,13 @@ export function ClusterView() {
   // kinds (nodes), same as in the API.
   const detailHref = (kind: string, ns: string | undefined, name: string, view?: string) =>
     `/clusters/${clusterId}/${kind}/${ns || '-'}/${name}${view ? `/${view}` : ''}`
-  const nameLink = (kind: string, ns: string | undefined, name: string) => (
-    <Link to={detailHref(kind, ns, name)} className="font-mono text-link hover:underline">
-      {name}
-    </Link>
+  const nameLink = (kind: string, ns: string | undefined, name: string, origin?: Origin) => (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Link to={detailHref(kind, ns, name)} className="font-mono text-link hover:underline">
+        {name}
+      </Link>
+      {origin && <OriginBadge origin={origin} clusterId={clusterId} compact />}
+    </span>
   )
 
   // The "there are no resources" vs. "the filter found nothing" distinction is
@@ -468,7 +483,7 @@ export function ClusterView() {
       key: 'name',
       header: t('cluster.columns.name'),
       primary: true,
-      render: (p) => nameLink('pods', p.namespace, p.name),
+      render: (p) => nameLink('pods', p.namespace, p.name, p.origin),
       sortValue: (p) => p.name,
     },
     {
@@ -569,7 +584,7 @@ export function ClusterView() {
       key: 'name',
       header: t('cluster.columns.name'),
       primary: true,
-      render: (d) => nameLink('deployments', d.namespace, d.name),
+      render: (d) => nameLink('deployments', d.namespace, d.name, d.origin),
       sortValue: (d) => d.name,
     },
     {
@@ -592,7 +607,7 @@ export function ClusterView() {
     {
       key: 'replicas',
       header: t('cluster.columns.replicas'),
-      render: (d) => replicasInput(d.namespace, d.name, d.replicas),
+      render: (d) => replicasInput(d.namespace, d.name, d.replicas, d.origin),
     },
     {
       key: 'age',
@@ -618,21 +633,25 @@ export function ClusterView() {
       </MenuItem>
       {canWrite && (
         <>
-          <MenuItem onSelect={() => void handleScale('deployments', d.namespace, d.name, replicasDraft(d.namespace, d.name, d.replicas))}>
-            <Scaling className={ICON} aria-hidden="true" />
-            {t('cluster.scale')}
-          </MenuItem>
+          {!fluxLocked(d.origin) && (
+            <MenuItem onSelect={() => void handleScale('deployments', d.namespace, d.name, replicasDraft(d.namespace, d.name, d.replicas))}>
+              <Scaling className={ICON} aria-hidden="true" />
+              {t('cluster.scale')}
+            </MenuItem>
+          )}
           <MenuItem onSelect={() => void handleRestart('deployments', d.namespace, d.name)}>
             <RefreshCw className={ICON} aria-hidden="true" />
             {t('cluster.restart')}
           </MenuItem>
-          <MenuItem onSelect={() => void handleRollback(d.namespace, d.name)}>
-            <RotateCcw className={ICON} aria-hidden="true" />
-            {t('cluster.rollback')}
-          </MenuItem>
+          {!fluxLocked(d.origin) && (
+            <MenuItem onSelect={() => void handleRollback(d.namespace, d.name)}>
+              <RotateCcw className={ICON} aria-hidden="true" />
+              {t('cluster.rollback')}
+            </MenuItem>
+          )}
         </>
       )}
-      {deleteItem('deployments', d.namespace, d.name)}
+      {deleteItem('deployments', d.namespace, d.name, d.origin)}
     </RowActions>
   )
 
@@ -641,7 +660,7 @@ export function ClusterView() {
       key: 'name',
       header: t('cluster.columns.name'),
       primary: true,
-      render: (s) => nameLink('statefulsets', s.namespace, s.name),
+      render: (s) => nameLink('statefulsets', s.namespace, s.name, s.origin),
       sortValue: (s) => s.name,
     },
     {
@@ -664,7 +683,7 @@ export function ClusterView() {
     {
       key: 'replicas',
       header: t('cluster.columns.replicas'),
-      render: (s) => replicasInput(s.namespace, s.name, s.replicas),
+      render: (s) => replicasInput(s.namespace, s.name, s.replicas, s.origin),
     },
     {
       key: 'age',
@@ -684,17 +703,19 @@ export function ClusterView() {
       </MenuItem>
       {canWrite && (
         <>
-          <MenuItem onSelect={() => void handleScale('statefulsets', s.namespace, s.name, replicasDraft(s.namespace, s.name, s.replicas))}>
-            <Scaling className={ICON} aria-hidden="true" />
-            {t('cluster.scale')}
-          </MenuItem>
+          {!fluxLocked(s.origin) && (
+            <MenuItem onSelect={() => void handleScale('statefulsets', s.namespace, s.name, replicasDraft(s.namespace, s.name, s.replicas))}>
+              <Scaling className={ICON} aria-hidden="true" />
+              {t('cluster.scale')}
+            </MenuItem>
+          )}
           <MenuItem onSelect={() => void handleRestart('statefulsets', s.namespace, s.name)}>
             <RefreshCw className={ICON} aria-hidden="true" />
             {t('cluster.restart')}
           </MenuItem>
         </>
       )}
-      {deleteItem('statefulsets', s.namespace, s.name)}
+      {deleteItem('statefulsets', s.namespace, s.name, s.origin)}
     </RowActions>
   )
 
@@ -703,7 +724,7 @@ export function ClusterView() {
       key: 'name',
       header: t('cluster.columns.name'),
       primary: true,
-      render: (d) => nameLink('daemonsets', d.namespace, d.name),
+      render: (d) => nameLink('daemonsets', d.namespace, d.name, d.origin),
       sortValue: (d) => d.name,
     },
     {
@@ -754,7 +775,7 @@ export function ClusterView() {
           {t('cluster.restart')}
         </MenuItem>
       )}
-      {deleteItem('daemonsets', d.namespace, d.name)}
+      {deleteItem('daemonsets', d.namespace, d.name, d.origin)}
     </RowActions>
   )
 
@@ -763,7 +784,7 @@ export function ClusterView() {
       key: 'name',
       header: t('cluster.columns.name'),
       primary: true,
-      render: (s) => nameLink('services', s.namespace, s.name),
+      render: (s) => nameLink('services', s.namespace, s.name, s.origin),
       sortValue: (s) => s.name,
     },
     {
@@ -796,7 +817,7 @@ export function ClusterView() {
         <FileCode className={ICON} aria-hidden="true" />
         {t('cluster.viewYaml')}
       </MenuItem>
-      {deleteItem('services', s.namespace, s.name)}
+      {deleteItem('services', s.namespace, s.name, s.origin)}
     </RowActions>
   )
 

@@ -64,7 +64,8 @@
     "sectionConfig": "Configuració",
     "sectionStorage": "Emmagatzematge",
     "sectionApps": "Aplicacions",
-    "sectionTools": "Eines"
+    "sectionTools": "Eines",
+    "sectionGitops": "GitOps"
   },
   "dashboard": {
     "title": "Visió general",
@@ -302,8 +303,8 @@
     "error": "L'operació Helm ha fallat"
   },
   "gitops": {
-    "title": "GitOps",
-    "hint": "Manifests d'un repositori git aplicats al clúster periòdicament o en rebre un webhook (server-side apply). Amb «prune» s'esborra del clúster el que desapareix del repositori; sense, no.",
+    "title": "Fonts Git",
+    "hint": "GitOps lleuger propi de Bayplan, per a clústers sense Flux. Manifests d'un repositori git aplicats al clúster periòdicament o en rebre un webhook (server-side apply). Amb «prune» s'esborra del clúster el que desapareix del repositori; sense, no.",
     "addTitle": "Afegir font",
     "add": "Afegir i sincronitzar",
     "repo": "Repositori",
@@ -715,7 +716,8 @@
       "auth": "Inici de sessió únic",
       "smtp": "Correu (SMTP)",
       "ai": "IA",
-      "costs": "Costos"
+      "costs": "Costos",
+      "gitops": "Origen GitOps"
     },
     "sectionsLabel": "Seccions de configuració",
     "configured": "Configurat",
@@ -723,6 +725,34 @@
     "agents": {
       "title": "Agents",
       "hint": "Imatge que executen els agents dels clústers i la CA en què confien per arribar a aquest servidor."
+    },
+    "gitops": {
+      "title": "Origen dels objectes",
+      "hint": "Quins namespaces de Flux contenen el vostre GitOps propi (Kustomizations i HelmReleases del vostre repositori) i quins els de la plataforma. El que Flux aplica des d'altres namespaces es mostra com a Flux sense més. Tots dos estan protegits davant canvis manuals.",
+      "ownNamespaces": "Namespaces del GitOps propi",
+      "platformNamespaces": "Namespaces de la plataforma",
+      "ownName": "Nom del vostre GitOps",
+      "platformName": "Nom de la plataforma",
+      "listHint": "Separats per comes o espais.",
+      "inheritHint": "Buit: el valor global.",
+      "overrides": "Excepcions per clúster",
+      "addOverride": "Afegir excepció",
+      "removeOverride": "Treure excepció",
+      "noOverrides": "Sense excepcions: tots els clústers fan servir els valors globals.",
+      "cluster": "Clúster",
+      "override": "Forçar canvis sobre el que aplica Flux",
+      "inherit": "Com el valor global",
+      "overridePolicy": {
+        "admins-not-platform": "Només administradors, excepte el de la plataforma",
+        "admins": "Només administradors, amb confirmació",
+        "nobody": "Ningú"
+      },
+      "overrideHint": {
+        "inherit": "Fa servir la política global.",
+        "admins-not-platform": "Un administrador pot forçar un canvi després de confirmar-ho, i queda auditat; el que aplica la plataforma no es força mai des del panell, ni tan sols un administrador.",
+        "admins": "Un administrador pot forçar un canvi en qualsevol objecte de Flux després de confirmar-ho; queda auditat i Flux el reverteix a la següent reconciliació.",
+        "nobody": "Ningú força canvis sobre el que aplica Flux, ni tan sols un administrador: es canvia a Git, o se suspèn abans l'objecte Flux des de la vista Flux. No cobreix el shell de kubectl."
+      }
     }
   },
   "audit": {
@@ -1342,5 +1372,84 @@
     "restore": "Restaurar",
     "maximize": "Maximitzar",
     "resize": "Arrossega per canviar la mida (doble clic per maximitzar)"
+  },
+  "flux": {
+    "title": "Flux",
+    "hint": "El que Flux aplica des de Git en aquest clúster, des de quina revisió i si està sa. Aquí Flux és el motor de desplegament: els canvis van per Git. Els admins del clúster poden demanar una reconciliació o suspendre/reprendre.",
+    "detail": {
+      "gitops": "Gestionat per {{name}} ({{owner}}): canvia-ho a {{repo}}; un canvi fet aquí es reverteix a la propera reconciliació.",
+      "platform": "Gestionat per la {{name}} ({{owner}}): és de la plataforma i es canvia a través d'ella, no aquí ni al vostre repositori. Un canvi fet aquí es reverteix a la propera reconciliació.",
+      "flux": "Gestionat per Flux ({{owner}}): canvia-ho a Git; un canvi fet aquí es reverteix a la propera reconciliació.",
+      "editor": "Escalar, fer rollback, editar el YAML i esborrar no estan disponibles aquí; reiniciar, els logs i el terminal funcionen com sempre.",
+      "admin": "En una incidència encara pots forçar un canvi; se't demanarà confirmació i queda auditat.",
+      "unconfirmed": "Porta les etiquetes de Flux de {{owner}}, però l'inventari d'aquest objecte no l'inclou: probablement es van copiar. No es tracta com a gestionat per Flux.",
+      "inherited": "Gestionat per {{name}} a través de {{via}}: esborrar-lo, veure els logs i obrir el terminal estan permesos; editar-ne el YAML no, perquè un canvi fet aquí només dura fins que es recreï. El que executa ve de {{via}}.",
+      "locked": "La política d'aquest clúster no permet forçar canvis aquí, ni tan sols a un administrador: canvia-ho al seu origen, o suspèn abans el seu objecte Flux des de la vista Flux. Reiniciar, els logs i el terminal funcionen com sempre.",
+      "lockedShort": "La política d'aquest clúster no permet forçar-ho, ni tan sols a un administrador."
+    },
+    "override": {
+      "title": "Objecte gestionat per Flux",
+      "description": "{{reason}} Fer-ho igualment? Queda auditat com a forçat sobre Flux.",
+      "confirm": "Forçar sobre Flux"
+    },
+    "refusal": {
+      "thisObject": "Aquest objecte",
+      "gitops": "{{object}} està gestionat per {{name}} ({{owner}}): canvia-ho a {{repo}}; un canvi fet aquí es reverteix a la propera reconciliació.",
+      "platform": "{{object}} està gestionat per la {{name}} ({{owner}}): és de la plataforma; un canvi fet aquí es reverteix a la propera reconciliació.",
+      "flux": "{{object}} està gestionat per Flux ({{owner}}): canvia-ho al seu origen Git; un canvi fet aquí es reverteix a la propera reconciliació.",
+      "inherited": "{{object}} està gestionat per {{name}} a través de {{via}} ({{owner}}): un canvi fet aquí només dura fins que es recreï; el que executa ve de {{via}}.",
+      "locked": "La política d'aquest clúster no permet forçar-ho."
+    },
+    "gitopsWarning": "Aquest clúster executa Flux. No facis servir una font GitOps de Bayplan per a objectes que aplica Flux: dos controladors aplicant els mateixos objectes es reverteixen mútuament a cada sincronització. Desplega amb Flux:",
+    "gitopsConfirmTitle": "Afegir una font en un clúster amb Flux?",
+    "gitopsConfirm": "Aquest clúster executa Flux. Si «{{name}}» aplica objectes que també aplica una Kustomization o HelmRelease de Flux, els dos controladors es revertiran mútuament a cada sincronització. Continua només per a objectes que Flux no gestiona.",
+    "gitopsConfirmButton": "Afegeix igualment",
+    "suspended": "Suspès",
+    "ready": "A punt",
+    "readyState": {
+      "True": "A punt",
+      "False": "No a punt",
+      "Unknown": "Desconegut"
+    },
+    "revision": "Revisió",
+    "attempted": "intentada",
+    "attemptedHint": "L'última revisió que Flux ha intentat difereix de l'aplicada: no aconsegueix aplicar-la.",
+    "source": "Origen",
+    "url": "URL",
+    "reconcile": "Reconciliar ara",
+    "suspend": "Suspendre",
+    "resume": "Reprendre",
+    "notInstalled": "Flux no està instal·lat en aquest clúster",
+    "notInstalledHint": "Aquesta vista apareix quan el clúster serveix els CRD de Flux (kustomize.toolkit.fluxcd.io, source.toolkit.fluxcd.io, helm.toolkit.fluxcd.io).",
+    "kindsUnavailable": "Alguns tipus de Flux no es poden llegir; torna a aplicar el RBAC del panell en aquest clúster:",
+    "kustomizations": "Kustomizations",
+    "helmReleases": "HelmReleases",
+    "sources": "Orígens",
+    "emptyKustomizations": "No hi ha Kustomizations.",
+    "emptyHelmReleases": "No hi ha HelmReleases.",
+    "emptySources": "No hi ha orígens."
+  },
+  "origin": {
+    "category": {
+      "gitops": "GitOps",
+      "platform": "Plataforma",
+      "flux": "Flux",
+      "helm": "Helm",
+      "bayplan-gitops": "GitOps de Bayplan",
+      "manual": "Manual / sistema"
+    },
+    "unconfirmed": "Etiqueta de Flux, fora de l'inventari",
+    "unconfirmedHint": "Porta les etiquetes de Flux de {{owner}}, però el seu inventari no l'inclou: no el gestiona Flux.",
+    "hint": {
+      "helm": "Instal·lat amb Helm fora de Flux (release {{release}}).",
+      "bayplan-gitops": "L'aplica el GitOps propi de Bayplan.",
+      "gitops": "L'aplica {{owner}} des de {{repo}}: canvia-ho allà o es revertirà a la propera reconciliació.",
+      "platform": "Gestionat per la {{name}} ({{owner}}): és de la plataforma, no es canvia des d'aquí ni al vostre repositori. Un canvi fet aquí es reverteix a la propera reconciliació.",
+      "flux": "L'aplica Flux {{owner}}: canvia-ho al seu origen Git o es revertirà a la propera reconciliació.",
+      "manual": ""
+    },
+    "via": "Heretat de {{via}}.",
+    "owner": "L'aplica",
+    "path": "Ruta al repositori"
   }
 }

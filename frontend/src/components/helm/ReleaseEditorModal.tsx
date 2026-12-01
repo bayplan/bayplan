@@ -7,6 +7,7 @@ import * as helmApi from '../../api/helm'
 import * as resources from '../../api/resources'
 import { Alert, Badge, Button, Checkbox, Field, Input, Modal, Select } from '../ui'
 import { apiErrorText } from '../../lib/errors'
+import { useFluxOverride } from '../../hooks/useFluxOverride'
 
 export interface ReleaseEditorPreset {
   repoId?: number
@@ -34,6 +35,7 @@ interface Props {
  */
 export function ReleaseEditorModal({ clusterId, mode, preset, existing, defaultNamespace, onClose, onDone }: Props) {
   const { t } = useTranslation()
+  const withFluxOverride = useFluxOverride()
   const formId = useId()
   const [repoId, setRepoId] = useState<number | undefined>(preset?.repoId)
   const [chartQuery, setChartQuery] = useState(preset?.chart ?? existing?.chart ?? '')
@@ -102,10 +104,16 @@ export function ReleaseEditorModal({ clusterId, mode, preset, existing, defaultN
   })
   const key = JSON.stringify(input(true))
 
+  // An admin who confirmed the Flux override at the dry-run is not asked again
+  // to apply the same upgrade; a changed form asks again.
+  const [overrideConfirmedFor, setOverrideConfirmedFor] = useState<string | null>(null)
   const run = (dryRun: boolean) =>
     mode === 'install'
       ? helmApi.installRelease(clusterId, input(dryRun))
-      : helmApi.upgradeRelease(clusterId, existing!.namespace, existing!.name, input(dryRun))
+      : withFluxOverride((o) => {
+          if (o) setOverrideConfirmedFor(key)
+          return helmApi.upgradeRelease(clusterId, existing!.namespace, existing!.name, input(dryRun), o || overrideConfirmedFor === key)
+        })
 
   const dryRunMutation = useMutation({
     mutationFn: () => run(true),

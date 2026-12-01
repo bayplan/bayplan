@@ -30,6 +30,11 @@ import { deploymentTone, nodeTone, podTone } from '../lib/status'
 import { apiErrorText } from '../lib/errors'
 import { NotFound } from './NotFound'
 import { formatDateTime } from '../lib/dates'
+import { OriginBadge } from '../components/OriginBadge'
+import { OriginNotice } from '../components/OriginNotice'
+import { canForce, isEditGuarded, isGuarded } from '../lib/origin'
+import { useFluxOverride } from '../hooks/useFluxOverride'
+import type { Origin } from '../api/flux'
 
 // xterm is only downloaded when the Terminal tab is opened.
 const TerminalPanel = lazy(() => import('../components/TerminalPanel').then((m) => ({ default: m.TerminalPanel })))
@@ -107,6 +112,7 @@ export function ResourceDetail() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
+  const withFluxOverride = useFluxOverride()
   const params = useParams<{ id: string; tab: string; namespace: string; name: string; view?: string }>()
   const clusterId = Number(params.id)
   const kind = params.tab ?? ''
@@ -135,6 +141,17 @@ export function ResourceDetail() {
     [listQuery.data, name, namespace],
   )
 
+  // Applied by Flux: scale, rollback, YAML edits and delete would be reverted
+  // at the next reconciliation. The backend refuses them (409) to editors and
+  // asks admins for an explicit override; here editors simply do not get the
+  // buttons that would fail. Restart, logs and the terminal are unaffected.
+  const origin = row?.origin as Origin | undefined
+  const fluxLocked = isGuarded(origin) && !canForce(origin, isAdmin)
+  // Editing the YAML is also refused for what only inherits a Flux origin (a
+  // pod): the change would last until the pod is recreated.
+  const canEdit = canWrite && !fluxLocked
+  const canEditYaml = canWrite && !(isEditGuarded(origin) && !canForce(origin, isAdmin))
+
   const [replicasDraft, setReplicasDraft] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
@@ -161,12 +178,12 @@ export function ResourceDetail() {
   }
   async function handleRollback() {
     if (!(await confirm({ title: t('cluster.rollback'), description: t('cluster.confirmRollback', { name }) }))) return
-    action.mutate(() => resources.rollbackDeployment(clusterId, namespace, name))
+    action.mutate(() => withFluxOverride((o) => resources.rollbackDeployment(clusterId, namespace, name, o)))
   }
   async function handleDelete() {
     if (!(await confirm({ title: t('cluster.delete'), description: t('cluster.confirmDelete', { name }), danger: true, typeToConfirm: name }))) return
     action.mutate(async () => {
-      await resources.deleteResource(clusterId, kind as resources.YamlKind, namespace || undefined, name)
+      await withFluxOverride((o) => resources.deleteResource(clusterId, kind as resources.YamlKind, namespace || undefined, name, o))
       navigate(listHref)
     })
   }
@@ -181,7 +198,7 @@ export function ResourceDetail() {
     const n = Number(replicasDraft)
     if (!Number.isInteger(n) || n < 0 || n > 100) return
     action.mutate(async () => {
-      await resources.scaleWorkload(clusterId, kind as resources.ScalableKind, namespace, name, n)
+      await withFluxOverride((o) => resources.scaleWorkload(clusterId, kind as resources.ScalableKind, namespace, name, n, o))
       setReplicasDraft(null)
     })
   }
@@ -217,12 +234,13 @@ export function ResourceDetail() {
             {namespace && <span className="font-mono text-xs">{namespace}</span>}
             {tone && row && <Badge tone={tone}>{String(row.status ?? `${row.readyReplicas}/${row.replicas}`)}</Badge>}
             {unschedulable && <Badge tone="warning">{t('cluster.cordoned')}</Badge>}
+            {origin && <OriginBadge origin={origin} clusterId={clusterId} />}
           </span>
         }
         actions={
           <>
             {isExplainableKind(kind) && <ExplainButton clusterId={clusterId} role={role} kind={kind} namespace={namespace || undefined} name={name} />}
-            {canWrite && view !== 'yaml' && (
+            {canEditYaml && view !== 'yaml' && (
               <Button size="sm" onClick={() => navigate(`${base}/yaml`)}>
                 <Pencil aria-hidden="true" />
                 {t('detail.edit')}
@@ -234,7 +252,7 @@ export function ResourceDetail() {
                 {t('cluster.restart')}
               </Button>
             )}
-            {canWrite && SCALABLE.has(kind) && row && (
+            {canEdit && SCALABLE.has(kind) && row && (
               replicasDraft === null ? (
                 <Button size="sm" onClick={() => setReplicasDraft(String(row.replicas ?? 0))}>
                   {t('cluster.scale')}
@@ -266,7 +284,7 @@ export function ResourceDetail() {
                 </form>
               )
             )}
-            {canWrite && kind === 'deployments' && (
+            {canEdit && kind === 'deployments' && (
               <Button size="sm" onClick={() => void handleRollback()}>
                 <RotateCcw aria-hidden="true" />
                 {t('cluster.rollback')}
@@ -284,7 +302,7 @@ export function ResourceDetail() {
                 {t('cluster.drain')}
               </Button>
             )}
-            {isAdmin && kind !== 'nodes' && (
+            {isAdmin && kind !== 'nodes' && !fluxLocked && (
               <Button size="sm" variant="danger" onClick={() => void handleDelete()}>
                 <Trash2 aria-hidden="true" />
                 {t('cluster.delete')}
@@ -294,6 +312,7 @@ export function ResourceDetail() {
         }
       />
 
+      {origin && <OriginNotice origin={origin} isAdmin={isAdmin} />}
       {actionError && (
         <Alert tone="danger" className="mb-3" onClose={() => setActionError(null)}>
           {actionError}
@@ -329,7 +348,7 @@ export function ResourceDetail() {
             kind={kind as resources.YamlKind}
             namespace={namespace}
             name={name}
-            canWrite={canWrite}
+            canWrite={canEditYaml}
             onClose={() => {}}
             onApplied={() => invalidate()}
           />
@@ -348,7 +367,7 @@ export function ResourceDetail() {
 }
 
 // Summary keys not listed as a field: they are already in the header.
-const HIDDEN_KEYS = new Set(['name', 'namespace'])
+const HIDDEN_KEYS = new Set(['name', 'namespace', 'origin'])
 
 function SummaryTab({ kind, row }: { kind: string; row: Row }) {
   const { t, i18n } = useTranslation()

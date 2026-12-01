@@ -64,7 +64,8 @@
     "sectionConfig": "構成",
     "sectionStorage": "ストレージ",
     "sectionApps": "アプリケーション",
-    "sectionTools": "ツール"
+    "sectionTools": "ツール",
+    "sectionGitops": "GitOps"
   },
   "dashboard": {
     "title": "概要",
@@ -302,8 +303,8 @@
     "error": "Helm の操作に失敗しました"
   },
   "gitops": {
-    "title": "GitOps",
-    "hint": "git リポジトリのマニフェストを定期的または webhook でクラスターに適用します（server-side apply）。「Prune」を有効にすると、リポジトリから消えたものはクラスターからも削除されます。無効なら削除されません。",
+    "title": "Git ソース",
+    "hint": "Flux のないクラスタ向けの、Bayplan 独自の軽量 GitOps。git リポジトリのマニフェストを定期的または webhook でクラスターに適用します（server-side apply）。「Prune」を有効にすると、リポジトリから消えたものはクラスターからも削除されます。無効なら削除されません。",
     "addTitle": "ソースを追加",
     "add": "追加して同期",
     "repo": "リポジトリ",
@@ -715,7 +716,8 @@
       "auth": "シングルサインオン",
       "smtp": "メール（SMTP）",
       "ai": "AI",
-      "costs": "コスト"
+      "costs": "コスト",
+      "gitops": "GitOps の由来"
     },
     "sectionsLabel": "設定のセクション",
     "configured": "設定済み",
@@ -723,6 +725,34 @@
     "agents": {
       "title": "エージェント",
       "hint": "クラスターのエージェントが実行するイメージと、このサーバーへの接続で信頼する CA。"
+    },
+    "gitops": {
+      "title": "オブジェクトの由来",
+      "hint": "どの Flux 名前空間が自分たちの GitOps（リポジトリの Kustomization と HelmRelease）を含み、どれがプラットフォームのものか。他の名前空間から Flux が適用するものは単に Flux と表示されます。どちらも手動変更から保護されます。",
+      "ownNamespaces": "自社 GitOps の名前空間",
+      "platformNamespaces": "プラットフォームの名前空間",
+      "ownName": "自社 GitOps の名前",
+      "platformName": "プラットフォームの名前",
+      "listHint": "カンマまたはスペース区切り。",
+      "inheritHint": "空欄：グローバル値。",
+      "overrides": "クラスタごとの上書き",
+      "addOverride": "上書きを追加",
+      "removeOverride": "上書きを削除",
+      "noOverrides": "上書きなし：すべてのクラスタがグローバル値を使用します。",
+      "cluster": "クラスタ",
+      "override": "Flux が適用するものへの変更の強制",
+      "inherit": "グローバル値と同じ",
+      "overridePolicy": {
+        "admins-not-platform": "管理者のみ（プラットフォームのものを除く）",
+        "admins": "管理者のみ（確認あり）",
+        "nobody": "誰も不可"
+      },
+      "overrideHint": {
+        "inherit": "グローバルポリシーを使用します。",
+        "admins-not-platform": "管理者は確認後に変更を強制でき、監査されます。プラットフォームが適用するものは、管理者であってもパネルから強制できません。",
+        "admins": "管理者は確認後、任意の Flux オブジェクトへの変更を強制できます。監査され、Flux は次回のリコンシリエーションで元に戻します。",
+        "nobody": "管理者を含め誰も、Flux が適用するものへの変更を強制できません。Git で変更するか、先に Flux ビューで Flux オブジェクトを一時停止してください。kubectl シェルは対象外です。"
+      }
     }
   },
   "audit": {
@@ -1342,5 +1372,84 @@
     "restore": "元に戻す",
     "maximize": "最大化",
     "resize": "ドラッグでサイズ変更（ダブルクリックで最大化）"
+  },
+  "flux": {
+    "title": "Flux",
+    "hint": "このクラスタで Flux が Git から何を、どのリビジョンで適用しているか、そして正常かどうか。ここでは Flux がデプロイエンジンです：変更は Git で行います。クラスタ管理者は再調整のリクエストや一時停止/再開ができます。",
+    "detail": {
+      "gitops": "{{name}} が管理（{{owner}}）：{{repo}} で変更してください。ここでの変更は次回の再調整で元に戻されます。",
+      "platform": "{{name}} が管理（{{owner}}）：プラットフォームのものであり、プラットフォームを通じて変更します。ここでも自分たちのリポジトリでもありません。ここでの変更は次回の再調整で元に戻されます。",
+      "flux": "Flux が管理（{{owner}}）：Git で変更してください。ここでの変更は次回の再調整で元に戻されます。",
+      "editor": "ここではスケール、ロールバック、YAML の編集、削除はできません。再起動、ログ、ターミナルは通常どおり使えます。",
+      "admin": "障害対応時は変更を強制することもできます。確認を求められ、監査に記録されます。",
+      "unconfirmed": "{{owner}} の Flux ラベルが付いていますが、そのオブジェクトのインベントリに含まれていません：ラベルはコピーされた可能性があります。Flux の管理対象として扱いません。",
+      "inherited": "{{via}} を通じて {{name}} が管理：削除、ログ、ターミナルは可能です。YAML の編集はできません。ここでの変更は再作成されるまでしか持続しないためです。実行内容は {{via}} から来ています。",
+      "locked": "このクラスターのポリシーでは、管理者であってもここで変更を強制できません。ソース側で変更するか、先に Flux ビューで Flux オブジェクトを一時停止してください。再起動、ログ、ターミナルは通常どおり使えます。",
+      "lockedShort": "このクラスターのポリシーでは、管理者であっても強制できません。"
+    },
+    "override": {
+      "title": "Flux が管理するオブジェクト",
+      "description": "{{reason}} それでも実行しますか？Flux の上書きとして監査に記録されます。",
+      "confirm": "Flux を上書き"
+    },
+    "refusal": {
+      "thisObject": "このオブジェクト",
+      "gitops": "{{object}} は {{name}} が管理（{{owner}}）：{{repo}} で変更してください。ここでの変更は次回の再調整で元に戻されます。",
+      "platform": "{{object}} は {{name}} が管理（{{owner}}）：プラットフォームのものです。ここでの変更は次回の再調整で元に戻されます。",
+      "flux": "{{object}} は Flux が管理（{{owner}}）：その Git ソースで変更してください。ここでの変更は次回の再調整で元に戻されます。",
+      "inherited": "{{object}} は {{via}} を通じて {{name}} が管理（{{owner}}）：ここでの変更は再作成されるまでしか持続しません。実行内容は {{via}} から来ています。",
+      "locked": "このクラスターのポリシーでは強制できません。"
+    },
+    "gitopsWarning": "このクラスタでは Flux が動いています。Flux が適用するオブジェクトに Bayplan の GitOps ソースを使わないでください：同じオブジェクトを適用する 2 つのコントローラーは同期のたびに互いを元に戻します。Flux でデプロイしてください：",
+    "gitopsConfirmTitle": "Flux が動くクラスタにソースを追加しますか？",
+    "gitopsConfirm": "このクラスタでは Flux が動いています。「{{name}}」が Flux の Kustomization や HelmRelease も適用するオブジェクトを適用すると、2 つのコントローラーは同期のたびに互いを元に戻します。Flux が管理していないオブジェクトの場合のみ続行してください。",
+    "gitopsConfirmButton": "それでも追加",
+    "suspended": "一時停止中",
+    "ready": "準備完了",
+    "readyState": {
+      "True": "準備完了",
+      "False": "未準備",
+      "Unknown": "不明"
+    },
+    "revision": "リビジョン",
+    "attempted": "試行",
+    "attemptedHint": "Flux が最後に試行したリビジョンが適用済みのものと異なります：適用に失敗しています。",
+    "source": "ソース",
+    "url": "URL",
+    "reconcile": "今すぐ再調整",
+    "suspend": "一時停止",
+    "resume": "再開",
+    "notInstalled": "このクラスタには Flux がインストールされていません",
+    "notInstalledHint": "このビューは、クラスタが Flux の CRD（kustomize.toolkit.fluxcd.io、source.toolkit.fluxcd.io、helm.toolkit.fluxcd.io）を提供している場合に表示されます。",
+    "kindsUnavailable": "一部の Flux タイプを読み取れません。このクラスタでパネルの RBAC を再適用してください：",
+    "kustomizations": "Kustomizations",
+    "helmReleases": "HelmReleases",
+    "sources": "ソース",
+    "emptyKustomizations": "Kustomization はありません。",
+    "emptyHelmReleases": "HelmRelease はありません。",
+    "emptySources": "ソースはありません。"
+  },
+  "origin": {
+    "category": {
+      "gitops": "GitOps",
+      "platform": "プラットフォーム",
+      "flux": "Flux",
+      "helm": "Helm",
+      "bayplan-gitops": "Bayplan GitOps",
+      "manual": "手動 / システム"
+    },
+    "unconfirmed": "Flux ラベル、インベントリ外",
+    "unconfirmedHint": "{{owner}} の Flux ラベルが付いていますが、そのインベントリに含まれていません：Flux の管理対象ではありません。",
+    "hint": {
+      "helm": "Flux 外で Helm によりインストール（リリース {{release}}）。",
+      "bayplan-gitops": "Bayplan 独自の GitOps が適用。",
+      "gitops": "{{owner}} が {{repo}} から適用：そこで変更してください。そうしないと次回の再調整で元に戻されます。",
+      "platform": "{{name}} が管理（{{owner}}）：プラットフォームのものであり、ここでも自分たちのリポジトリでも変更しません。ここでの変更は次回の再調整で元に戻されます。",
+      "flux": "Flux {{owner}} が適用：その Git ソースで変更してください。そうしないと次回の再調整で元に戻されます。",
+      "manual": ""
+    },
+    "via": "{{via}} から継承。",
+    "owner": "適用元",
+    "path": "リポジトリ内のパス"
   }
 }

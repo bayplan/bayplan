@@ -30,6 +30,7 @@ import {
   Puzzle,
   Coins,
   Waypoints,
+  Workflow,
   ExternalLink,
   Bell,
   ScanSearch,
@@ -85,6 +86,7 @@ const NAMESPACE_FREE_TABS: ReadonlySet<string> = new Set([
   'namespaces',
   'registries',
   'backups',
+  'flux',
 ])
 
 interface SidebarContext {
@@ -459,8 +461,14 @@ export function Layout() {
                 <NavSection id="apps" label={t('nav.sectionApps')} {...sectionProps}>
                   <NavItem to={clusterHref('helm')} icon={Package} label={t('helm.releasesTitle')} sidebar={sidebar} />
                   <NavItem to={clusterHref('catalog')} icon={PackageSearch} label={t('helm.catalogTitle')} sidebar={sidebar} />
-                  <NavItem to={clusterHref('gitops')} icon={GitBranch} label={t('gitops.title')} sidebar={sidebar} />
                   <NavItem to={clusterHref('images')} icon={ScanSearch} label={t('images.title')} sidebar={sidebar} />
+                </NavSection>
+                {/* Both are GitOps engines: Bayplan's own lightweight one and Flux. */}
+                <NavSection id="gitops" label={t('nav.sectionGitops')} {...sectionProps}>
+                  {/* Only where Flux runs (the backend detects its CRDs), and first:
+                      there it is the deployment engine. */}
+                  {activeCluster.status.flux && <NavItem to={clusterHref('flux')} icon={Workflow} label={t('flux.title')} sidebar={sidebar} />}
+                  <NavItem to={clusterHref('gitops')} icon={GitBranch} label={t('gitops.title')} sidebar={sidebar} />
                 </NavSection>
                 <NavSection id="workloads" label={t('nav.sectionWorkloads')} {...sectionProps}>
                   <NavItem to={clusterHref('deployments')} icon={Boxes} label={t('cluster.tabs.deployments')} sidebar={sidebar} />

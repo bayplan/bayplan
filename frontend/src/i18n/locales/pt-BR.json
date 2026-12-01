@@ -64,7 +64,8 @@
     "sectionConfig": "Configuração",
     "sectionStorage": "Armazenamento",
     "sectionApps": "Aplicações",
-    "sectionTools": "Ferramentas"
+    "sectionTools": "Ferramentas",
+    "sectionGitops": "GitOps"
   },
   "dashboard": {
     "title": "Visão geral",
@@ -302,8 +303,8 @@
     "error": "A operação do Helm falhou"
   },
   "gitops": {
-    "title": "GitOps",
-    "hint": "Manifestos de um repositório git aplicados ao cluster periodicamente ou por webhook (server-side apply). Com \"prune\", o que some do repositório é excluído do cluster; sem ele, não.",
+    "title": "Fontes Git",
+    "hint": "GitOps leve próprio do Bayplan, para clusters sem Flux. Manifestos de um repositório git aplicados ao cluster periodicamente ou por webhook (server-side apply). Com \"prune\", o que some do repositório é excluído do cluster; sem ele, não.",
     "addTitle": "Adicionar fonte",
     "add": "Adicionar e sincronizar",
     "repo": "Repositório",
@@ -715,7 +716,8 @@
       "auth": "Login único",
       "smtp": "E-mail (SMTP)",
       "ai": "IA",
-      "costs": "Custos"
+      "costs": "Custos",
+      "gitops": "Origem GitOps"
     },
     "sectionsLabel": "Seções de configurações",
     "configured": "Configurado",
@@ -723,6 +725,34 @@
     "agents": {
       "title": "Agentes",
       "hint": "Imagem executada pelos agentes dos clusters e a CA em que confiam para chegar a este servidor."
+    },
+    "gitops": {
+      "title": "Origem dos objetos",
+      "hint": "Quais namespaces do Flux contêm o seu GitOps próprio (Kustomizations e HelmReleases do seu repositório) e quais os da plataforma. O que o Flux aplica a partir de outros namespaces aparece simplesmente como Flux. Ambos são protegidos contra mudanças manuais.",
+      "ownNamespaces": "Namespaces do GitOps próprio",
+      "platformNamespaces": "Namespaces da plataforma",
+      "ownName": "Nome do seu GitOps",
+      "platformName": "Nome da plataforma",
+      "listHint": "Separados por vírgulas ou espaços.",
+      "inheritHint": "Vazio: o valor global.",
+      "overrides": "Exceções por cluster",
+      "addOverride": "Adicionar exceção",
+      "removeOverride": "Remover exceção",
+      "noOverrides": "Sem exceções: todos os clusters usam os valores globais.",
+      "cluster": "Cluster",
+      "override": "Forçar alterações no que o Flux aplica",
+      "inherit": "Como o valor global",
+      "overridePolicy": {
+        "admins-not-platform": "Somente administradores, exceto o da plataforma",
+        "admins": "Somente administradores, com confirmação",
+        "nobody": "Ninguém"
+      },
+      "overrideHint": {
+        "inherit": "Usa a política global.",
+        "admins-not-platform": "Um administrador pode forçar uma alteração após confirmar, e ela fica auditada; o que a plataforma aplica nunca é forçado pelo painel, nem mesmo por um administrador.",
+        "admins": "Um administrador pode forçar uma alteração em qualquer objeto do Flux após confirmar; fica auditada e o Flux a reverte na próxima reconciliação.",
+        "nobody": "Ninguém força alterações no que o Flux aplica, nem mesmo um administrador: altere no Git, ou suspenda antes o objeto Flux na visão Flux. O shell do kubectl não é coberto."
+      }
     }
   },
   "audit": {
@@ -1342,5 +1372,84 @@
     "restore": "Restaurar",
     "maximize": "Maximizar",
     "resize": "Arraste para redimensionar (clique duplo para maximizar)"
+  },
+  "flux": {
+    "title": "Flux",
+    "hint": "O que o Flux aplica a partir do Git neste cluster, de qual revisão e se está saudável. Aqui o Flux é o motor de implantação: as mudanças passam pelo Git. Admins do cluster podem solicitar uma reconciliação ou suspender/retomar.",
+    "detail": {
+      "gitops": "Gerenciado por {{name}} ({{owner}}): altere em {{repo}}; uma mudança feita aqui é revertida na próxima reconciliação.",
+      "platform": "Gerenciado pela {{name}} ({{owner}}): pertence à plataforma e é alterado através dela, não aqui nem no seu repositório. Uma mudança feita aqui é revertida na próxima reconciliação.",
+      "flux": "Gerenciado pelo Flux ({{owner}}): altere no Git; uma mudança feita aqui é revertida na próxima reconciliação.",
+      "editor": "Escalar, rollback, editar o YAML e excluir não estão disponíveis aqui; reiniciar, logs e o terminal funcionam normalmente.",
+      "admin": "Em um incidente você ainda pode forçar uma mudança; será pedida confirmação e fica auditado.",
+      "unconfirmed": "Tem os labels do Flux de {{owner}}, mas o inventário desse objeto não o lista: os labels provavelmente foram copiados. Não é tratado como gerenciado pelo Flux.",
+      "inherited": "Gerenciado por {{name}} através de {{via}}: excluí-lo, ver os logs e abrir o terminal são permitidos; editar o YAML não, pois uma mudança feita aqui só dura até ele ser recriado. O que ele executa vem de {{via}}.",
+      "locked": "A política deste cluster não permite forçar alterações aqui, nem mesmo para um administrador: altere na origem, ou suspenda antes o objeto Flux na visão Flux. Reiniciar, os logs e o terminal funcionam como sempre.",
+      "lockedShort": "A política deste cluster não permite forçar, nem mesmo para um administrador."
+    },
+    "override": {
+      "title": "Objeto gerenciado pelo Flux",
+      "description": "{{reason}} Fazer mesmo assim? Fica auditado como uma sobreposição do Flux.",
+      "confirm": "Sobrepor o Flux"
+    },
+    "refusal": {
+      "thisObject": "Este objeto",
+      "gitops": "{{object}} é gerenciado por {{name}} ({{owner}}): altere em {{repo}}; uma mudança feita aqui é revertida na próxima reconciliação.",
+      "platform": "{{object}} é gerenciado pela {{name}} ({{owner}}): pertence à plataforma; uma mudança feita aqui é revertida na próxima reconciliação.",
+      "flux": "{{object}} é gerenciado pelo Flux ({{owner}}): altere na sua origem Git; uma mudança feita aqui é revertida na próxima reconciliação.",
+      "inherited": "{{object}} é gerenciado por {{name}} através de {{via}} ({{owner}}): uma mudança feita aqui só dura até ser recriado; o que ele executa vem de {{via}}.",
+      "locked": "A política deste cluster não permite forçar."
+    },
+    "gitopsWarning": "Este cluster executa o Flux. Não use uma fonte GitOps do Bayplan para objetos que o Flux aplica: dois controladores aplicando os mesmos objetos se revertem mutuamente a cada sincronização. Implante pelo Flux:",
+    "gitopsConfirmTitle": "Adicionar uma fonte em um cluster com Flux?",
+    "gitopsConfirm": "Este cluster executa o Flux. Se “{{name}}” aplicar objetos que uma Kustomization ou HelmRelease do Flux também aplica, os dois controladores vão se reverter mutuamente a cada sincronização. Continue apenas para objetos que o Flux não gerencia.",
+    "gitopsConfirmButton": "Adicionar mesmo assim",
+    "suspended": "Suspenso",
+    "ready": "Pronto",
+    "readyState": {
+      "True": "Pronto",
+      "False": "Não pronto",
+      "Unknown": "Desconhecido"
+    },
+    "revision": "Revisão",
+    "attempted": "tentada",
+    "attemptedHint": "A última revisão que o Flux tentou difere da aplicada: ele não está conseguindo aplicá-la.",
+    "source": "Origem",
+    "url": "URL",
+    "reconcile": "Reconciliar agora",
+    "suspend": "Suspender",
+    "resume": "Retomar",
+    "notInstalled": "O Flux não está instalado neste cluster",
+    "notInstalledHint": "Esta visão aparece quando o cluster serve os CRDs do Flux (kustomize.toolkit.fluxcd.io, source.toolkit.fluxcd.io, helm.toolkit.fluxcd.io).",
+    "kindsUnavailable": "Alguns tipos do Flux não podem ser lidos; reaplique o RBAC do painel neste cluster:",
+    "kustomizations": "Kustomizations",
+    "helmReleases": "HelmReleases",
+    "sources": "Origens",
+    "emptyKustomizations": "Nenhuma Kustomization.",
+    "emptyHelmReleases": "Nenhuma HelmRelease.",
+    "emptySources": "Nenhuma origem."
+  },
+  "origin": {
+    "category": {
+      "gitops": "GitOps",
+      "platform": "Plataforma",
+      "flux": "Flux",
+      "helm": "Helm",
+      "bayplan-gitops": "GitOps do Bayplan",
+      "manual": "Manual / sistema"
+    },
+    "unconfirmed": "Label do Flux, fora do inventário",
+    "unconfirmedHint": "Tem os labels do Flux de {{owner}}, mas o inventário dele não o lista: não é gerenciado pelo Flux.",
+    "hint": {
+      "helm": "Instalado com Helm fora do Flux (release {{release}}).",
+      "bayplan-gitops": "Aplicado pelo GitOps próprio do Bayplan.",
+      "gitops": "Aplicado por {{owner}} a partir de {{repo}}: altere lá, senão será revertido na próxima reconciliação.",
+      "platform": "Gerenciado pela {{name}} ({{owner}}): pertence à plataforma, não se altera daqui nem no seu repositório. Uma mudança feita aqui é revertida na próxima reconciliação.",
+      "flux": "Aplicado pelo Flux {{owner}}: altere na sua origem Git, senão será revertido na próxima reconciliação.",
+      "manual": ""
+    },
+    "via": "Herdado de {{via}}.",
+    "owner": "Aplicado por",
+    "path": "Caminho no repositório"
   }
 }

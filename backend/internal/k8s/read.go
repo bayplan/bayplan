@@ -45,13 +45,14 @@ func (m *Manager) ListNamespaces(id int64) ([]NamespaceSummary, error) {
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	nss, err := conn.namespaceLister.List(labels.Everything())
 	if err != nil {
 		return nil, fmt.Errorf("k8s: failed to list namespaces: %w", err)
 	}
 	out := make([]NamespaceSummary, 0, len(nss))
 	for _, ns := range nss {
-		out = append(out, NamespaceSummary{Name: ns.Name, CreatedAt: ns.CreationTimestamp.Time})
+		out = append(out, NamespaceSummary{Name: ns.Name, CreatedAt: ns.CreationTimestamp.Time, Origin: conn.originOf(idx, ns, "", "Namespace")})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -63,6 +64,7 @@ func (m *Manager) ListPods(id int64, namespaces []string) ([]PodSummary, error) 
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	pods, err := listNamespaced(namespaces, func(namespace string) ([]*corev1.Pod, error) {
 		return conn.podLister.Pods(namespace).List(labels.Everything())
 	})
@@ -83,6 +85,7 @@ func (m *Manager) ListPods(id int64, namespaces []string) ([]PodSummary, error) 
 			Restarts:   podRestarts(p),
 			Node:       p.Spec.NodeName,
 			CreatedAt:  p.CreationTimestamp.Time,
+			Origin:     conn.originOf(idx, p, "", "Pod"),
 			Containers: containers,
 		})
 	}
@@ -96,6 +99,7 @@ func (m *Manager) ListDeployments(id int64, namespaces []string) ([]DeploymentSu
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	deployments, err := listNamespaced(namespaces, func(namespace string) ([]*appsv1.Deployment, error) {
 		return conn.deploymentLister.Deployments(namespace).List(labels.Everything())
 	})
@@ -116,6 +120,7 @@ func (m *Manager) ListDeployments(id int64, namespaces []string) ([]DeploymentSu
 			UpdatedReplicas:   d.Status.UpdatedReplicas,
 			AvailableReplicas: d.Status.AvailableReplicas,
 			CreatedAt:         d.CreationTimestamp.Time,
+			Origin:            conn.originOf(idx, d, "apps", "Deployment"),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -128,6 +133,7 @@ func (m *Manager) ListStatefulSets(id int64, namespaces []string) ([]StatefulSet
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	sets, err := listNamespaced(namespaces, func(namespace string) ([]*appsv1.StatefulSet, error) {
 		return conn.statefulSetLister.StatefulSets(namespace).List(labels.Everything())
 	})
@@ -146,6 +152,7 @@ func (m *Manager) ListStatefulSets(id int64, namespaces []string) ([]StatefulSet
 			Replicas:      replicas,
 			ReadyReplicas: s.Status.ReadyReplicas,
 			CreatedAt:     s.CreationTimestamp.Time,
+			Origin:        conn.originOf(idx, s, "apps", "StatefulSet"),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -158,6 +165,7 @@ func (m *Manager) ListDaemonSets(id int64, namespaces []string) ([]DaemonSetSumm
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	sets, err := listNamespaced(namespaces, func(namespace string) ([]*appsv1.DaemonSet, error) {
 		return conn.daemonSetLister.DaemonSets(namespace).List(labels.Everything())
 	})
@@ -174,6 +182,7 @@ func (m *Manager) ListDaemonSets(id int64, namespaces []string) ([]DaemonSetSumm
 			Available:    d.Status.NumberAvailable,
 			Misscheduled: d.Status.NumberMisscheduled,
 			CreatedAt:    d.CreationTimestamp.Time,
+			Origin:       conn.originOf(idx, d, "apps", "DaemonSet"),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -195,6 +204,7 @@ func (m *Manager) ListDeploymentPods(id int64, namespace, name string) ([]PodSum
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 
 	deployment, err := conn.deploymentLister.Deployments(namespace).Get(name)
 	if err != nil {
@@ -243,6 +253,7 @@ func (m *Manager) ListDeploymentPods(id int64, namespace, name string) ([]PodSum
 			Restarts:   podRestarts(p),
 			Node:       p.Spec.NodeName,
 			CreatedAt:  p.CreationTimestamp.Time,
+			Origin:     conn.originOf(idx, p, "", "Pod"),
 			Containers: containers,
 		})
 	}
@@ -256,6 +267,7 @@ func (m *Manager) ListServices(id int64, namespaces []string) ([]ServiceSummary,
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	services, err := listNamespaced(namespaces, func(namespace string) ([]*corev1.Service, error) {
 		return conn.serviceLister.Services(namespace).List(labels.Everything())
 	})
@@ -275,6 +287,7 @@ func (m *Manager) ListServices(id int64, namespaces []string) ([]ServiceSummary,
 			ClusterIP: s.Spec.ClusterIP,
 			Ports:     ports,
 			CreatedAt: s.CreationTimestamp.Time,
+			Origin:    conn.originOf(idx, s, "", "Service"),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

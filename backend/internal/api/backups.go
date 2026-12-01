@@ -18,6 +18,7 @@ import (
 	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/middleware"
 	"github.com/bayplan/bayplan/internal/settings"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 // BackupHandler: S3 targets (global admin), schedules and runs per cluster
@@ -516,9 +517,32 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	sess, _ := middleware.SessionFromContext(r.Context())
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
-	results, err := h.Svc.Restore(ctx, *run, in.Paths, sess.Username, k8s.GroupAdmins, in.DryRun)
+	// The Flux guard, like the YAML editor's apply: a restored object Flux
+	// manages is reverted at its next reconciliation. It also runs on the
+	// dry-run, so the preview already says so.
+	var override bool
+	errRefused := errors.New("refused by the Flux guard")
+	guard := func(clusterID int64, objs []*unstructured.Unstructured) error {
+		managed, err := h.K8s.FluxManagedForApply(ctx, clusterID, objs, "", sess.Username, k8s.GroupAdmins)
+		if err != nil {
+			return err
+		}
+		log := func(action string, err error, detail map[string]any) {
+			detail["key"], detail["dryRun"] = run.ObjectKey, in.DryRun
+			h.audit(r, action, s.ClusterID, s.Name, err, detail)
+		}
+		var ok bool
+		if override, ok = fluxGuard(w, r, log, "backup.restore", managed); !ok {
+			return errRefused
+		}
+		return nil
+	}
+	results, err := h.Svc.Restore(ctx, *run, in.Paths, sess.Username, k8s.GroupAdmins, in.DryRun, guard)
+	if errors.Is(err, errRefused) {
+		return // fluxGuard already answered 409 and audited it
+	}
 	if !in.DryRun {
-		h.audit(r, "backup.restore", s.ClusterID, s.Name, err, map[string]any{"key": run.ObjectKey, "paths": len(in.Paths), "applied": len(results)})
+		h.audit(r, "backup.restore", s.ClusterID, s.Name, err, withOverride(map[string]any{"key": run.ObjectKey, "paths": len(in.Paths), "applied": len(results)}, override))
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)

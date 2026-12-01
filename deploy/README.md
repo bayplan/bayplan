@@ -334,6 +334,18 @@ The agent manifest and the chart (local cluster) include them; in a **direct** c
 them next to the RBAC. The panel applies the first rule itself before writing, so it still holds
 on older clusters, where kubectl reports these kinds as unknown and the rest is applied.
 
+**Clusters with Flux.** The RBAC reads Flux's Kustomizations, sources and HelmReleases (technical
+SA) and lets the admins group patch them ("reconcile now", suspend/resume). The panel refuses
+editors any write Flux would revert and asks admins for an explicit, audited override; the
+override policy in Settings (global or per cluster) can restrict that to everything but the
+platform's objects (the default) or to nobody. When
+upgrading to the version that added this: reapply `deploy/rbac/serviceaccount.yaml` in **direct**
+clusters; the chart updates the local cluster; **agent** clusters need their manifest reapplied
+once, because an older agent's allowlist rejects the new Flux rules and stops before updating
+itself (the clusters table shows the RBAC error until then). Agents from this version on update
+their image even when their allowlist rejects a newer panel's RBAC, so this is the last time. Without the Flux rules everything
+else keeps working: the Flux view says which types it cannot read.
+
 ## Three ways to connect a cluster
 
 - **Agent (recommended):** create the cluster in the UI with just a name and run the
