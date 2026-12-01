@@ -331,7 +331,7 @@
     "createdTitle": "Fuente \"{{name}}\" creada",
     "webhookHint": "Para sincronizar al hacer push, configura este webhook en el proveedor git: en GitLab pon el token como «Secret token»; en GitHub/Gitea/Bitbucket como «Secret» (firma HMAC del cuerpo). Nunca va en la URL. El token solo se muestra ahora: guárdalo.",
     "webhookSecret": "Secreto ({{headers}})",
-    "webhookTokenHidden": "El token solo se mostró al crear la fuente.",
+    "webhookTokenHidden": "El token solo se muestra al generarlo; si se perdió, genera uno nuevo desde el menú de la fila.",
     "empty": "No hay fuentes GitOps en este clúster.",
     "error": "La operación ha fallado",
     "authType": "Autenticación",
@@ -343,7 +343,17 @@
     "prune": "Prune",
     "pruneHint": "Prune: los objetos aplicados llevan la etiqueta bayplan.io/gitops-source y, tras cada sync correcta, se borran del clúster los que la llevan y ya no están en el repo.",
     "lastPruned": "Borrados en la última sync",
-    "pruned": "borrado"
+    "pruned": "borrado",
+    "edit": "Editar",
+    "editTitle": "Editar fuente \"{{name}}\"",
+    "save": "Guardar y sincronizar",
+    "nameLocked": "El nombre no se puede cambiar: es la identidad que ve el clúster.",
+    "keepSecret": "Déjalo vacío para conservar el guardado.",
+    "clearToken": "Quitar el token guardado (repositorio público)",
+    "pruneAdminOnly": "Solo un admin del clúster puede activarlo o editar una fuente que lo tenga.",
+    "rotateWebhook": "Nuevo token del webhook",
+    "confirmRotateWebhook": "¿Generar un nuevo token del webhook para \"{{name}}\"? El actual deja de funcionar al momento: actualízalo en el proveedor git.",
+    "rotatedTitle": "Nuevo token del webhook para \"{{name}}\""
   },
   "docker": {
     "containers": "Contenedores",

@@ -77,6 +77,103 @@ type createSourceResponse struct {
 	WebhookPath  string `json:"webhookPath"`
 }
 
+// sourceSpec is the body shared by create and update. On update the name is
+// ignored (it is not editable) and an empty token or sshKnownHosts keeps the
+// stored value.
+type sourceSpec struct {
+	Name            string `json:"name"`
+	RepoURL         string `json:"repoUrl"`
+	Branch          string `json:"branch"`
+	Path            string `json:"path"`
+	Namespace       string `json:"namespace"`
+	Username        string `json:"username"`
+	Token           string `json:"token"`
+	ClearToken      bool   `json:"clearToken"`
+	IntervalSeconds int    `json:"intervalSeconds"`
+	AuthType        string `json:"authType"`
+	SSHKnownHosts   string `json:"sshKnownHosts"`
+	Prune           bool   `json:"prune"`
+	Kustomize       bool   `json:"kustomize"`
+}
+
+// normalize trims and fills the defaults, then validates. creating requires
+// the SSH key and known_hosts in the body; on update they may already be
+// stored (Reconciler.Update checks the merged result). It returns the text of
+// the 400, or "" if the spec is valid.
+func (b *sourceSpec) normalize(creating bool) string {
+	b.Name = strings.TrimSpace(b.Name)
+	b.RepoURL = strings.TrimSpace(b.RepoURL)
+	b.Branch = strings.TrimSpace(b.Branch)
+	b.Path = strings.Trim(strings.TrimSpace(b.Path), "/")
+	b.Namespace = strings.TrimSpace(b.Namespace)
+	b.Username = strings.TrimSpace(b.Username)
+	if b.Branch == "" {
+		b.Branch = "main"
+	}
+	if b.Path == "" {
+		b.Path = "."
+	}
+	if b.IntervalSeconds == 0 {
+		b.IntervalSeconds = 300
+	}
+	if creating && !sourceNameRe.MatchString(b.Name) {
+		return "name must be a lowercase identifier (letters, digits and hyphens)"
+	}
+	if b.AuthType == "" {
+		b.AuthType = gitops.AuthHTTPS
+	}
+	switch b.AuthType {
+	case gitops.AuthHTTPS:
+		u, err := url.Parse(b.RepoURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return "repoUrl must be an http(s) URL; for SSH choose that authentication type"
+		}
+		// The URL is shown to every reader of the cluster and goes to the
+		// audit log; a token in it would leak to both. It goes in `token`.
+		if u.User != nil {
+			return "do not put credentials in repoUrl: use the token field"
+		}
+	case gitops.AuthSSH:
+		// ssh://git@host/org/repo.git or the scp form git@host:org/repo.git.
+		if u, err := url.Parse(b.RepoURL); !(err == nil && u.Scheme == "ssh" && u.Host != "") && !scpLikeRe.MatchString(b.RepoURL) {
+			return "SSH repoUrl must be ssh://user@host/path or user@host:path"
+		}
+		if (creating || b.Token != "") && !strings.Contains(b.Token, "PRIVATE KEY") {
+			return "an SSH source needs the private key (PEM, without passphrase) in token"
+		}
+		if creating && strings.TrimSpace(b.SSHKnownHosts) == "" {
+			return "an SSH source needs sshKnownHosts (the output of ssh-keyscan <host>) to verify the server"
+		}
+		if b.ClearToken {
+			return "an SSH source cannot drop its private key"
+		}
+	default:
+		return "authType must be https or ssh"
+	}
+	// An editor picks the repo URL and the server clones it: the link-local
+	// range (cloud metadata) is rejected here and when connecting.
+	if err := gitops.RejectLinkLocal(b.RepoURL); err != nil {
+		return err.Error()
+	}
+	if b.IntervalSeconds < 30 || b.IntervalSeconds > 86400 {
+		return "intervalSeconds must be between 30 and 86400"
+	}
+	if strings.Contains(b.Path, "..") {
+		return "invalid path"
+	}
+	return ""
+}
+
+// isClusterAdmin: prune deletes with the admins group (editors have no
+// delete), so only an admin on the cluster may enable it or edit a source
+// that has it; otherwise an editor could delete via GitOps what they cannot
+// delete by hand (pointing the source at another repo or path prunes
+// everything it deployed).
+func isClusterAdmin(r *http.Request) bool {
+	role, ok := middleware.RoleFromContext(r.Context())
+	return ok && role.AtLeast(rbac.RoleAdmin)
+}
+
 func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	id, err := parseClusterID(r)
 	if err != nil {
@@ -84,96 +181,17 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess, _ := middleware.SessionFromContext(r.Context())
-	var body struct {
-		Name            string `json:"name"`
-		RepoURL         string `json:"repoUrl"`
-		Branch          string `json:"branch"`
-		Path            string `json:"path"`
-		Namespace       string `json:"namespace"`
-		Username        string `json:"username"`
-		Token           string `json:"token"`
-		IntervalSeconds int    `json:"intervalSeconds"`
-		AuthType        string `json:"authType"`
-		SSHKnownHosts   string `json:"sshKnownHosts"`
-		Prune           bool   `json:"prune"`
-		Kustomize       bool   `json:"kustomize"`
-	}
+	var body sourceSpec
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
-	body.Name = strings.TrimSpace(body.Name)
-	body.RepoURL = strings.TrimSpace(body.RepoURL)
-	body.Branch = strings.TrimSpace(body.Branch)
-	body.Path = strings.Trim(strings.TrimSpace(body.Path), "/")
-	if body.Branch == "" {
-		body.Branch = "main"
-	}
-	if body.Path == "" {
-		body.Path = "."
-	}
-	if body.IntervalSeconds == 0 {
-		body.IntervalSeconds = 300
-	}
-	if !sourceNameRe.MatchString(body.Name) {
-		http.Error(w, "name must be a lowercase identifier (letters, digits and hyphens)", http.StatusBadRequest)
+	if msg := body.normalize(true); msg != "" {
+		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
-	if body.AuthType == "" {
-		body.AuthType = gitops.AuthHTTPS
-	}
-	switch body.AuthType {
-	case gitops.AuthHTTPS:
-		u, err := url.Parse(body.RepoURL)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-			http.Error(w, "repoUrl must be an http(s) URL; for SSH choose that authentication type", http.StatusBadRequest)
-			return
-		}
-		// The URL is shown to every reader of the cluster and goes to the
-		// audit log; a token in it would leak to both. It goes in `token`.
-		if u.User != nil {
-			http.Error(w, "do not put credentials in repoUrl: use the token field", http.StatusBadRequest)
-			return
-		}
-	case gitops.AuthSSH:
-		// ssh://git@host/org/repo.git or the scp form git@host:org/repo.git.
-		if u, err := url.Parse(body.RepoURL); !(err == nil && u.Scheme == "ssh" && u.Host != "") && !scpLikeRe.MatchString(body.RepoURL) {
-			http.Error(w, "SSH repoUrl must be ssh://user@host/path or user@host:path", http.StatusBadRequest)
-			return
-		}
-		if strings.TrimSpace(body.Token) == "" || !strings.Contains(body.Token, "PRIVATE KEY") {
-			http.Error(w, "an SSH source needs the private key (PEM, without passphrase) in token", http.StatusBadRequest)
-			return
-		}
-		if strings.TrimSpace(body.SSHKnownHosts) == "" {
-			http.Error(w, "an SSH source needs sshKnownHosts (the output of ssh-keyscan <host>) to verify the server", http.StatusBadRequest)
-			return
-		}
-	default:
-		http.Error(w, "authType must be https or ssh", http.StatusBadRequest)
-		return
-	}
-	// Prune deletes with the admins group (editors have no delete), so only an
-	// admin on the cluster may enable it: otherwise an editor could delete via
-	// GitOps what they cannot delete by hand.
-	if body.Prune {
-		if role, ok := middleware.RoleFromContext(r.Context()); !ok || !role.AtLeast(rbac.RoleAdmin) {
-			http.Error(w, "enabling prune requires being admin on the cluster", http.StatusForbidden)
-			return
-		}
-	}
-	// An editor picks the repo URL and the server clones it: the link-local
-	// range (cloud metadata) is rejected here and when connecting.
-	if err := gitops.RejectLinkLocal(body.RepoURL); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if body.IntervalSeconds < 30 || body.IntervalSeconds > 86400 {
-		http.Error(w, "intervalSeconds must be between 30 and 86400", http.StatusBadRequest)
-		return
-	}
-	if strings.Contains(body.Path, "..") {
-		http.Error(w, "invalid path", http.StatusBadRequest)
+	if body.Prune && !isClusterAdmin(r) {
+		http.Error(w, "enabling prune requires being admin on the cluster", http.StatusForbidden)
 		return
 	}
 	var username string
@@ -181,8 +199,8 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		username = sess.Username
 	}
 	src, token, err := h.Rec.Create(r.Context(), gitops.CreateInput{
-		ClusterID: id, Name: body.Name, RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: strings.TrimSpace(body.Namespace),
-		Username: strings.TrimSpace(body.Username), Token: body.Token, IntervalSeconds: body.IntervalSeconds, CreatedBy: username,
+		ClusterID: id, Name: body.Name, RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: body.Namespace,
+		Username: body.Username, Token: body.Token, IntervalSeconds: body.IntervalSeconds, CreatedBy: username,
 		AuthType: body.AuthType, SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize,
 	})
 	if err != nil {
@@ -195,7 +213,103 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.audit(r, "gitops.create", id, src.Name, nil, map[string]any{"repo": src.RepoURL, "branch": src.Branch, "path": src.Path, "authType": src.AuthType, "prune": src.Prune, "kustomize": src.Kustomize})
-	writeJSON(w, http.StatusCreated, createSourceResponse{Source: src, WebhookToken: token, WebhookPath: "/api/gitops/webhook/" + strconv.FormatInt(src.ID, 10)})
+	writeJSON(w, http.StatusCreated, createSourceResponse{Source: src, WebhookToken: token, WebhookPath: webhookPath(src.ID)})
+}
+
+func webhookPath(id int64) string {
+	return "/api/gitops/webhook/" + strconv.FormatInt(id, 10)
+}
+
+// Update edits a source in place: same id, webhook URL, token and prune label,
+// so nothing has to be reconfigured in the git provider and nothing is left
+// orphaned. The name is not editable.
+func (h *GitOpsHandler) Update(w http.ResponseWriter, r *http.Request) {
+	src, ok := h.sourceFor(w, r)
+	if !ok {
+		return
+	}
+	var body sourceSpec
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if msg := body.normalize(false); msg != "" {
+		http.Error(w, msg, http.StatusBadRequest)
+		return
+	}
+	if (body.Prune || src.Prune) && !isClusterAdmin(r) {
+		http.Error(w, "editing a source with prune requires being admin on the cluster", http.StatusForbidden)
+		return
+	}
+	out, err := h.Rec.Update(r.Context(), src.ID, gitops.UpdateInput{
+		RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: body.Namespace, Username: body.Username,
+		Token: body.Token, ClearToken: body.ClearToken, IntervalSeconds: body.IntervalSeconds, AuthType: body.AuthType,
+		SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize,
+	})
+	if errors.Is(err, gitops.ErrInvalidSource) {
+		h.audit(r, "gitops.update", src.ClusterID, src.Name, err, nil)
+		http.Error(w, strings.TrimPrefix(err.Error(), gitops.ErrInvalidSource.Error()+": "), http.StatusBadRequest)
+		return
+	}
+	if errors.Is(err, gitops.ErrSourceNotFound) {
+		http.Error(w, "source not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		h.Logger.Error("gitops.update", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	h.audit(r, "gitops.update", src.ClusterID, src.Name, nil, sourceChanges(src, out, body.Token != "", body.SSHKnownHosts != ""))
+	writeJSON(w, http.StatusOK, out)
+}
+
+// sourceChanges lists what an update changed, for the audit log: old -> new
+// values, and only "changed" for the credential (never its content).
+func sourceChanges(before, after gitops.Source, newToken, newKnownHosts bool) map[string]any {
+	out := map[string]any{}
+	diff := func(k string, a, b any) {
+		if a != b {
+			out[k] = map[string]any{"from": a, "to": b}
+		}
+	}
+	diff("repo", before.RepoURL, after.RepoURL)
+	diff("branch", before.Branch, after.Branch)
+	diff("path", before.Path, after.Path)
+	diff("namespace", before.Namespace, after.Namespace)
+	diff("username", before.Username, after.Username)
+	diff("intervalSeconds", before.IntervalSeconds, after.IntervalSeconds)
+	diff("authType", before.AuthType, after.AuthType)
+	diff("prune", before.Prune, after.Prune)
+	diff("kustomize", before.Kustomize, after.Kustomize)
+	if newToken || before.HasToken != after.HasToken {
+		out["credential"] = "changed"
+	}
+	if newKnownHosts {
+		out["knownHosts"] = "changed"
+	}
+	return out
+}
+
+// RotateWebhookToken replaces the webhook token and returns the new one once:
+// for a token that leaked or was not saved when the source was created.
+func (h *GitOpsHandler) RotateWebhookToken(w http.ResponseWriter, r *http.Request) {
+	src, ok := h.sourceFor(w, r)
+	if !ok {
+		return
+	}
+	token, err := h.Rec.RotateWebhookToken(r.Context(), src.ID)
+	if errors.Is(err, gitops.ErrSourceNotFound) {
+		http.Error(w, "source not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		h.Logger.Error("gitops.rotateWebhookToken", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	h.audit(r, "gitops.webhookToken", src.ClusterID, src.Name, nil, nil)
+	writeJSON(w, http.StatusOK, createSourceResponse{Source: src, WebhookToken: token, WebhookPath: webhookPath(src.ID)})
 }
 
 // sourceFor checks that the source belongs to the cluster in the route: the

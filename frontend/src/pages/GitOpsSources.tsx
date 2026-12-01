@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Eye, GitBranch, Pause, Play, RefreshCw, Trash2, X } from 'lucide-react'
+import { Copy, Eye, GitBranch, KeyRound, Pause, Pencil, Play, RefreshCw, Trash2, X } from 'lucide-react'
 import * as gitopsApi from '../api/gitops'
 import { listClusters } from '../api/clusters'
 import { SearchInput } from '../components/SearchInput'
@@ -27,9 +27,8 @@ function statusTone(s: gitopsApi.GitSource): BadgeTone {
 
 /**
  * GitOps sources of the cluster: repo + branch + path applied with server-side
- * apply every N seconds or by webhook. No prune on purpose (what is removed
- * from the repo is not removed from the cluster) and no health: a full GitOps
- * controller is for that.
+ * apply every N seconds or by webhook, with optional prune (admin only). No
+ * health or sync waves on purpose: a full GitOps controller is for that.
  */
 export function GitOpsSources() {
   const { id } = useParams<{ id: string }>()
@@ -56,34 +55,32 @@ export function GitOpsSources() {
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ['gitops', clusterId] })
   const [tableState, setTableState] = useTableState({ sortKey: 'name' })
   const [actionError, setActionError] = useState<string | null>(null)
-  const [created, setCreated] = useState<gitopsApi.CreatedGitSource | null>(null)
+  // The webhook token, shown once: right after creating a source or rotating its token.
+  const [webhook, setWebhook] = useState<{ source: gitopsApi.CreatedGitSource; rotated: boolean } | null>(null)
   const [detail, setDetail] = useState<gitopsApi.GitSource | null>(null)
-
-  const [form, setForm] = useState<gitopsApi.CreateGitSourcePayload>({
-    name: '',
-    repoUrl: '',
-    branch: 'main',
-    path: '.',
-    namespace: namespaces.length === 1 ? namespaces[0] : '',
-    username: '',
-    token: '',
-    intervalSeconds: 300,
-    authType: 'https',
-    sshKnownHosts: '',
-    prune: false,
-    kustomize: false,
-  })
-  const [formError, setFormError] = useState<string | null>(null)
+  const [editing, setEditing] = useState<gitopsApi.GitSource | null>(null)
+  // Bumped after a successful create so the form remounts empty.
+  const [createKey, setCreateKey] = useState(0)
 
   const createMutation = useMutation({
     mutationFn: (p: gitopsApi.CreateGitSourcePayload) => gitopsApi.createGitSource(clusterId, p),
     onSuccess: (res) => {
       invalidate()
-      setCreated(res)
-      setForm((f) => ({ ...f, name: '', repoUrl: '', token: '' }))
-      setFormError(null)
+      setWebhook({ source: res, rotated: false })
+      setCreateKey((k) => k + 1)
     },
-    onError: (err) => setFormError(apiErrorText(err, t('gitops.error'))),
+  })
+  const updateMutation = useMutation({
+    mutationFn: ({ sid, payload }: { sid: number; payload: gitopsApi.UpdateGitSourcePayload }) => gitopsApi.updateGitSource(clusterId, sid, payload),
+    onSuccess: () => {
+      invalidate()
+      setEditing(null)
+    },
+  })
+  const rotateMutation = useMutation({
+    mutationFn: (sid: number) => gitopsApi.rotateWebhookToken(clusterId, sid),
+    onSuccess: (res) => setWebhook({ source: res, rotated: true }),
+    onError: (err) => setActionError(apiErrorText(err, t('gitops.error'))),
   })
   const toggleMutation = useMutation({
     mutationFn: ({ sid, enabled }: { sid: number; enabled: boolean }) => gitopsApi.setGitSourceEnabled(clusterId, sid, enabled),
@@ -109,18 +106,6 @@ export function GitOpsSources() {
     if (!query) return items
     return items.filter((s) => s.name.toLowerCase().includes(query) || s.repoUrl.toLowerCase().includes(query) || (s.namespace ?? '').toLowerCase().includes(query))
   }, [sourcesQuery.data, query])
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    setFormError(null)
-    createMutation.mutate({
-      ...form,
-      namespace: form.namespace || undefined,
-      username: form.username || undefined,
-      token: form.token || undefined,
-      sshKnownHosts: form.authType === 'ssh' ? form.sshKnownHosts || undefined : undefined,
-    })
-  }
 
   const columns: DataTableColumn<gitopsApi.GitSource>[] = [
     {
@@ -205,6 +190,26 @@ export function GitOpsSources() {
             {s.enabled ? <Pause className={ICON} aria-hidden="true" /> : <Play className={ICON} aria-hidden="true" />}
             {s.enabled ? t('gitops.pause') : t('gitops.resume')}
           </MenuItem>
+          {(!s.prune || isAdmin) && (
+            <MenuItem
+              onSelect={() => {
+                updateMutation.reset()
+                setEditing(s)
+              }}
+            >
+              <Pencil className={ICON} aria-hidden="true" />
+              {t('gitops.edit')}
+            </MenuItem>
+          )}
+          <MenuItem
+            onSelect={async () => {
+              if (!(await confirm({ title: t('gitops.rotateWebhook'), description: t('gitops.confirmRotateWebhook', { name: s.name }) }))) return
+              rotateMutation.mutate(s.id)
+            }}
+          >
+            <KeyRound className={ICON} aria-hidden="true" />
+            {t('gitops.rotateWebhook')}
+          </MenuItem>
         </>
       )}
       {isAdmin && (
@@ -226,20 +231,34 @@ export function GitOpsSources() {
 
   return (
     <div>
-      {created && (
+      {webhook && (
         <Modal
-          onClose={() => setCreated(null)}
+          onClose={() => setWebhook(null)}
           variant="center"
           size="md"
-          title={t('gitops.createdTitle', { name: created.name })}
+          title={t(webhook.rotated ? 'gitops.rotatedTitle' : 'gitops.createdTitle', { name: webhook.source.name })}
           footer={
-            <Button variant="primary" onClick={() => setCreated(null)}>
+            <Button variant="primary" onClick={() => setWebhook(null)}>
               {t('common.close')}
             </Button>
           }
         >
           <p className="text-sm text-fg-muted">{t('gitops.webhookHint')}</p>
-          <WebhookBox path={created.webhookPath} token={created.webhookToken} />
+          <WebhookBox path={webhook.source.webhookPath} token={webhook.source.webhookToken} />
+        </Modal>
+      )}
+      {editing && (
+        <Modal onClose={() => setEditing(null)} size="md" title={t('gitops.editTitle', { name: editing.name })}>
+          <SourceForm
+            source={editing}
+            isAdmin={isAdmin}
+            pending={updateMutation.isPending}
+            error={updateMutation.isError ? apiErrorText(updateMutation.error, t('gitops.error')) : null}
+            onSubmit={(payload) => {
+              const { name: _name, ...rest } = payload
+              updateMutation.mutate({ sid: editing.id, payload: rest })
+            }}
+          />
         </Modal>
       )}
       {detail && (
@@ -340,68 +359,182 @@ export function GitOpsSources() {
         {canWrite && (
           <Card className="h-fit min-w-0 p-5">
             <h2 className="text-sm font-semibold">{t('gitops.addTitle')}</h2>
-            <form onSubmit={handleSubmit} className="mt-3 space-y-3">
-              <Field label={t('cluster.columns.name')}>
-                <Input mono value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" placeholder="my-app" />
-              </Field>
-              <Field label={t('gitops.repo')}>
-                <Input mono value={form.repoUrl} onChange={(e) => setForm((f) => ({ ...f, repoUrl: e.target.value }))} required placeholder="https://github.com/org/repo.git" />
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t('gitops.branch')}>
-                  <Input mono value={form.branch ?? ''} onChange={(e) => setForm((f) => ({ ...f, branch: e.target.value }))} />
-                </Field>
-                <Field label={t('gitops.path')}>
-                  <Input mono value={form.path ?? ''} onChange={(e) => setForm((f) => ({ ...f, path: e.target.value }))} placeholder="deploy/k8s" />
-                </Field>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t('gitops.defaultNamespace')}>
-                  <Input mono value={form.namespace ?? ''} onChange={(e) => setForm((f) => ({ ...f, namespace: e.target.value }))} placeholder="default" />
-                </Field>
-                <Field label={t('gitops.intervalSeconds')}>
-                  <Input type="number" min={30} max={86400} value={form.intervalSeconds ?? 300} onChange={(e) => setForm((f) => ({ ...f, intervalSeconds: Number(e.target.value) }))} />
-                </Field>
-              </div>
-              <Field label={t('gitops.authType')}>
-                <Select value={form.authType ?? 'https'} onChange={(e) => setForm((f) => ({ ...f, authType: e.target.value as 'https' | 'ssh', token: '' }))}>
-                  <option value="https">HTTPS</option>
-                  <option value="ssh">SSH</option>
-                </Select>
-              </Field>
-              {form.authType === 'ssh' ? (
-                <>
-                  <Field label={t('gitops.sshKey')}>
-                    <Textarea mono value={form.token ?? ''} onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))} required rows={4} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
-                  </Field>
-                  <Field label={t('gitops.knownHosts')} hint={t('gitops.sshHint')}>
-                    <Textarea mono value={form.sshKnownHosts ?? ''} onChange={(e) => setForm((f) => ({ ...f, sshKnownHosts: e.target.value }))} required rows={2} placeholder="github.com ssh-ed25519 AAAA…" className="min-h-16" />
-                  </Field>
-                </>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label={t('login.username')}>
-                      <Input value={form.username ?? ''} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} autoComplete="off" />
-                    </Field>
-                    <Field label={t('gitops.token')}>
-                      <Input type="password" value={form.token ?? ''} onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))} autoComplete="new-password" />
-                    </Field>
-                  </div>
-                  <p className="text-xs text-fg-muted">{t('gitops.tokenHint')}</p>
-                </>
-              )}
-              <Checkbox label={t('gitops.kustomize')} checked={form.kustomize ?? false} onChange={(e) => setForm((f) => ({ ...f, kustomize: e.target.checked }))} />
-              <Checkbox label={t('gitops.prune')} hint={t('gitops.pruneHint')} checked={form.prune ?? false} onChange={(e) => setForm((f) => ({ ...f, prune: e.target.checked }))} />
-              {formError && <Alert tone="danger">{formError}</Alert>}
-              <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-                {t('gitops.add')}
-              </Button>
-            </form>
+            <SourceForm
+              key={createKey}
+              defaultNamespace={namespaces.length === 1 ? namespaces[0] : ''}
+              isAdmin={isAdmin}
+              pending={createMutation.isPending}
+              error={createMutation.isError ? apiErrorText(createMutation.error, t('gitops.error')) : null}
+              onSubmit={(payload) => createMutation.mutate(payload)}
+            />
           </Card>
         )}
       </div>
     </div>
+  )
+}
+
+/** scheme://host of an http(s)/ssh URL or of user@host:path; mirrors repoHost in the backend. */
+function repoOrigin(raw: string): string {
+  const v = raw.trim()
+  if (v.includes('://')) {
+    try {
+      const u = new URL(v)
+      return `${u.protocol.replace(':', '')}://${u.host}`.toLowerCase()
+    } catch {
+      return ''
+    }
+  }
+  const host = v.slice(v.indexOf('@') + 1)
+  const colon = host.indexOf(':')
+  return colon > 0 ? `ssh://${host.slice(0, colon)}`.toLowerCase() : ''
+}
+
+/** Repository path without a trailing "/" or ".git"; mirrors repoPath in the backend. */
+function repoPath(raw: string): string {
+  let v = raw.trim()
+  if (v.includes('://')) {
+    try {
+      v = new URL(v).pathname
+    } catch {
+      return ''
+    }
+  } else {
+    const colon = v.indexOf(':')
+    if (colon > 0) v = v.slice(colon + 1)
+  }
+  return v.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '').replace(/^\/+|\/+$/g, '')
+}
+
+type SourceFormPayload = gitopsApi.CreateGitSourcePayload & { clearToken?: boolean }
+
+/**
+ * Form shared by "add" and "edit". On edit the name is fixed (it is the
+ * identity the cluster sees) and the credential and known_hosts are never sent
+ * back by the server: left empty they keep the stored value.
+ */
+function SourceForm({
+  source,
+  defaultNamespace = '',
+  isAdmin,
+  pending,
+  error,
+  onSubmit,
+}: {
+  source?: gitopsApi.GitSource
+  defaultNamespace?: string
+  isAdmin: boolean
+  pending: boolean
+  error: string | null
+  onSubmit: (payload: SourceFormPayload) => void
+}) {
+  const { t } = useTranslation()
+  const editing = source !== undefined
+  const [form, setForm] = useState<SourceFormPayload>(() => ({
+    name: source?.name ?? '',
+    repoUrl: source?.repoUrl ?? '',
+    branch: source?.branch ?? 'main',
+    path: source?.path ?? '.',
+    namespace: source ? (source.namespace ?? '') : defaultNamespace,
+    username: source?.username ?? '',
+    token: '',
+    intervalSeconds: source?.intervalSeconds ?? 300,
+    authType: source?.authType ?? 'https',
+    sshKnownHosts: '',
+    prune: source?.prune ?? false,
+    kustomize: source?.kustomize ?? false,
+    clearToken: false,
+  }))
+  // What is already stored and still usable. Switching the auth type drops
+  // the old credential; the server only reuses the credential for the very
+  // same repository (a token usually reaches other repos too) and
+  // known_hosts for the same scheme + host. Otherwise they are required again.
+  const sameAuth = editing && source.authType === form.authType
+  const sameHost = sameAuth && repoOrigin(source.repoUrl) !== '' && repoOrigin(source.repoUrl) === repoOrigin(form.repoUrl)
+  const storedToken = sameHost && repoPath(source.repoUrl) === repoPath(form.repoUrl) && source.hasToken
+  const storedHostKey = sameHost && source.hasHostKey
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    onSubmit({
+      ...form,
+      namespace: form.namespace || undefined,
+      username: form.username || undefined,
+      token: form.clearToken ? undefined : form.token || undefined,
+      sshKnownHosts: form.authType === 'ssh' ? form.sshKnownHosts || undefined : undefined,
+      clearToken: editing && form.authType === 'https' ? form.clearToken : undefined,
+    })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+      <Field label={t('cluster.columns.name')} hint={editing ? t('gitops.nameLocked') : undefined}>
+        <Input mono value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" placeholder="my-app" disabled={editing} />
+      </Field>
+      <Field label={t('gitops.repo')}>
+        <Input mono value={form.repoUrl} onChange={(e) => setForm((f) => ({ ...f, repoUrl: e.target.value }))} required placeholder="https://github.com/org/repo.git" />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t('gitops.branch')}>
+          <Input mono value={form.branch ?? ''} onChange={(e) => setForm((f) => ({ ...f, branch: e.target.value }))} />
+        </Field>
+        <Field label={t('gitops.path')}>
+          <Input mono value={form.path ?? ''} onChange={(e) => setForm((f) => ({ ...f, path: e.target.value }))} placeholder="deploy/k8s" />
+        </Field>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t('gitops.defaultNamespace')}>
+          <Input mono value={form.namespace ?? ''} onChange={(e) => setForm((f) => ({ ...f, namespace: e.target.value }))} placeholder="default" />
+        </Field>
+        <Field label={t('gitops.intervalSeconds')}>
+          <Input type="number" min={30} max={86400} value={form.intervalSeconds ?? 300} onChange={(e) => setForm((f) => ({ ...f, intervalSeconds: Number(e.target.value) }))} />
+        </Field>
+      </div>
+      <Field label={t('gitops.authType')}>
+        <Select value={form.authType ?? 'https'} onChange={(e) => setForm((f) => ({ ...f, authType: e.target.value as 'https' | 'ssh', token: '', clearToken: false }))}>
+          <option value="https">HTTPS</option>
+          <option value="ssh">SSH</option>
+        </Select>
+      </Field>
+      {form.authType === 'ssh' ? (
+        <>
+          <Field label={t('gitops.sshKey')} hint={storedToken ? t('gitops.keepSecret') : undefined}>
+            <Textarea mono value={form.token ?? ''} onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))} required={!storedToken} rows={4} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
+          </Field>
+          <Field label={t('gitops.knownHosts')} hint={storedHostKey ? `${t('gitops.keepSecret')} ${t('gitops.sshHint')}` : t('gitops.sshHint')}>
+            <Textarea mono value={form.sshKnownHosts ?? ''} onChange={(e) => setForm((f) => ({ ...f, sshKnownHosts: e.target.value }))} required={!storedHostKey} rows={2} placeholder="github.com ssh-ed25519 AAAA…" className="min-h-16" />
+          </Field>
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t('login.username')}>
+              <Input value={form.username ?? ''} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} autoComplete="off" />
+            </Field>
+            <Field label={t('gitops.token')}>
+              <Input type="password" value={form.token ?? ''} onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))} autoComplete="new-password" disabled={form.clearToken} placeholder={storedToken ? '••••••••' : undefined} />
+            </Field>
+          </div>
+          <p className="text-xs text-fg-muted">
+            {t('gitops.tokenHint')}
+            {storedToken && ` ${t('gitops.keepSecret')}`}
+          </p>
+          {storedToken && <Checkbox label={t('gitops.clearToken')} checked={form.clearToken ?? false} onChange={(e) => setForm((f) => ({ ...f, clearToken: e.target.checked, token: '' }))} />}
+        </>
+      )}
+      <Checkbox label={t('gitops.kustomize')} checked={form.kustomize ?? false} onChange={(e) => setForm((f) => ({ ...f, kustomize: e.target.checked }))} />
+      <Checkbox
+        label={t('gitops.prune')}
+        hint={isAdmin ? t('gitops.pruneHint') : `${t('gitops.pruneHint')} ${t('gitops.pruneAdminOnly')}`}
+        checked={form.prune ?? false}
+        disabled={!isAdmin}
+        onChange={(e) => setForm((f) => ({ ...f, prune: e.target.checked }))}
+      />
+      {error && <Alert tone="danger">{error}</Alert>}
+      <Button type="submit" variant="primary" disabled={pending} className="w-full">
+        {editing ? t('gitops.save') : t('gitops.add')}
+      </Button>
+    </form>
   )
 }
 

@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -56,6 +57,10 @@ import (
 )
 
 var ErrSourceNotFound = errors.New("gitops: source not found")
+
+// ErrInvalidSource wraps the validation errors of Update that depend on the
+// stored row (the handler cannot see the encrypted credential): a 400.
+var ErrInvalidSource = errors.New("gitops: invalid source")
 
 // maxManifestBytes bounds the total YAML read from a repo in one sync. A huge
 // repo must not turn into hundreds of MB in memory.
@@ -222,14 +227,7 @@ func (r *Reconciler) Create(ctx context.Context, in CreateInput) (Source, string
 		s := string(k)
 		keyID = &s
 	}
-	raw := make([]byte, 24)
-	if _, err := rand.Read(raw); err != nil {
-		return Source{}, "", err
-	}
-	webhookToken := base64.RawURLEncoding.EncodeToString(raw)
-	// Encrypted in addition to the hash: HMAC verification (GitHub/Bitbucket)
-	// needs the cleartext token as the secret.
-	whKeyID, whEnc, err := r.keyring.Encrypt([]byte(webhookToken))
+	webhookToken, whKeyID, whEnc, err := r.newWebhookToken()
 	if err != nil {
 		return Source{}, "", err
 	}
@@ -250,6 +248,181 @@ func (r *Reconciler) Create(ctx context.Context, in CreateInput) (Source, string
 	}
 	r.startLoop(s)
 	return s, webhookToken, nil
+}
+
+// newWebhookToken generates a webhook token and its encrypted copy. It is
+// stored encrypted in addition to the hash: HMAC verification
+// (GitHub/Bitbucket) needs the cleartext token as the secret.
+func (r *Reconciler) newWebhookToken() (string, crypto.KeyID, []byte, error) {
+	raw := make([]byte, 24)
+	if _, err := rand.Read(raw); err != nil {
+		return "", "", nil, err
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	keyID, enc, err := r.keyring.Encrypt([]byte(token))
+	if err != nil {
+		return "", "", nil, err
+	}
+	return token, keyID, enc, nil
+}
+
+// RotateWebhookToken replaces the webhook token and returns the new one IN
+// THE CLEAR, the only time it can be seen. The old one stops working at once.
+func (r *Reconciler) RotateWebhookToken(ctx context.Context, id int64) (string, error) {
+	token, keyID, enc, err := r.newWebhookToken()
+	if err != nil {
+		return "", err
+	}
+	tag, err := r.pool.Exec(ctx,
+		`UPDATE gitops_sources SET webhook_token_hash = $2, webhook_token_encrypted = $3, webhook_key_id = $4, updated_at = now() WHERE id = $1`,
+		id, hashToken(token), enc, string(keyID))
+	if err != nil {
+		return "", fmt.Errorf("gitops: failed to rotate webhook token: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return "", ErrSourceNotFound
+	}
+	return token, nil
+}
+
+// UpdateInput holds the editable fields of a source. The name is not
+// editable: it is the identity the cluster sees (bayplan:gitops:<name>) and
+// the source id, which the webhook URL and the prune label use, is kept.
+// Token and SSHKnownHosts empty = keep the stored value (they are never sent
+// to the client); ClearToken removes an HTTPS credential.
+type UpdateInput struct {
+	RepoURL         string
+	Branch          string
+	Path            string
+	Namespace       string
+	Username        string
+	Token           string
+	ClearToken      bool
+	IntervalSeconds int
+	AuthType        string
+	SSHKnownHosts   string
+	Prune           bool
+	Kustomize       bool
+}
+
+// Update changes a source in place and restarts its loop (the new interval
+// applies and a sync runs shortly after, like on creation).
+func (r *Reconciler) Update(ctx context.Context, id int64, in UpdateInput) (Source, error) {
+	cur, err := r.Get(ctx, id)
+	if err != nil {
+		return Source{}, err
+	}
+	enc := cur.tokenEncrypted
+	var keyID *string
+	if cur.keyID != "" {
+		k := cur.keyID
+		keyID = &k
+	}
+	switch {
+	case in.Token != "":
+		k, ct, err := r.keyring.Encrypt([]byte(in.Token))
+		if err != nil {
+			return Source{}, err
+		}
+		enc = ct
+		ks := string(k)
+		keyID = &ks
+	case in.ClearToken || in.AuthType != cur.AuthType:
+		// An HTTPS token is not an SSH key and vice versa: switching the
+		// authentication type without a new credential drops the old one.
+		enc, keyID = nil, nil
+	case len(enc) > 0 && !sameRepo(cur.RepoURL, in.RepoURL):
+		// The stored credential was entered for that repository. On another
+		// host, whoever edits the source (an editor who never saw the token)
+		// could have it sent to a server of their own; on the same host, a
+		// token usually reaches more repos than this one (org-wide read), so
+		// the editor could have a private repo they cannot read applied to a
+		// cluster they can. Another repository needs the credential typed
+		// again; branch and path stay editable (same repository, same scope).
+		return Source{}, fmt.Errorf("%w: changing the repository requires entering the credential again", ErrInvalidSource)
+	}
+	knownHosts := strings.TrimSpace(in.SSHKnownHosts)
+	if in.AuthType == AuthSSH {
+		// known_hosts identifies the old server: on another host it is not
+		// reused (the sync would fail verifying it anyway).
+		if knownHosts == "" && cur.AuthType == AuthSSH && sameRepoHost(cur.RepoURL, in.RepoURL) {
+			knownHosts = cur.sshKnownHosts
+		}
+		if len(enc) == 0 {
+			return Source{}, fmt.Errorf("%w: an SSH source needs the private key", ErrInvalidSource)
+		}
+		if strings.TrimSpace(knownHosts) == "" {
+			return Source{}, fmt.Errorf("%w: an SSH source needs sshKnownHosts (the output of ssh-keyscan <host>)", ErrInvalidSource)
+		}
+	} else {
+		knownHosts = ""
+	}
+	if _, err := r.pool.Exec(ctx,
+		`UPDATE gitops_sources SET repo_url = $2, branch = $3, path = $4, namespace = NULLIF($5, ''), username = NULLIF($6, ''),
+		   token_encrypted = $7, key_id = $8, interval_seconds = $9, auth_type = $10, ssh_known_hosts = NULLIF($11, ''),
+		   prune = $12, kustomize = $13, updated_at = now()
+		 WHERE id = $1`,
+		id, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, in.AuthType, knownHosts, in.Prune, in.Kustomize,
+	); err != nil {
+		return Source{}, fmt.Errorf("gitops: failed to update source: %w", err)
+	}
+	s, err := r.Get(ctx, id)
+	if err != nil {
+		return Source{}, err
+	}
+	if s.Enabled {
+		r.startLoop(s)
+	}
+	return s, nil
+}
+
+// repoHost returns scheme://host (with port, lowercased) of an http(s)/ssh
+// URL, the scp form user@host:path counting as ssh; "" if it cannot be
+// parsed. The scheme is part of it: https -> http on the same host would send
+// the token in the clear.
+func repoHost(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if strings.Contains(raw, "://") {
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" {
+			return ""
+		}
+		return strings.ToLower(u.Scheme + "://" + u.Host)
+	}
+	if at := strings.Index(raw, "@"); at >= 0 {
+		raw = raw[at+1:]
+	}
+	if i := strings.Index(raw, ":"); i > 0 {
+		return "ssh://" + strings.ToLower(raw[:i])
+	}
+	return ""
+}
+
+// sameRepo: same scheme + host and same repository path, ignoring a trailing
+// "/" or ".git" (github.com/o/r and github.com/o/r.git are the same repo).
+// The path is case-sensitive: some git servers are.
+func sameRepo(a, b string) bool {
+	return sameRepoHost(a, b) && repoPath(a) == repoPath(b)
+}
+
+func repoPath(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if strings.Contains(raw, "://") {
+		if u, err := url.Parse(raw); err == nil {
+			raw = u.Path
+		}
+	} else if i := strings.Index(raw, ":"); i > 0 {
+		raw = raw[i+1:]
+	}
+	raw = strings.TrimSuffix(strings.Trim(raw, "/"), ".git")
+	return strings.Trim(raw, "/")
+}
+
+// sameRepoHost: an unparseable URL never counts as the same host, so the
+// credential is never reused by mistake.
+func sameRepoHost(a, b string) bool {
+	ha := repoHost(a)
+	return ha != "" && ha == repoHost(b)
 }
 
 // SetEnabled pauses or resumes a source.
