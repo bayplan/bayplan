@@ -96,6 +96,7 @@ type sourceSpec struct {
 	Prune           bool   `json:"prune"`
 	Kustomize       bool   `json:"kustomize"`
 	ApplyAsAdmin    bool   `json:"applyAsAdmin"`
+	CommitStatus    string `json:"commitStatus"`
 }
 
 // normalize trims and fills the defaults, then validates. creating requires
@@ -109,6 +110,7 @@ func (b *sourceSpec) normalize(creating bool) string {
 	b.Path = strings.Trim(strings.TrimSpace(b.Path), "/")
 	b.Namespace = strings.TrimSpace(b.Namespace)
 	b.Username = strings.TrimSpace(b.Username)
+	b.CommitStatus = strings.TrimSpace(b.CommitStatus)
 	if b.Branch == "" {
 		b.Branch = "main"
 	}
@@ -156,6 +158,15 @@ func (b *sourceSpec) normalize(creating bool) string {
 	// range (cloud metadata) is rejected here and when connecting.
 	if err := gitops.RejectLinkLocal(b.RepoURL); err != nil {
 		return err.Error()
+	}
+	if !gitops.ValidProvider(b.CommitStatus) {
+		return "commitStatus must be github, gitlab, gitea, bitbucket or empty"
+	}
+	// The report is written with the source's token: SSH keys cannot call
+	// the host's API. On update the token may already be stored
+	// (Reconciler.Update checks the merged result).
+	if b.CommitStatus != "" && (b.AuthType != gitops.AuthHTTPS || (creating && b.Token == "") || b.ClearToken) {
+		return "commit status needs HTTPS authentication with a token that can write commit statuses"
 	}
 	if b.IntervalSeconds < 30 || b.IntervalSeconds > 86400 {
 		return "intervalSeconds must be between 30 and 86400"
@@ -205,6 +216,7 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		ClusterID: id, Name: body.Name, RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: body.Namespace,
 		Username: body.Username, Token: body.Token, IntervalSeconds: body.IntervalSeconds, CreatedBy: username,
 		AuthType: body.AuthType, SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize, ApplyAsAdmin: body.ApplyAsAdmin,
+		CommitStatus: body.CommitStatus,
 	})
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -215,7 +227,7 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	h.audit(r, "gitops.create", id, src.Name, nil, map[string]any{"repo": src.RepoURL, "branch": src.Branch, "path": src.Path, "authType": src.AuthType, "prune": src.Prune, "kustomize": src.Kustomize, "applyAsAdmin": src.ApplyAsAdmin})
+	h.audit(r, "gitops.create", id, src.Name, nil, map[string]any{"repo": src.RepoURL, "branch": src.Branch, "path": src.Path, "authType": src.AuthType, "prune": src.Prune, "kustomize": src.Kustomize, "applyAsAdmin": src.ApplyAsAdmin, "commitStatus": src.CommitStatus})
 	writeJSON(w, http.StatusCreated, createSourceResponse{Source: src, WebhookToken: token, WebhookPath: webhookPath(src.ID)})
 }
 
@@ -248,6 +260,7 @@ func (h *GitOpsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: body.Namespace, Username: body.Username,
 		Token: body.Token, ClearToken: body.ClearToken, IntervalSeconds: body.IntervalSeconds, AuthType: body.AuthType,
 		SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize, ApplyAsAdmin: body.ApplyAsAdmin,
+		CommitStatus: body.CommitStatus,
 	})
 	if errors.Is(err, gitops.ErrInvalidSource) {
 		h.audit(r, "gitops.update", src.ClusterID, src.Name, err, nil)
@@ -286,6 +299,7 @@ func sourceChanges(before, after gitops.Source, newToken, newKnownHosts bool) ma
 	diff("prune", before.Prune, after.Prune)
 	diff("kustomize", before.Kustomize, after.Kustomize)
 	diff("applyAsAdmin", before.ApplyAsAdmin, after.ApplyAsAdmin)
+	diff("commitStatus", before.CommitStatus, after.CommitStatus)
 	if newToken || before.HasToken != after.HasToken {
 		out["credential"] = "changed"
 	}

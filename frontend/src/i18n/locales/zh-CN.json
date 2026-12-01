@@ -375,7 +375,11 @@
       "untracked": "跟踪注解不匹配",
       "disabled": "bayplan.io/prune: disabled",
       "protected": "受保护的类型（需要 bayplan.io/prune: enabled）"
-    }
+    },
+    "commitStatus": "提交状态",
+    "commitStatusOff": "关闭",
+    "commitStatusHint": "在 GitHub、GitLab、Gitea 或 Bitbucket 的提交旁显示每次同步的结果。令牌需要写入提交状态的权限；错误详情只保留在 Bayplan 中。",
+    "commitStatusFailed": "无法上报提交状态："
   },
   "docker": {
     "containers": "容器",

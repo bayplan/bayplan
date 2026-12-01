@@ -375,7 +375,11 @@
       "untracked": "a anotação de rastreamento não confere",
       "disabled": "bayplan.io/prune: disabled",
       "protected": "tipo protegido (precisa de bayplan.io/prune: enabled)"
-    }
+    },
+    "commitStatus": "Status do commit",
+    "commitStatusOff": "Desativado",
+    "commitStatusHint": "Mostra o resultado de cada sincronização ao lado do commit no GitHub, GitLab, Gitea ou Bitbucket. O token precisa de permissão para gravar status de commit; os detalhes dos erros ficam no Bayplan.",
+    "commitStatusFailed": "Não foi possível informar o status do commit:"
   },
   "docker": {
     "containers": "Contêineres",

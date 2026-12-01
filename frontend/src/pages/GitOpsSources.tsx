@@ -153,6 +153,7 @@ export function GitOpsSources() {
             {s.kustomize && <Badge tone="neutral">Kustomize</Badge>}
             {s.prune && <Badge tone="warning">{t('gitops.prune')}</Badge>}
             {s.applyAsAdmin && <Badge tone="warning">{t('gitops.asAdmin')}</Badge>}
+            {s.commitStatus && <Badge tone={s.commitStatusError ? 'danger' : 'neutral'}>{t('gitops.commitStatus')}</Badge>}
           </div>
         </div>
       ),
@@ -289,6 +290,11 @@ export function GitOpsSources() {
             {detail.lastError && (
               <Alert tone="danger" className="text-xs">
                 {detail.lastError}
+              </Alert>
+            )}
+            {detail.commitStatusError && (
+              <Alert tone="warning" className="text-xs">
+                {t('gitops.commitStatusFailed')} {detail.commitStatusError}
               </Alert>
             )}
             <div>
@@ -569,6 +575,7 @@ function SourceForm({
     prune: source?.prune ?? false,
     kustomize: source?.kustomize ?? false,
     applyAsAdmin: source?.applyAsAdmin ?? false,
+    commitStatus: source?.commitStatus ?? '',
     clearToken: false,
   }))
   // What is already stored and still usable. Switching the auth type drops
@@ -589,6 +596,7 @@ function SourceForm({
       token: form.clearToken ? undefined : form.token || undefined,
       sshKnownHosts: form.authType === 'ssh' ? form.sshKnownHosts || undefined : undefined,
       clearToken: editing && form.authType === 'https' ? form.clearToken : undefined,
+      commitStatus: form.authType === 'https' && !form.clearToken ? form.commitStatus : '',
     })
   }
 
@@ -617,7 +625,7 @@ function SourceForm({
         </Field>
       </div>
       <Field label={t('gitops.authType')}>
-        <Select value={form.authType ?? 'https'} onChange={(e) => setForm((f) => ({ ...f, authType: e.target.value as 'https' | 'ssh', token: '', clearToken: false }))}>
+        <Select value={form.authType ?? 'https'} onChange={(e) => setForm((f) => ({ ...f, authType: e.target.value as 'https' | 'ssh', token: '', clearToken: false, commitStatus: '' }))}>
           <option value="https">HTTPS</option>
           <option value="ssh">SSH</option>
         </Select>
@@ -645,7 +653,26 @@ function SourceForm({
             {t('gitops.tokenHint')}
             {storedToken && ` ${t('gitops.keepSecret')}`}
           </p>
-          {storedToken && <Checkbox label={t('gitops.clearToken')} checked={form.clearToken ?? false} onChange={(e) => setForm((f) => ({ ...f, clearToken: e.target.checked, token: '' }))} />}
+          {storedToken && (
+            <Checkbox
+              label={t('gitops.clearToken')}
+              checked={form.clearToken ?? false}
+              onChange={(e) => setForm((f) => ({ ...f, clearToken: e.target.checked, token: '', commitStatus: e.target.checked ? '' : f.commitStatus }))}
+            />
+          )}
+          <Field label={t('gitops.commitStatus')} hint={t('gitops.commitStatusHint')}>
+            <Select
+              value={form.commitStatus ?? ''}
+              disabled={form.clearToken}
+              onChange={(e) => setForm((f) => ({ ...f, commitStatus: e.target.value as gitopsApi.CommitStatusProvider | '' }))}
+            >
+              <option value="">{t('gitops.commitStatusOff')}</option>
+              <option value="github">GitHub</option>
+              <option value="gitlab">GitLab</option>
+              <option value="gitea">Gitea / Forgejo</option>
+              <option value="bitbucket">Bitbucket Cloud</option>
+            </Select>
+          </Field>
         </>
       )}
       <Checkbox label={t('gitops.kustomize')} checked={form.kustomize ?? false} onChange={(e) => setForm((f) => ({ ...f, kustomize: e.target.checked }))} />

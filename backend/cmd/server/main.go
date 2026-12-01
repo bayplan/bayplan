@@ -298,6 +298,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	gitopsRec.PublicURL = func(ctx context.Context) string {
+		var srv settings.Server
+		_ = settingsStore.Get(ctx, settings.KeyServer, &srv)
+		return srv.PublicURL
+	}
 	if err := gitopsRec.Start(ctx); err != nil {
 		return err
 	}

@@ -375,7 +375,11 @@
       "untracked": "追跡アノテーションが一致しない",
       "disabled": "bayplan.io/prune: disabled",
       "protected": "保護された種類（bayplan.io/prune: enabled が必要）"
-    }
+    },
+    "commitStatus": "コミットステータス",
+    "commitStatusOff": "オフ",
+    "commitStatusHint": "各同期の結果を GitHub、GitLab、Gitea、Bitbucket のコミットの横に表示します。トークンにはコミットステータスの書き込み権限が必要です。エラーの詳細は Bayplan 内にのみ表示されます。",
+    "commitStatusFailed": "コミットステータスを報告できませんでした:"
   },
   "docker": {
     "containers": "コンテナ",
