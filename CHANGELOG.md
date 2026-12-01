@@ -6,6 +6,20 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Server image: Alpine packages upgraded at build time, which brings libxml2 2.13.9-r5
+  (CVE-2026-11979, CVE-2026-86138, CVE-2026-86139, CVE-2026-86140, CVE-2026-86142,
+  CVE-2026-86143).
+- Bundled kubectl v1.37.3.
+
+### Changed
+
+- Backend and agent: Go dependencies updated (client-go 0.37.3, goose 3.30.2, AWS SDK).
+- Frontend: npm dependencies updated (vite 8.4, react-router-dom 7.18.7, TanStack Query,
+  lucide-react and others).
+- Compose: PostgreSQL 18.7. CI: cosign-installer 4.1.4.
+
 ## [0.1.3] - 2026-11-20
 
 ### Security

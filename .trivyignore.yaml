@@ -3,7 +3,7 @@
 # (paths) and an expiry date: when it expires the scan fails again, so an
 # exception cannot be forgotten.
 vulnerabilities:
-  # kubectl v1.37.2 is the latest stable release and was built upstream with
+  # kubectl v1.37.3 is the latest stable release and was built upstream with
   # x/net 0.57 / x/text 0.40: there is nothing newer to pin. In the image it
   # only runs the web shell's commands against the local proxy
   # (internal/kubectl). Remove when a kubectl release built with x/net >= 0.62
