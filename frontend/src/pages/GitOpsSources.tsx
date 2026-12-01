@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Eye, GitBranch, KeyRound, Pause, Pencil, Play, RefreshCw, Trash2, X } from 'lucide-react'
+import { Copy, Eye, GitBranch, GitCompare, KeyRound, Pause, Pencil, Play, RefreshCw, Trash2, X } from 'lucide-react'
 import * as gitopsApi from '../api/gitops'
 import { listClusters } from '../api/clusters'
 import { SearchInput } from '../components/SearchInput'
@@ -57,7 +57,9 @@ export function GitOpsSources() {
   const [actionError, setActionError] = useState<string | null>(null)
   // The webhook token, shown once: right after creating a source or rotating its token.
   const [webhook, setWebhook] = useState<{ source: gitopsApi.CreatedGitSource; rotated: boolean } | null>(null)
-  const [detail, setDetail] = useState<gitopsApi.GitSource | null>(null)
+  const [detailSnap, setDetail] = useState<gitopsApi.GitSource | null>(null)
+  // The open detail follows the list's refreshes (a check or sync updates it).
+  const detail = detailSnap ? (sourcesQuery.data?.find((x) => x.id === detailSnap.id) ?? detailSnap) : null
   const [editing, setEditing] = useState<gitopsApi.GitSource | null>(null)
   // Bumped after a successful create so the form remounts empty.
   const [createKey, setCreateKey] = useState(0)
@@ -101,6 +103,11 @@ export function GitOpsSources() {
       setActionError(apiErrorText(err, t('gitops.error')))
     },
   })
+  const checkMutation = useMutation({
+    mutationFn: (sid: number) => gitopsApi.checkGitSource(clusterId, sid),
+    onSuccess: () => invalidate(),
+    onError: (err) => setActionError(apiErrorText(err, t('gitops.error'))),
+  })
   const deleteMutation = useMutation({
     mutationFn: (sid: number) => gitopsApi.deleteGitSource(clusterId, sid),
     onSuccess: invalidate,
@@ -119,7 +126,11 @@ export function GitOpsSources() {
       header: t('cluster.columns.status'),
       primary: true,
       render: (s) => (
-        <Badge tone={statusTone(s)}>{s.enabled ? t(`gitops.status.${s.lastStatus}`) : t('gitops.paused')}</Badge>
+        <div className="flex flex-wrap gap-1">
+          {/* "Synced" next to "Out of sync" would contradict itself: the last sync worked, the cluster moved since. */}
+          {!(s.enabled && s.lastStatus === 'synced' && s.drift?.outOfSync) && <Badge tone={statusTone(s)}>{s.enabled ? t(`gitops.status.${s.lastStatus}`) : t('gitops.paused')}</Badge>}
+          {s.drift?.outOfSync && <Badge tone="warning">{t('gitops.outOfSync')}</Badge>}
+        </div>
       ),
       sortValue: (s) => (s.enabled ? s.lastStatus : 'zz'),
     },
@@ -150,6 +161,7 @@ export function GitOpsSources() {
           <div className="mt-0.5 flex flex-wrap gap-1">
             {s.authType === 'ssh' && <Badge tone="neutral">SSH</Badge>}
             {s.authType === 'ssh' && !s.hasHostKey && <Badge tone="warning">{t('gitops.hostKeyUnverified')}</Badge>}
+            {s.syncMode === 'manual' && <Badge tone="neutral">{t('gitops.manualBadge')}</Badge>}
             {s.kustomize && <Badge tone="neutral">Kustomize</Badge>}
             {s.prune && <Badge tone="warning">{t('gitops.prune')}</Badge>}
             {s.applyAsAdmin && <Badge tone="warning">{t('gitops.asAdmin')}</Badge>}
@@ -193,6 +205,10 @@ export function GitOpsSources() {
           <MenuItem onSelect={() => syncMutation.mutate(s.id)} disabled={syncMutation.isPending}>
             <RefreshCw className={`${ICON} ${syncMutation.isPending && syncMutation.variables === s.id ? 'animate-spin' : ''}`} aria-hidden="true" />
             {t('gitops.syncNow')}
+          </MenuItem>
+          <MenuItem onSelect={() => checkMutation.mutate(s.id)} disabled={checkMutation.isPending}>
+            <GitCompare className={ICON} aria-hidden="true" />
+            {t('gitops.check')}
           </MenuItem>
           <MenuItem onSelect={() => toggleMutation.mutate({ sid: s.id, enabled: !s.enabled })}>
             {s.enabled ? <Pause className={ICON} aria-hidden="true" /> : <Play className={ICON} aria-hidden="true" />}
@@ -297,6 +313,7 @@ export function GitOpsSources() {
                 {t('gitops.commitStatusFailed')} {detail.commitStatusError}
               </Alert>
             )}
+            <DriftSection source={detail} canCheck={canWrite} checking={checkMutation.isPending && checkMutation.variables === detail.id} onCheck={() => checkMutation.mutate(detail.id)} />
             <div>
               <h3 className="text-xs font-semibold text-fg-muted uppercase">{t('gitops.lastApplied')}</h3>
               {detail.lastApplied && detail.lastApplied.length > 0 ? (
@@ -458,6 +475,65 @@ function objectLabel(r: { kind: string; namespace?: string; name: string }) {
  * one applied, pruned, kept out of the prune (with the reason) or could not
  * parse. Newest first; a row opens to the detail.
  */
+/**
+ * The cluster against the branch: what a sync would create, change or prune
+ * now, found with a server-side dry run (nothing is applied). A complete sync
+ * leaves it in sync; a manual source checks at every interval.
+ */
+function DriftSection({ source, canCheck, checking, onCheck }: { source: gitopsApi.GitSource; canCheck: boolean; checking: boolean; onCheck: () => void }) {
+  const { t } = useTranslation()
+  const d = source.drift
+  const newCommit = d?.commit && d.commit !== source.lastCommit ? d.commit : undefined
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold text-fg-muted uppercase">{t('gitops.driftTitle')}</h3>
+        {canCheck && (
+          <Button size="sm" onClick={onCheck} disabled={checking}>
+            <GitCompare className={`h-3.5 w-3.5 ${checking ? 'animate-pulse' : ''}`} aria-hidden="true" />
+            {t('gitops.check')}
+          </Button>
+        )}
+      </div>
+      {!d ? (
+        <p className="mt-1 text-xs text-fg-muted">{t('gitops.driftUnknown')}</p>
+      ) : (
+        <div className="mt-1 space-y-1.5 text-xs">
+          <p className="flex flex-wrap items-center gap-2">
+            <Badge tone={d.error ? 'warning' : d.outOfSync ? 'warning' : 'success'}>{d.outOfSync ? t('gitops.outOfSync') : d.error ? t('gitops.driftUnknownShort') : t('gitops.inSync')}</Badge>
+            <span className="text-fg-muted">
+              {t('gitops.driftChecked')} <Age createdAt={d.checkedAt} />
+            </span>
+          </p>
+          {d.error && (
+            <Alert tone="warning" className="text-xs">
+              {t('gitops.driftCheckFailed')} {d.error}
+            </Alert>
+          )}
+          {newCommit && <p>{t('gitops.driftNewCommit', { commit: newCommit.slice(0, 8), applied: source.lastCommit ? source.lastCommit.slice(0, 8) : '—' })}</p>}
+          {(d.objects?.length ?? 0) + (d.prune?.length ?? 0) > 0 && (
+            <ul className="space-y-0.5 font-mono">
+              {d.objects?.map((a) => (
+                <li key={objectLabel(a)} className="flex flex-wrap items-center gap-2">
+                  <Badge tone="warning">{a.operation === 'configured' ? t('gitops.driftChanged') : t('gitops.driftMissing')}</Badge>
+                  {objectLabel(a)}
+                  {a.changes && a.changes.length > 0 && <span className="text-fg-muted">{a.changes.join(', ')}</span>}
+                </li>
+              ))}
+              {d.prune?.map((r) => (
+                <li key={`prune-${objectLabel(r)}`} className="flex items-center gap-2">
+                  <Badge tone="danger">{t('gitops.driftPrune')}</Badge>
+                  {objectLabel(r)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function SyncHistory({ clusterId, sourceId }: { clusterId: number; sourceId: number }) {
   const { t } = useTranslation()
   const q = useQuery({
@@ -521,9 +597,12 @@ function SyncHistory({ clusterId, sourceId }: { clusterId: number; sourceId: num
                 {h.applied && h.applied.length > 0 && (
                   <ul className="space-y-0.5 font-mono">
                     {h.applied.map((a) => (
-                      <li key={objectLabel(a)} className="flex items-center gap-2">
-                        <Badge tone={a.operation === 'created' ? 'success' : 'neutral'}>{t(`yaml.op.${a.operation}`)}</Badge>
+                      <li key={objectLabel(a)} className="flex flex-wrap items-center gap-2">
+                        <Badge tone={a.operation === 'created' ? 'success' : a.changes?.length ? 'warning' : 'neutral'}>
+                          {a.operation === 'configured' && a.changes?.length ? t('gitops.driftChanged') : t(`yaml.op.${a.operation}`)}
+                        </Badge>
                         {objectLabel(a)}
+                        {a.changes && a.changes.length > 0 && <span className="text-fg-muted">{a.changes.join(', ')}</span>}
                       </li>
                     ))}
                   </ul>
@@ -576,6 +655,7 @@ function SourceForm({
     kustomize: source?.kustomize ?? false,
     applyAsAdmin: source?.applyAsAdmin ?? false,
     commitStatus: source?.commitStatus ?? '',
+    syncMode: source?.syncMode ?? 'auto',
     clearToken: false,
   }))
   // What is already stored and still usable. Switching the auth type drops
@@ -624,6 +704,12 @@ function SourceForm({
           <Input type="number" min={30} max={86400} value={form.intervalSeconds ?? 300} onChange={(e) => setForm((f) => ({ ...f, intervalSeconds: Number(e.target.value) }))} />
         </Field>
       </div>
+      <Field label={t('gitops.syncMode')} hint={t('gitops.syncModeHint')}>
+        <Select value={form.syncMode ?? 'auto'} onChange={(e) => setForm((f) => ({ ...f, syncMode: e.target.value as gitopsApi.SyncMode }))}>
+          <option value="auto">{t('gitops.syncModeAuto')}</option>
+          <option value="manual">{t('gitops.syncModeManual')}</option>
+        </Select>
+      </Field>
       <Field label={t('gitops.authType')}>
         <Select value={form.authType ?? 'https'} onChange={(e) => setForm((f) => ({ ...f, authType: e.target.value as 'https' | 'ssh', token: '', clearToken: false, commitStatus: '' }))}>
           <option value="https">HTTPS</option>

@@ -489,3 +489,20 @@ func TestWebhookBranches(t *testing.T) {
 		}
 	}
 }
+
+func TestDriftedObjects(t *testing.T) {
+	in := []k8s.ApplyResult{
+		{Kind: "ConfigMap", Name: "same", Operation: "configured"},
+		{Kind: "ConfigMap", Name: "edited", Operation: "configured", Changes: []string{"data.v"}},
+		{Kind: "Secret", Name: "missing", Operation: "created"},
+		{Kind: "Widget", Name: "w", Operation: k8s.OperationPendingCRD},
+	}
+	got := DriftedObjects(in)
+	var names []string
+	for _, g := range got {
+		names = append(names, g.Name)
+	}
+	if strings.Join(names, ",") != "edited,missing,w" {
+		t.Errorf("drifted = %v", names)
+	}
+}

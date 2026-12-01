@@ -51,6 +51,10 @@ type ApplyResult struct {
 	// Operation: "created" if it did not exist, "configured" if it did. With
 	// dryRun it says what WOULD have happened.
 	Operation string `json:"operation"`
+	// Changes lists the fields of a "configured" object that the apply
+	// changed (with dryRun: would change), as dotted paths; empty means the
+	// cluster already matched. GitOps uses it to tell drift.
+	Changes []string `json:"changes,omitempty"`
 }
 
 // restMapperFor builds a RESTMapper from the cluster's discovery, with the
@@ -273,8 +277,11 @@ func (m *Manager) ApplyWith(ctx context.Context, id int64, objs []*unstructured.
 		// To tell "created" from "configured" we ask beforehand; with SSA the API
 		// server does not say. A 404 here is not an error.
 		operation := "configured"
-		if _, err := res.Get(ctx, obj.GetName(), metav1.GetOptions{}); apierrors.IsNotFound(err) {
-			operation = "created"
+		live, gerr := res.Get(ctx, obj.GetName(), metav1.GetOptions{})
+		if apierrors.IsNotFound(gerr) {
+			operation, live = "created", nil
+		} else if gerr != nil {
+			live = nil
 		}
 
 		if beforeWrite != nil {
@@ -284,10 +291,15 @@ func (m *Manager) ApplyWith(ctx context.Context, id int64, objs []*unstructured.
 		if err != nil {
 			return results, fmt.Errorf("k8s: failed to serialize %s/%s: %w", gvk.Kind, obj.GetName(), err)
 		}
-		if _, err := res.Patch(ctx, obj.GetName(), types.ApplyPatchType, data, opts); err != nil {
+		after, err := res.Patch(ctx, obj.GetName(), types.ApplyPatchType, data, opts)
+		if err != nil {
 			return results, fmt.Errorf("%s/%s: %w", gvk.Kind, obj.GetName(), err)
 		}
-		results = append(results, ApplyResult{Kind: gvk.Kind, APIVersion: gvk.GroupVersion().String(), Namespace: ns, Name: obj.GetName(), Operation: operation})
+		r := ApplyResult{Kind: gvk.Kind, APIVersion: gvk.GroupVersion().String(), Namespace: ns, Name: obj.GetName(), Operation: operation}
+		if live != nil && after != nil {
+			r.Changes = ObjectChanges(live.Object, after.Object)
+		}
+		results = append(results, r)
 	}
 	return results, nil
 }

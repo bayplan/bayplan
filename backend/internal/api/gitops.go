@@ -97,6 +97,7 @@ type sourceSpec struct {
 	Kustomize       bool   `json:"kustomize"`
 	ApplyAsAdmin    bool   `json:"applyAsAdmin"`
 	CommitStatus    string `json:"commitStatus"`
+	SyncMode        string `json:"syncMode"`
 }
 
 // normalize trims and fills the defaults, then validates. creating requires
@@ -111,6 +112,12 @@ func (b *sourceSpec) normalize(creating bool) string {
 	b.Namespace = strings.TrimSpace(b.Namespace)
 	b.Username = strings.TrimSpace(b.Username)
 	b.CommitStatus = strings.TrimSpace(b.CommitStatus)
+	if b.SyncMode == "" {
+		b.SyncMode = gitops.SyncModeAuto
+	}
+	if b.SyncMode != gitops.SyncModeAuto && b.SyncMode != gitops.SyncModeManual {
+		return "syncMode must be auto or manual"
+	}
 	if b.Branch == "" {
 		b.Branch = "main"
 	}
@@ -216,7 +223,7 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		ClusterID: id, Name: body.Name, RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: body.Namespace,
 		Username: body.Username, Token: body.Token, IntervalSeconds: body.IntervalSeconds, CreatedBy: username,
 		AuthType: body.AuthType, SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize, ApplyAsAdmin: body.ApplyAsAdmin,
-		CommitStatus: body.CommitStatus,
+		CommitStatus: body.CommitStatus, SyncMode: body.SyncMode,
 	})
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -227,7 +234,7 @@ func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	h.audit(r, "gitops.create", id, src.Name, nil, map[string]any{"repo": src.RepoURL, "branch": src.Branch, "path": src.Path, "authType": src.AuthType, "prune": src.Prune, "kustomize": src.Kustomize, "applyAsAdmin": src.ApplyAsAdmin, "commitStatus": src.CommitStatus})
+	h.audit(r, "gitops.create", id, src.Name, nil, map[string]any{"repo": src.RepoURL, "branch": src.Branch, "path": src.Path, "authType": src.AuthType, "prune": src.Prune, "kustomize": src.Kustomize, "applyAsAdmin": src.ApplyAsAdmin, "commitStatus": src.CommitStatus, "syncMode": src.SyncMode})
 	writeJSON(w, http.StatusCreated, createSourceResponse{Source: src, WebhookToken: token, WebhookPath: webhookPath(src.ID)})
 }
 
@@ -260,7 +267,7 @@ func (h *GitOpsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		RepoURL: body.RepoURL, Branch: body.Branch, Path: body.Path, Namespace: body.Namespace, Username: body.Username,
 		Token: body.Token, ClearToken: body.ClearToken, IntervalSeconds: body.IntervalSeconds, AuthType: body.AuthType,
 		SSHKnownHosts: body.SSHKnownHosts, Prune: body.Prune, Kustomize: body.Kustomize, ApplyAsAdmin: body.ApplyAsAdmin,
-		CommitStatus: body.CommitStatus,
+		CommitStatus: body.CommitStatus, SyncMode: body.SyncMode,
 	})
 	if errors.Is(err, gitops.ErrInvalidSource) {
 		h.audit(r, "gitops.update", src.ClusterID, src.Name, err, nil)
@@ -300,6 +307,7 @@ func sourceChanges(before, after gitops.Source, newToken, newKnownHosts bool) ma
 	diff("kustomize", before.Kustomize, after.Kustomize)
 	diff("applyAsAdmin", before.ApplyAsAdmin, after.ApplyAsAdmin)
 	diff("commitStatus", before.CommitStatus, after.CommitStatus)
+	diff("syncMode", before.SyncMode, after.SyncMode)
 	if newToken || before.HasToken != after.HasToken {
 		out["credential"] = "changed"
 	}
@@ -434,6 +442,28 @@ func (h *GitOpsHandler) Sync(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+// Check compares the cluster with the branch without applying anything (a
+// server-side dry run as the source's identity, plus the prune preview) and
+// stores the result as the source's drift. Synchronous, like Sync. Not
+// audited: it changes nothing in the cluster.
+func (h *GitOpsHandler) Check(w http.ResponseWriter, r *http.Request) {
+	src, ok := h.sourceFor(w, r)
+	if !ok {
+		return
+	}
+	d, err := h.Rec.Check(context.WithoutCancel(r.Context()), src.ID)
+	if errors.Is(err, gitops.ErrBusy) {
+		http.Error(w, "a sync or check of this source is running", http.StatusConflict)
+		return
+	}
+	if err != nil {
+		h.Logger.Error("gitops.check", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
+}
+
 // Webhook: POST /api/gitops/webhook/{sid}. No session: it authenticates with the
 // source's token in a header (X-Webhook-Token / X-Gitlab-Token) or with the HMAC
 // signature of the body (X-Hub-Signature-256, GitHub/Gitea/Bitbucket) using the
@@ -476,8 +506,6 @@ func (h *GitOpsHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	go func() {
-		_, _ = h.Rec.Sync(context.WithoutCancel(r.Context()), sid, "webhook")
-	}()
+	go h.Rec.Poll(context.WithoutCancel(r.Context()), sid, "webhook")
 	w.WriteHeader(http.StatusAccepted)
 }

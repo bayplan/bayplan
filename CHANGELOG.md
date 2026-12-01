@@ -15,6 +15,11 @@ All published versions are listed here. The format follows
 - GitOps webhooks ignore pushes to other branches and tags instead of cloning for nothing.
 - GitOps commit status: a source can show each sync's result next to the commit in GitHub,
   GitLab, Gitea/Forgejo or Bitbucket Cloud, using its HTTPS token.
+- GitOps drift: "Check for changes" compares the cluster with the branch without applying
+  anything (server-side dry run) and lists what a sync would create, change (with the fields) or
+  prune; sources show "Out of sync". The sync history shows which fields each sync changed.
+- GitOps manual sync mode: the interval and the webhook only check for drift, and the source
+  applies when someone presses sync.
 - GitOps sync history: the last 100 syncs of each source with trigger, commit, status, error and
   what each one applied, pruned, kept out of the prune (with the reason) or could not parse, in
   the source's detail and at `GET /api/clusters/{id}/gitops/{sid}/syncs`.
