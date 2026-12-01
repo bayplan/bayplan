@@ -14,9 +14,9 @@ requires to be kept are reproduced at the end. This file is regenerated with `ma
 | Alpine Linux base image | MIT (apk-tools) and the license of each package | https://alpinelinux.org |
 | Inter font (`@fontsource-variable/inter`) | SIL Open Font License 1.1 | https://github.com/rsms/inter |
 
-## Go modules (158, linked into `bayplan` and `bayplan-agent`)
+## Go modules (157, linked into `bayplan` and `bayplan-agent`)
 
-Summary: Apache-2.0: 78, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-2.0: 1, ISC: 2, MIT: 48, MPL-2.0: 2.
+Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-2.0: 1, ISC: 2, MIT: 48, MPL-2.0: 2.
 
 | Module | Version | License |
 |---|---|---|
@@ -30,20 +30,20 @@ Summary: Apache-2.0: 78, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-
 | github.com/Masterminds/squirrel | v1.5.4 | MIT |
 | github.com/ProtonMail/go-crypto | v1.4.1 | BSD-3-Clause |
 | github.com/asaskevich/govalidator | v0.0.0-20230301143203-a9d515a09cc2 | MIT |
-| github.com/aws/aws-sdk-go-v2 | v1.48.0 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream | v1.7.27 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/credentials | v1.21.0 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/internal/configsources | v1.5.12 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 | v2.8.12 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/internal/v4a | v1.5.12 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/service/eks | v1.105.6 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding | v1.13.25 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/service/internal/checksum | v1.11.13 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/service/internal/presigned-url | v1.14.12 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/service/internal/s3shared | v1.20.12 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/service/s3 | v1.114.10 | Apache-2.0 |
-| github.com/aws/aws-sdk-go-v2/service/sts | v1.52.0 | Apache-2.0 |
-| github.com/aws/smithy-go | v1.28.9 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2 | v1.48.1 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream | v1.7.28 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/credentials | v1.21.4 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/internal/configsources | v1.5.13 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 | v2.8.13 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/internal/v4a | v1.5.13 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/service/eks | v1.105.7 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding | v1.13.26 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/service/internal/checksum | v1.11.14 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/service/internal/presigned-url | v1.14.13 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/service/internal/s3shared | v1.20.13 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/service/s3 | v1.116.1 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/service/sts | v1.53.1 | Apache-2.0 |
+| github.com/aws/smithy-go | v1.28.10 | Apache-2.0 |
 | github.com/beorn7/perks | v1.0.1 | MIT |
 | github.com/blang/semver/v4 | v4.0.0 | MIT |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT |
@@ -122,7 +122,7 @@ Summary: Apache-2.0: 78, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-
 | github.com/pjbgf/sha1cd | v0.7.0 | Apache-2.0 |
 | github.com/pkg/errors | v0.9.1 | BSD-2-Clause |
 | github.com/pmezard/go-difflib | v1.0.1-0.20181226105442-5d4384ee4fb2 | BSD-2-Clause |
-| github.com/pressly/goose/v3 | v3.30.1 | MIT |
+| github.com/pressly/goose/v3 | v3.30.2 | MIT |
 | github.com/prometheus/client_golang | v1.25.0 | Apache-2.0 |
 | github.com/prometheus/client_model | v0.6.3 | Apache-2.0 |
 | github.com/prometheus/common | v0.72.0 | Apache-2.0 |
@@ -132,7 +132,6 @@ Summary: Apache-2.0: 78, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-
 | github.com/russross/blackfriday/v2 | v2.1.0 | BSD-2-Clause |
 | github.com/santhosh-tekuri/jsonschema/v6 | v6.0.3 | Apache-2.0 |
 | github.com/sergi/go-diff | v1.4.0 | MIT |
-| github.com/sethvargo/go-retry | v0.5.0 | Apache-2.0 |
 | github.com/shopspring/decimal | v1.6.0 | MIT |
 | github.com/sirupsen/logrus | v1.10.2 | MIT |
 | github.com/skeema/knownhosts | v1.3.1 | Apache-2.0 |
@@ -159,17 +158,17 @@ Summary: Apache-2.0: 78, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-
 | gopkg.in/warnings.v0 | v0.1.2 | BSD-2-Clause |
 | gopkg.in/yaml.v3 | v3.0.1 | Apache-2.0 |
 | helm.sh/helm/v3 | v3.22.1 | Apache-2.0 |
-| k8s.io/api | v0.37.2 | Apache-2.0 |
+| k8s.io/api | v0.37.3 | Apache-2.0 |
 | k8s.io/apiextensions-apiserver | v0.37.1 | Apache-2.0 |
-| k8s.io/apimachinery | v0.37.2 | Apache-2.0 |
+| k8s.io/apimachinery | v0.37.3 | Apache-2.0 |
 | k8s.io/apiserver | v0.37.1 | Apache-2.0 |
 | k8s.io/cli-runtime | v0.37.1 | Apache-2.0 |
-| k8s.io/client-go | v0.37.2 | Apache-2.0 |
+| k8s.io/client-go | v0.37.3 | Apache-2.0 |
 | k8s.io/component-base | v0.37.1 | Apache-2.0 |
 | k8s.io/klog/v2 | v2.140.0 | Apache-2.0 |
 | k8s.io/kube-openapi | v0.0.0-20260721132016-d427ff9ee9ad | Apache-2.0 |
 | k8s.io/kubectl | v0.37.1 | Apache-2.0 |
-| k8s.io/streaming | v0.37.2 | Apache-2.0 |
+| k8s.io/streaming | v0.37.3 | Apache-2.0 |
 | k8s.io/utils | v0.0.0-20260626114624-be93311217bd | Apache-2.0 |
 | oras.land/oras-go/v2 | v2.6.2 | Apache-2.0 |
 | sigs.k8s.io/json | v0.0.0-20250730193827-2d320260d730 | Apache-2.0 |
@@ -195,7 +194,7 @@ Summary: 0BSD: 1, Apache-2.0: 2, BSD-3-Clause: 1, ISC: 9, MIT: 154, OFL-1.1: 1.
 | @codemirror/state | 6.7.6 | MIT |
 | @codemirror/streamparser | 6.0.0 | MIT |
 | @codemirror/theme-one-dark | 6.1.3 | MIT |
-| @codemirror/view | 6.43.15 | MIT |
+| @codemirror/view | 6.44.2 | MIT |
 | @floating-ui/core | 1.8.0 | MIT |
 | @floating-ui/dom | 1.8.0 | MIT |
 | @floating-ui/react-dom | 2.1.9 | MIT |
@@ -266,19 +265,19 @@ Summary: 0BSD: 1, Apache-2.0: 2, BSD-3-Clause: 1, ISC: 9, MIT: 154, OFL-1.1: 1.
 | @radix-ui/react-use-size | 1.1.5 | MIT |
 | @radix-ui/react-visually-hidden | 1.2.13 | MIT |
 | @radix-ui/rect | 1.1.3 | MIT |
-| @tanstack/query-core | 5.107.1 | MIT |
-| @tanstack/react-query | 5.107.1 | MIT |
+| @tanstack/query-core | 5.108.4 | MIT |
+| @tanstack/react-query | 5.108.4 | MIT |
 | @types/d3-color | 3.1.3 | MIT |
 | @types/d3-drag | 3.0.7 | MIT |
 | @types/d3-interpolate | 3.0.4 | MIT |
 | @types/d3-selection | 3.0.12 | MIT |
 | @types/d3-transition | 3.0.9 | MIT |
 | @types/d3-zoom | 3.0.9 | MIT |
-| @types/react | 19.3.0 | MIT |
+| @types/react | 19.3.3 | MIT |
 | @types/react-dom | 19.3.0 | MIT |
 | @typescript/typescript-linux-x64 | 7.0.2 | Apache-2.0 |
-| @uiw/codemirror-extensions-basic-setup | 4.25.12 | MIT |
-| @uiw/react-codemirror | 4.25.12 | MIT |
+| @uiw/codemirror-extensions-basic-setup | 4.25.13 | MIT |
+| @uiw/react-codemirror | 4.25.13 | MIT |
 | @xterm/addon-fit | 0.11.0 | MIT |
 | @xterm/xterm | 6.0.0 | MIT |
 | @xyflow/react | 12.12.1 | MIT |
@@ -325,9 +324,9 @@ Summary: 0BSD: 1, Apache-2.0: 2, BSD-3-Clause: 1, ISC: 9, MIT: 154, OFL-1.1: 1.
 | html-parse-stringify | 4.0.1 | MIT |
 | https-proxy-agent | 5.0.1 | MIT |
 | i18next | 26.5.12 | MIT |
-| i18next-browser-languagedetector | 8.3.0 | MIT |
-| i18next-resources-to-backend | 1.2.4 | MIT |
-| lucide-react | 1.72.0 | ISC |
+| i18next-browser-languagedetector | 8.3.1 | MIT |
+| i18next-resources-to-backend | 1.3.0 | MIT |
+| lucide-react | 1.82.0 | ISC |
 | math-intrinsics | 1.1.0 | MIT |
 | mime-db | 1.52.0 | MIT |
 | mime-types | 2.1.35 | MIT |
@@ -339,13 +338,13 @@ Summary: 0BSD: 1, Apache-2.0: 2, BSD-3-Clause: 1, ISC: 9, MIT: 154, OFL-1.1: 1.
 | react-i18next | 17.1.9 | MIT |
 | react-remove-scroll | 2.7.2 | MIT |
 | react-remove-scroll-bar | 2.3.8 | MIT |
-| react-router | 7.18.5 | MIT |
-| react-router-dom | 7.18.5 | MIT |
+| react-router | 7.18.7 | MIT |
+| react-router-dom | 7.18.7 | MIT |
 | react-style-singleton | 2.2.3 | MIT |
 | scheduler | 0.28.0 | MIT |
 | set-cookie-parser | 2.7.3 | MIT |
 | style-mod | 4.1.4 | MIT |
-| tailwind-merge | 3.7.0 | MIT |
+| tailwind-merge | 3.7.1 | MIT |
 | tslib | 2.8.1 | 0BSD |
 | typescript | 7.0.2 | Apache-2.0 |
 | use-callback-ref | 1.3.3 | MIT |

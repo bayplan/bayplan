@@ -41,7 +41,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-
 # checksum: the binary runs on the server with the user's identity.
 FROM --platform=$BUILDPLATFORM docker.io/alpine:3.24.4 AS kubectl-dl
 ARG TARGETARCH=amd64
-ARG KUBECTL_VERSION=v1.37.2
+ARG KUBECTL_VERSION=v1.37.3
 RUN apk add --no-cache curl && \
     curl -fsSLo /kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" && \
     curl -fsSLo /kubectl.sha256 "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl.sha256" && \
@@ -68,7 +68,11 @@ LABEL org.opencontainers.image.title="Bayplan" \
 # postgresql18: the server for the all-in-one mode (no DATABASE_URL, data in
 # /data; internal/embeddedpg) and pg_dump/pg_restore for the backups of
 # Bayplan's own database, which with 18 can dump any server up to 18.
-RUN apk add --no-cache ca-certificates postgresql18 && \
+# apk upgrade: pick up security fixes published in the Alpine repositories
+# after the base image was built (e.g. libxml2, pulled in by postgresql18)
+# without waiting for a new alpine tag.
+RUN apk upgrade --no-cache && \
+    apk add --no-cache ca-certificates postgresql18 && \
     addgroup -S -g 10001 bayplan && adduser -S -u 10001 -G bayplan bayplan && \
     mkdir -p /data && chown 10001:10001 /data && chmod 0700 /data
 COPY --from=backend-build /out/bayplan /usr/local/bin/bayplan
