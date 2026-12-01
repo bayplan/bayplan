@@ -12,6 +12,8 @@ export interface ClusterStatus {
   serverVersion?: string
   lastError?: string
   lastCheckedAt?: string
+  /** The cluster serves Flux's CRDs: the Flux view exists and writes to what it manages are guarded. */
+  flux?: boolean
 }
 
 export type ClusterAuthType = 'token' | 'clientCert' | 'agent' | 'cloud' | 'incluster'

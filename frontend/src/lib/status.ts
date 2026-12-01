@@ -167,6 +167,17 @@ export function helmReleaseTone(status: string): BadgeTone {
   return 'warning'
 }
 
+/**
+ * Tone of a Flux object's Ready condition. Only `True` is green, and grey when
+ * suspended (it is healthy but frozen: Flux applies nothing); `False` red;
+ * `Unknown` (reconciling, or no condition yet) amber, never green.
+ */
+export function fluxReadyTone(ready: string, suspended: boolean): BadgeTone {
+  if (ready === 'False') return 'danger'
+  if (ready === 'True') return suspended ? 'neutral' : 'success'
+  return 'warning'
+}
+
 /** Tone of a Docker container state. Only `running` is green; stopped/exited neutral; the rest amber/red. */
 export function containerTone(state: string): BadgeTone {
   switch (state) {

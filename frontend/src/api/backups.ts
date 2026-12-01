@@ -1,3 +1,4 @@
+import { overrideParams } from './flux'
 import { api } from '../lib/api'
 import type { ApplyResult } from './resources'
 
@@ -123,8 +124,10 @@ export function getRunIndex(clusterId: number, runId: number) {
 export function downloadUrl(clusterId: number, runId: number) {
   return `/api/clusters/${clusterId}/backups/runs/${runId}/download`
 }
-export function restoreRun(clusterId: number, runId: number, paths: string[], dryRun: boolean) {
-  return api.post<{ applied: ApplyResult[]; dryRun: boolean }>(`/clusters/${clusterId}/backups/runs/${runId}/restore`, { paths, dryRun }, { timeout: 5 * 60_000 }).then((r) => r.data)
+export function restoreRun(clusterId: number, runId: number, paths: string[], dryRun: boolean, fluxOverride?: boolean) {
+  return api
+    .post<{ applied: ApplyResult[]; dryRun: boolean }>(`/clusters/${clusterId}/backups/runs/${runId}/restore`, { paths, dryRun }, { timeout: 5 * 60_000, params: overrideParams(fluxOverride) })
+    .then((r) => r.data)
 }
 
 /** Schedule of the backups of Bayplan's own database (pg_dump to an S3 target). */

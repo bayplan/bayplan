@@ -172,6 +172,22 @@ func run() error {
 	// clusters through here (provider token renewed on its own).
 	cloudService := cloud.NewService(cloud.NewStore(pool, keyring))
 	k8sManager.SetCloudConnector(cloudService)
+	// Which Flux namespaces are the team's GitOps and which the platform's: read
+	// on each classification from the settings cache, so a change applies at
+	// once.
+	k8sManager.SetOriginConfig(func(clusterID int64) k8s.OriginConfig {
+		var g settings.GitOps
+		if err := settingsStore.Get(context.Background(), settings.KeyGitOps, &g); err != nil {
+			// Fail closed: the default namespaces, but nobody may force a write
+			// (a configured "nobody" must not loosen on a read error).
+			logger.Warn("settings: failed reading gitops, using defaults with no override", "error", err)
+			c := k8s.DefaultOriginConfig()
+			c.Override = k8s.OverrideNobody
+			return c
+		}
+		s := g.Effective(clusterID)
+		return k8s.MergeOriginConfig(s.OwnNamespaces, s.PlatformNamespaces, s.OwnName, s.PlatformName, s.Override)
+	})
 
 	// Agent hub: when an agent connects, the Manager (re)connects its cluster
 	// through the tunnel; when it leaves, it is marked down instantly.

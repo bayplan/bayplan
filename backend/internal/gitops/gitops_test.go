@@ -416,3 +416,16 @@ func TestReservedMetadataIn(t *testing.T) {
 		t.Fatal("reserved key hidden by a malformed sibling value")
 	}
 }
+
+func TestFluxManagedErrorNamesObjectsAndOwners(t *testing.T) {
+	err := fluxManagedError([]k8s.FluxManagedObject{
+		{Object: "Deployment/podinfo", Namespace: "pro", Origin: k8s.Origin{Category: k8s.OriginGitOps, Owner: &k8s.GitOpsOwner{Kind: "Kustomization", Namespace: "team-gitops", Name: "pro"}}},
+		{Object: "Namespace/pro"},
+	})
+	msg := err.Error()
+	for _, want := range []string{"nothing applied", "pro/Deployment/podinfo (Kustomization team-gitops/pro)", "Namespace/pro"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("%q should contain %q", msg, want)
+		}
+	}
+}

@@ -18,6 +18,7 @@ tags:
 - name: Writes
 - name: Helm
 - name: GitOps
+- name: Flux
 - name: Registries
 - name: Extensions
 - name: Docker
@@ -1702,6 +1703,8 @@ paths:
           description: No session
         '403':
           description: Forbidden
+        '409':
+          description: The object is managed by Flux (body {error, code=flux_managed, canOverride, origin, objects}). A cluster admin may repeat the request with ?fluxOverride=true (audited as flux.override), unless the cluster's override policy (settings gitops.override) locks the object for everyone (canOverride=false).
         '503':
           description: Cluster not synced or kind unavailable (the body carries the reason)
         '502':
@@ -1717,6 +1720,12 @@ paths:
               properties:
                 yaml: {}
       parameters:
+      - name: fluxOverride
+        in: query
+        required: false
+        description: Cluster admins only. Write anyway to an object Flux manages; it will be reverted at the next reconciliation unless Git changes too.
+        schema:
+          type: boolean
       - name: id
         in: path
         required: true
@@ -1736,6 +1745,8 @@ paths:
           description: No session
         '403':
           description: Forbidden
+        '409':
+          description: The object is managed by Flux (body {error, code=flux_managed, canOverride, origin, objects}). A cluster admin may repeat the request with ?fluxOverride=true (audited as flux.override), unless the cluster's override policy (settings gitops.override) locks the object for everyone (canOverride=false).
         '503':
           description: Cluster not synced or kind unavailable (the body carries the reason)
         '502':
@@ -1744,6 +1755,12 @@ paths:
       - cookieAuth: []
       - bearerAuth: []
       parameters:
+      - name: fluxOverride
+        in: query
+        required: false
+        description: Cluster admins only. Write anyway to an object Flux manages; it will be reverted at the next reconciliation unless Git changes too.
+        schema:
+          type: boolean
       - name: id
         in: path
         required: true
@@ -1825,6 +1842,8 @@ paths:
           description: No session
         '403':
           description: Forbidden
+        '409':
+          description: The object is managed by Flux (body {error, code=flux_managed, canOverride, origin, objects}). A cluster admin may repeat the request with ?fluxOverride=true (audited as flux.override), unless the cluster's override policy (settings gitops.override) locks the object for everyone (canOverride=false).
         '503':
           description: Cluster not synced or kind unavailable (the body carries the reason)
         '502':
@@ -1840,6 +1859,12 @@ paths:
               properties:
                 replicas: {}
       parameters:
+      - name: fluxOverride
+        in: query
+        required: false
+        description: Cluster admins only. Write anyway to an object Flux manages; it will be reverted at the next reconciliation unless Git changes too.
+        schema:
+          type: boolean
       - name: id
         in: path
         required: true
@@ -1874,6 +1899,8 @@ paths:
           description: No session
         '403':
           description: Forbidden
+        '409':
+          description: The object is managed by Flux (body {error, code=flux_managed, canOverride, origin, objects}). A cluster admin may repeat the request with ?fluxOverride=true (audited as flux.override), unless the cluster's override policy (settings gitops.override) locks the object for everyone (canOverride=false).
         '503':
           description: Cluster not synced or kind unavailable (the body carries the reason)
         '502':
@@ -1887,6 +1914,12 @@ paths:
             schema:
               type: object
       parameters:
+      - name: fluxOverride
+        in: query
+        required: false
+        description: Cluster admins only. Write anyway to an object Flux manages; it will be reverted at the next reconciliation unless Git changes too.
+        schema:
+          type: boolean
       - name: id
         in: path
         required: true
@@ -2234,6 +2267,8 @@ paths:
           description: No session
         '403':
           description: Forbidden
+        '409':
+          description: The object is managed by Flux (body {error, code=flux_managed, canOverride, origin, objects}). A cluster admin may repeat the request with ?fluxOverride=true (audited as flux.override), unless the cluster's override policy (settings gitops.override) locks the object for everyone (canOverride=false).
         '503':
           description: Cluster not synced or kind unavailable (the body carries the reason)
         '502':
@@ -2247,6 +2282,12 @@ paths:
             schema:
               type: object
       parameters:
+      - name: fluxOverride
+        in: query
+        required: false
+        description: Cluster admins only. Write anyway to an object Flux manages; it will be reverted at the next reconciliation unless Git changes too.
+        schema:
+          type: boolean
       - name: id
         in: path
         required: true
@@ -2275,6 +2316,8 @@ paths:
           description: No session
         '403':
           description: Forbidden
+        '409':
+          description: The object is managed by Flux (body {error, code=flux_managed, canOverride, origin, objects}). A cluster admin may repeat the request with ?fluxOverride=true (audited as flux.override), unless the cluster's override policy (settings gitops.override) locks the object for everyone (canOverride=false).
         '503':
           description: Cluster not synced or kind unavailable (the body carries the reason)
         '502':
@@ -2283,6 +2326,12 @@ paths:
       - cookieAuth: []
       - bearerAuth: []
       parameters:
+      - name: fluxOverride
+        in: query
+        required: false
+        description: Cluster admins only. Write anyway to an object Flux manages; it will be reverted at the next reconciliation unless Git changes too.
+        schema:
+          type: boolean
       - name: id
         in: path
         required: true
@@ -2312,6 +2361,8 @@ paths:
           description: No session
         '403':
           description: Forbidden
+        '409':
+          description: The object is managed by Flux (body {error, code=flux_managed, canOverride, origin, objects}). A cluster admin may repeat the request with ?fluxOverride=true (audited as flux.override), unless the cluster's override policy (settings gitops.override) locks the object for everyone (canOverride=false).
         '503':
           description: Cluster not synced or kind unavailable (the body carries the reason)
         '502':
@@ -2327,6 +2378,12 @@ paths:
               properties:
                 revision: {}
       parameters:
+      - name: fluxOverride
+        in: query
+        required: false
+        description: Cluster admins only. Write anyway to an object Flux manages; it will be reverted at the next reconciliation unless Git changes too.
+        schema:
+          type: boolean
       - name: id
         in: path
         required: true
@@ -3984,3 +4041,126 @@ paths:
       security:
       - cookieAuth: []
       - bearerAuth: []
+  /api/clusters/{id}/flux:
+    get:
+      tags:
+      - Flux
+      summary: Flux view of the cluster (Kustomizations, sources, HelmReleases)
+      description: 'Readonly role or higher on cluster {id}. From the informer cache. `installed=false` when the cluster
+        does not serve the Flux CRDs; `kinds` says per type whether its informer synced (a ClusterRole without the
+        flux rules shows there).'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '503':
+          description: Cluster not synced
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/clusters/{id}/flux/{resource}/{namespace}/{name}/reconcile:
+    post:
+      tags:
+      - Flux
+      summary: Reconcile now (annotation reconcile.fluxcd.io/requestedAt, like `flux reconcile`)
+      description: Admin on cluster {id}, impersonated, audited as flux.reconcile. With a cookie, requires the X-CSRF-Token
+        header; not with an API token.
+      responses:
+        '204':
+          description: Requested
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '404':
+          description: Not a Flux type, Flux not installed or object not found
+        '502':
+          description: Cluster API server error, verbatim (RBAC, admission…)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: resource
+        in: path
+        required: true
+        description: kustomizations, gitrepositories, ocirepositories, helmrepositories or helmreleases
+        schema:
+          type: string
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/clusters/{id}/flux/{resource}/{namespace}/{name}/suspend:
+    post:
+      tags:
+      - Flux
+      summary: Suspend or resume (spec.suspend; resuming also requests a reconcile)
+      description: Admin on cluster {id}, impersonated, audited as flux.suspend / flux.resume. With a cookie, requires the
+        X-CSRF-Token header; not with an API token.
+      responses:
+        '204':
+          description: Done
+        '400':
+          description: Body without suspend
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '404':
+          description: Not a Flux type, Flux not installed or object not found
+        '502':
+          description: Cluster API server error, verbatim (RBAC, admission…)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [suspend]
+              properties:
+                suspend:
+                  type: boolean
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: resource
+        in: path
+        required: true
+        description: kustomizations, gitrepositories, ocirepositories, helmrepositories or helmreleases
+        schema:
+          type: string
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string

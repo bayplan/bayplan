@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -35,6 +36,9 @@ const (
 	// database (internal/backup/server.go).
 	KeyServerBackup = "serverBackup"
 	KeyAI           = "ai"
+	// KeyGitOps says which Flux namespaces are the team's own GitOps and which
+	// the platform's (k8s/origin.go), globally and per cluster.
+	KeyGitOps = "gitops"
 )
 
 // Server is the visible network configuration: the public URL is used to
@@ -134,6 +138,54 @@ func (a AI) EffectiveDailyLimit() int {
 		return DefaultAIDailyLimit
 	}
 	return a.DailyLimitPerUser
+}
+
+// GitOpsScope is the origin configuration of one scope (global or a
+// cluster). A nil list or an empty name means "not set": the global scope
+// then falls back to the built-in defaults and a cluster to the global scope.
+type GitOpsScope struct {
+	OwnNamespaces      []string `json:"ownNamespaces"`
+	PlatformNamespaces []string `json:"platformNamespaces"`
+	OwnName            string   `json:"ownName,omitempty"`
+	PlatformName       string   `json:"platformName,omitempty"`
+	// Override: who may force a write on what Flux applies: "admins",
+	// "admins-not-platform" or "nobody" (k8s.Override*). Empty = not set.
+	Override string `json:"override,omitempty"`
+}
+
+// GitOps is the "gitops" section: the global scope plus overrides keyed by
+// cluster id.
+type GitOps struct {
+	GitOpsScope
+	Clusters map[string]GitOpsScope `json:"clusters,omitempty"`
+}
+
+// Effective returns the scope that applies to a cluster: each field of its
+// override, when set, replaces the global one. Pure.
+func (g GitOps) Effective(clusterID int64) GitOpsScope {
+	out := g.GitOpsScope
+	c, ok := g.Clusters[strconv.FormatInt(clusterID, 10)]
+	if !ok {
+		return out
+	}
+	// nil = inherit; an explicitly empty list ("none is the platform's") is a
+	// valid override, like in the global scope.
+	if c.OwnNamespaces != nil {
+		out.OwnNamespaces = c.OwnNamespaces
+	}
+	if c.PlatformNamespaces != nil {
+		out.PlatformNamespaces = c.PlatformNamespaces
+	}
+	if c.OwnName != "" {
+		out.OwnName = c.OwnName
+	}
+	if c.PlatformName != "" {
+		out.PlatformName = c.PlatformName
+	}
+	if c.Override != "" {
+		out.Override = c.Override
+	}
+	return out
 }
 
 type Costs struct {

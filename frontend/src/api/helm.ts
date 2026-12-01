@@ -1,4 +1,5 @@
 import { api } from '../lib/api'
+import { overrideParams, type Origin } from './flux'
 import { namespaceParams as ns } from '../lib/namespaces'
 
 export interface HelmRepo {
@@ -79,6 +80,8 @@ export interface ReleaseSummary {
   appVersion: string
   updated: string
   description?: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 
 export interface ReleaseDetail extends ReleaseSummary {
@@ -118,14 +121,16 @@ export function installRelease(clusterId: number, input: ReleaseInput) {
   return api.post<ReleaseResult>(`/clusters/${clusterId}/helm/releases`, input).then((r) => r.data)
 }
 
-export function upgradeRelease(clusterId: number, namespace: string, name: string, input: ReleaseInput) {
-  return api.put<ReleaseResult>(`/clusters/${clusterId}/helm/releases/${namespace}/${name}`, input).then((r) => r.data)
+export function upgradeRelease(clusterId: number, namespace: string, name: string, input: ReleaseInput, fluxOverride?: boolean) {
+  return api
+    .put<ReleaseResult>(`/clusters/${clusterId}/helm/releases/${namespace}/${name}`, input, { params: overrideParams(fluxOverride) })
+    .then((r) => r.data)
 }
 
-export function rollbackRelease(clusterId: number, namespace: string, name: string, revision: number) {
-  return api.post(`/clusters/${clusterId}/helm/releases/${namespace}/${name}/rollback`, { revision })
+export function rollbackRelease(clusterId: number, namespace: string, name: string, revision: number, fluxOverride?: boolean) {
+  return api.post(`/clusters/${clusterId}/helm/releases/${namespace}/${name}/rollback`, { revision }, { params: overrideParams(fluxOverride) })
 }
 
-export function uninstallRelease(clusterId: number, namespace: string, name: string) {
-  return api.delete(`/clusters/${clusterId}/helm/releases/${namespace}/${name}`)
+export function uninstallRelease(clusterId: number, namespace: string, name: string, fluxOverride?: boolean) {
+  return api.delete(`/clusters/${clusterId}/helm/releases/${namespace}/${name}`, { params: overrideParams(fluxOverride) })
 }

@@ -77,6 +77,9 @@ type ClusterStatus struct {
 	ServerVersion string     `json:"serverVersion,omitempty"`
 	LastError     string     `json:"lastError,omitempty"`
 	LastCheckedAt *time.Time `json:"lastCheckedAt,omitempty"`
+	// Flux: the cluster serves Flux's CRDs (see fluxview.go). The UI offers the
+	// Flux view and warns on Bayplan's own GitOps screen.
+	Flux bool `json:"flux"`
 }
 
 // ClusterReadiness exposes the sync state of a cluster's informer cache,
@@ -107,17 +110,21 @@ type ClusterSummary struct {
 type NamespaceSummary struct {
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type PodSummary struct {
-	Name       string    `json:"name"`
-	Namespace  string    `json:"namespace"`
-	Status     string    `json:"status"`
-	Ready      string    `json:"ready"`
-	Restarts   int32     `json:"restarts"`
-	Node       string    `json:"node"`
-	CreatedAt  time.Time `json:"createdAt"`
-	Containers []string  `json:"containers"`
+	Name      string    `json:"name"`
+	Namespace string    `json:"namespace"`
+	Status    string    `json:"status"`
+	Ready     string    `json:"ready"`
+	Restarts  int32     `json:"restarts"`
+	Node      string    `json:"node"`
+	CreatedAt time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin     *Origin  `json:"origin,omitempty"`
+	Containers []string `json:"containers"`
 }
 
 type DeploymentSummary struct {
@@ -128,6 +135,8 @@ type DeploymentSummary struct {
 	UpdatedReplicas   int32     `json:"updatedReplicas"`
 	AvailableReplicas int32     `json:"availableReplicas"`
 	CreatedAt         time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type StatefulSetSummary struct {
@@ -136,6 +145,8 @@ type StatefulSetSummary struct {
 	Replicas      int32     `json:"replicas"`
 	ReadyReplicas int32     `json:"readyReplicas"`
 	CreatedAt     time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 // DaemonSetSummary uses the DaemonSets' own vocabulary: there are no "desired
@@ -149,6 +160,8 @@ type DaemonSetSummary struct {
 	Available    int32     `json:"available"`
 	Misscheduled int32     `json:"misscheduled"`
 	CreatedAt    time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type ServiceSummary struct {
@@ -158,6 +171,8 @@ type ServiceSummary struct {
 	ClusterIP string    `json:"clusterIP"`
 	Ports     []string  `json:"ports"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type NodeSummary struct {

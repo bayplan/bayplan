@@ -1,4 +1,5 @@
 import { api } from '../lib/api'
+import { overrideParams, type Origin } from './flux'
 import { namespaceParams as ns } from '../lib/namespaces'
 
 /**
@@ -9,6 +10,8 @@ import { namespaceParams as ns } from '../lib/namespaces'
 export interface NamespaceSummary {
   name: string
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 
 export interface PodSummary {
@@ -19,6 +22,8 @@ export interface PodSummary {
   restarts: number
   node: string
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
   containers: string[]
 }
 
@@ -30,6 +35,8 @@ export interface DeploymentSummary {
   updatedReplicas: number
   availableReplicas: number
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 
 export interface StatefulSetSummary {
@@ -38,6 +45,8 @@ export interface StatefulSetSummary {
   replicas: number
   readyReplicas: number
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 
 /** DaemonSets have no desired replicas: they have one pod per eligible node. */
@@ -49,6 +58,8 @@ export interface DaemonSetSummary {
   available: number
   misscheduled: number
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 
 export interface ServiceSummary {
@@ -58,6 +69,8 @@ export interface ServiceSummary {
   clusterIP: string
   ports: string[]
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 
 export interface NodeSummary {
@@ -218,12 +231,17 @@ export function restartWorkload(clusterId: number, kind: RestartableKind, namesp
   return api.post(`/clusters/${clusterId}/${kind}/${namespace}/${name}/restart`)
 }
 
-export function scaleWorkload(clusterId: number, kind: ScalableKind, namespace: string, name: string, replicas: number) {
-  return api.post(`/clusters/${clusterId}/${kind}/${namespace}/${name}/scale`, { replicas })
+// The writes Flux would revert accept `fluxOverride` (cluster admins only, see
+// api/flux.ts); without it the backend answers 409 on a Flux-managed object.
+
+export function scaleWorkload(clusterId: number, kind: ScalableKind, namespace: string, name: string, replicas: number, fluxOverride?: boolean) {
+  return api.post(`/clusters/${clusterId}/${kind}/${namespace}/${name}/scale`, { replicas }, { params: overrideParams(fluxOverride) })
 }
 
-export function rollbackDeployment(clusterId: number, namespace: string, name: string) {
-  return api.post<{ revision: number }>(`/clusters/${clusterId}/deployments/${namespace}/${name}/rollback`).then((r) => r.data)
+export function rollbackDeployment(clusterId: number, namespace: string, name: string, fluxOverride?: boolean) {
+  return api
+    .post<{ revision: number }>(`/clusters/${clusterId}/deployments/${namespace}/${name}/rollback`, undefined, { params: overrideParams(fluxOverride) })
+    .then((r) => r.data)
 }
 
 export function cordonNode(clusterId: number, name: string, cordon: boolean) {
@@ -240,9 +258,9 @@ export function drainNode(clusterId: number, name: string) {
   return api.post<DrainResult>(`/clusters/${clusterId}/nodes/${name}/drain`).then((r) => r.data)
 }
 
-export function deleteResource(clusterId: number, kind: YamlKind, namespace: string | undefined, name: string) {
+export function deleteResource(clusterId: number, kind: YamlKind, namespace: string | undefined, name: string, fluxOverride?: boolean) {
   const nsSegment = CLUSTER_SCOPED_KINDS.has(kind) || !namespace ? '-' : namespace
-  return api.delete(`/clusters/${clusterId}/resources/${kind}/${nsSegment}/${name}`)
+  return api.delete(`/clusters/${clusterId}/resources/${kind}/${nsSegment}/${name}`, { params: overrideParams(fluxOverride) })
 }
 
 export interface ApplyResult {
@@ -264,8 +282,8 @@ export interface ApplyResponse {
  * API server validates without persisting; the UI uses it as a mandatory
  * previous step.
  */
-export function applyYAML(clusterId: number, yaml: string, namespace: string, dryRun: boolean) {
-  return api.post<ApplyResponse>(`/clusters/${clusterId}/apply`, { yaml, namespace, dryRun }).then((r) => r.data)
+export function applyYAML(clusterId: number, yaml: string, namespace: string, dryRun: boolean, fluxOverride?: boolean) {
+  return api.post<ApplyResponse>(`/clusters/${clusterId}/apply`, { yaml, namespace, dryRun }, { params: overrideParams(fluxOverride) }).then((r) => r.data)
 }
 
 // --- Secondary kinds (optional informers in the backend) ---
@@ -275,6 +293,8 @@ export interface ConfigMapSummary {
   namespace: string
   keys: string[]
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 /** Metadata only: the values never travel in the listing. */
 export interface SecretSummary {
@@ -283,12 +303,16 @@ export interface SecretSummary {
   type: string
   keys: string[]
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 export interface ServiceAccountSummary {
   name: string
   namespace: string
   secrets: number
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 export interface IngressSummary {
   name: string
@@ -299,6 +323,8 @@ export interface IngressSummary {
   tls: boolean
   addresses: string[]
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 export interface NetworkPolicySummary {
   name: string
@@ -306,6 +332,8 @@ export interface NetworkPolicySummary {
   podSelector: string
   policyTypes: string[]
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 export interface PVCSummary {
   name: string
@@ -316,6 +344,8 @@ export interface PVCSummary {
   accessModes: string[]
   storageClass: string
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 export interface PVSummary {
   name: string
@@ -326,6 +356,8 @@ export interface PVSummary {
   storageClass: string
   claim: string
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 export interface StorageClassSummary {
   name: string
@@ -334,6 +366,8 @@ export interface StorageClassSummary {
   volumeBindingMode: string
   isDefault: boolean
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 export interface JobSummary {
   name: string
@@ -346,6 +380,8 @@ export interface JobSummary {
   duration?: string
   startedAt?: string
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 export interface CronJobSummary {
   name: string
@@ -355,6 +391,8 @@ export interface CronJobSummary {
   active: number
   lastSchedule?: string
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 export interface HPASummary {
   name: string
@@ -366,6 +404,8 @@ export interface HPASummary {
   desired: number
   metrics: string[]
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 
 export interface QuotaResource {
@@ -383,6 +423,8 @@ export interface ResourceQuotaSummary {
   /** Created by the panel's quota form (bayplan-quota). */
   managedByPanel: boolean
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 export interface LimitRangeItem {
   type: string
@@ -398,6 +440,8 @@ export interface LimitRangeSummary {
   limits: LimitRangeItem[]
   managedByPanel: boolean
   createdAt: string
+  /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
+  origin?: Origin
 }
 
 /** Namespace quota form: Kubernetes quantities, or empty = do not set. */
@@ -419,8 +463,10 @@ export interface NamespaceQuotaPayload {
   dryRun?: boolean
 }
 
-export function applyNamespaceQuota(clusterId: number, namespace: string, payload: NamespaceQuotaPayload) {
-  return api.post<{ applied: ApplyResult[]; dryRun: boolean; partialDryRun?: boolean }>(`/clusters/${clusterId}/namespaces/${namespace}/quota`, payload, { timeout: 40_000 }).then((r) => r.data)
+export function applyNamespaceQuota(clusterId: number, namespace: string, payload: NamespaceQuotaPayload, fluxOverride?: boolean) {
+  return api
+    .post<{ applied: ApplyResult[]; dryRun: boolean; partialDryRun?: boolean }>(`/clusters/${clusterId}/namespaces/${namespace}/quota`, payload, { timeout: 40_000, params: overrideParams(fluxOverride) })
+    .then((r) => r.data)
 }
 
 /** Secondary kinds; the value is the API path segment and the tab. */

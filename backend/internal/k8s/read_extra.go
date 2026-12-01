@@ -23,6 +23,8 @@ type ConfigMapSummary struct {
 	Namespace string    `json:"namespace"`
 	Keys      []string  `json:"keys"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type SecretSummary struct {
@@ -31,6 +33,8 @@ type SecretSummary struct {
 	Type      string    `json:"type"`
 	Keys      []string  `json:"keys"` // key names only; values never leave the backend this way
 	CreatedAt time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type ServiceAccountSummary struct {
@@ -38,6 +42,8 @@ type ServiceAccountSummary struct {
 	Namespace string    `json:"namespace"`
 	Secrets   int       `json:"secrets"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type IngressSummary struct {
@@ -49,6 +55,8 @@ type IngressSummary struct {
 	TLS       bool      `json:"tls"`
 	Addresses []string  `json:"addresses"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type NetworkPolicySummary struct {
@@ -57,6 +65,8 @@ type NetworkPolicySummary struct {
 	PodSelector string    `json:"podSelector"`
 	PolicyTypes []string  `json:"policyTypes"`
 	CreatedAt   time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type PVCSummary struct {
@@ -68,6 +78,8 @@ type PVCSummary struct {
 	AccessModes  []string  `json:"accessModes"`
 	StorageClass string    `json:"storageClass"`
 	CreatedAt    time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type PVSummary struct {
@@ -79,6 +91,8 @@ type PVSummary struct {
 	StorageClass  string    `json:"storageClass"`
 	Claim         string    `json:"claim"` // ns/name
 	CreatedAt     time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type StorageClassSummary struct {
@@ -88,6 +102,8 @@ type StorageClassSummary struct {
 	VolumeBindingMode string    `json:"volumeBindingMode"`
 	IsDefault         bool      `json:"isDefault"`
 	CreatedAt         time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type JobSummary struct {
@@ -101,6 +117,8 @@ type JobSummary struct {
 	Duration    string     `json:"duration,omitempty"`
 	StartedAt   *time.Time `json:"startedAt,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type CronJobSummary struct {
@@ -111,6 +129,8 @@ type CronJobSummary struct {
 	Active       int        `json:"active"`
 	LastSchedule *time.Time `json:"lastSchedule,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 type HPASummary struct {
@@ -123,6 +143,8 @@ type HPASummary struct {
 	Desired     int32     `json:"desired"`
 	Metrics     []string  `json:"metrics"` // "cpu 63%/80%"
 	CreatedAt   time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 // QuotaResource is one line of a ResourceQuota: what is requested (hard)
@@ -145,6 +167,8 @@ type ResourceQuotaSummary struct {
 	// bayplan-quota); the UI offers to edit it from the form.
 	ManagedByPanel bool      `json:"managedByPanel"`
 	CreatedAt      time.Time `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 // LimitRangeItem is one line of a LimitRange flattened per resource.
@@ -163,6 +187,8 @@ type LimitRangeSummary struct {
 	Limits         []LimitRangeItem `json:"limits"`
 	ManagedByPanel bool             `json:"managedByPanel"`
 	CreatedAt      time.Time        `json:"createdAt"`
+	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
+	Origin *Origin `json:"origin,omitempty"`
 }
 
 // Names of the objects the namespace quota form creates.
@@ -176,6 +202,7 @@ func (m *Manager) ListResourceQuotas(id int64, namespaces []string) ([]ResourceQ
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*corev1.ResourceQuota, error) {
 		return conn.opt.resourceQuotas.ResourceQuotas(ns).List(labels.Everything())
 	})
@@ -184,7 +211,7 @@ func (m *Manager) ListResourceQuotas(id int64, namespaces []string) ([]ResourceQ
 	}
 	out := make([]ResourceQuotaSummary, 0, len(items))
 	for _, q := range items {
-		s := ResourceQuotaSummary{Name: q.Name, Namespace: q.Namespace, Scopes: []string{}, Resources: []QuotaResource{}, ManagedByPanel: q.Name == QuotaObjectName, CreatedAt: q.CreationTimestamp.Time}
+		s := ResourceQuotaSummary{Name: q.Name, Namespace: q.Namespace, Scopes: []string{}, Resources: []QuotaResource{}, ManagedByPanel: q.Name == QuotaObjectName, CreatedAt: q.CreationTimestamp.Time, Origin: conn.originOf(idx, q, "", "ResourceQuota")}
 		for _, sc := range q.Spec.Scopes {
 			s.Scopes = append(s.Scopes, string(sc))
 		}
@@ -230,6 +257,7 @@ func (m *Manager) ListLimitRanges(id int64, namespaces []string) ([]LimitRangeSu
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*corev1.LimitRange, error) {
 		return conn.opt.limitRanges.LimitRanges(ns).List(labels.Everything())
 	})
@@ -238,7 +266,7 @@ func (m *Manager) ListLimitRanges(id int64, namespaces []string) ([]LimitRangeSu
 	}
 	out := make([]LimitRangeSummary, 0, len(items))
 	for _, lr := range items {
-		s := LimitRangeSummary{Name: lr.Name, Namespace: lr.Namespace, Limits: []LimitRangeItem{}, ManagedByPanel: lr.Name == LimitRangeObjectName, CreatedAt: lr.CreationTimestamp.Time}
+		s := LimitRangeSummary{Name: lr.Name, Namespace: lr.Namespace, Limits: []LimitRangeItem{}, ManagedByPanel: lr.Name == LimitRangeObjectName, CreatedAt: lr.CreationTimestamp.Time, Origin: conn.originOf(idx, lr, "", "LimitRange")}
 		for _, item := range lr.Spec.Limits {
 			names := map[corev1.ResourceName]bool{}
 			for _, list := range []corev1.ResourceList{item.Min, item.Max, item.Default, item.DefaultRequest} {
@@ -296,6 +324,7 @@ func (m *Manager) ListConfigMaps(id int64, namespaces []string) ([]ConfigMapSumm
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*corev1.ConfigMap, error) {
 		return conn.opt.configMaps.ConfigMaps(ns).List(labels.Everything())
 	})
@@ -306,7 +335,7 @@ func (m *Manager) ListConfigMaps(id int64, namespaces []string) ([]ConfigMapSumm
 	for _, c := range items {
 		keys := sortedKeys(c.Data)
 		keys = append(keys, sortedKeys(c.BinaryData)...)
-		out = append(out, ConfigMapSummary{Name: c.Name, Namespace: c.Namespace, Keys: keys, CreatedAt: c.CreationTimestamp.Time})
+		out = append(out, ConfigMapSummary{Name: c.Name, Namespace: c.Namespace, Keys: keys, CreatedAt: c.CreationTimestamp.Time, Origin: conn.originOf(idx, c, "", "ConfigMap")})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -319,6 +348,7 @@ func (m *Manager) ListSecrets(id int64, namespaces []string) ([]SecretSummary, e
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*corev1.Secret, error) {
 		return conn.opt.secrets.Secrets(ns).List(labels.Everything())
 	})
@@ -327,7 +357,7 @@ func (m *Manager) ListSecrets(id int64, namespaces []string) ([]SecretSummary, e
 	}
 	out := make([]SecretSummary, 0, len(items))
 	for _, s := range items {
-		out = append(out, SecretSummary{Name: s.Name, Namespace: s.Namespace, Type: string(s.Type), Keys: sortedKeys(s.Data), CreatedAt: s.CreationTimestamp.Time})
+		out = append(out, SecretSummary{Name: s.Name, Namespace: s.Namespace, Type: string(s.Type), Keys: sortedKeys(s.Data), CreatedAt: s.CreationTimestamp.Time, Origin: conn.originOf(idx, s, "", "Secret")})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -338,6 +368,7 @@ func (m *Manager) ListServiceAccounts(id int64, namespaces []string) ([]ServiceA
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*corev1.ServiceAccount, error) {
 		return conn.opt.serviceAccounts.ServiceAccounts(ns).List(labels.Everything())
 	})
@@ -346,7 +377,7 @@ func (m *Manager) ListServiceAccounts(id int64, namespaces []string) ([]ServiceA
 	}
 	out := make([]ServiceAccountSummary, 0, len(items))
 	for _, s := range items {
-		out = append(out, ServiceAccountSummary{Name: s.Name, Namespace: s.Namespace, Secrets: len(s.Secrets), CreatedAt: s.CreationTimestamp.Time})
+		out = append(out, ServiceAccountSummary{Name: s.Name, Namespace: s.Namespace, Secrets: len(s.Secrets), CreatedAt: s.CreationTimestamp.Time, Origin: conn.originOf(idx, s, "", "ServiceAccount")})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -357,6 +388,7 @@ func (m *Manager) ListIngresses(id int64, namespaces []string) ([]IngressSummary
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*networkingv1.Ingress, error) {
 		return conn.opt.ingresses.Ingresses(ns).List(labels.Everything())
 	})
@@ -367,7 +399,7 @@ func (m *Manager) ListIngresses(id int64, namespaces []string) ([]IngressSummary
 	for _, ing := range items {
 		// Empty lists, never nil: the JSON would be null and the table joins
 		// them (an Ingress without an address left the whole tab blank).
-		s := IngressSummary{Name: ing.Name, Namespace: ing.Namespace, TLS: len(ing.Spec.TLS) > 0, CreatedAt: ing.CreationTimestamp.Time,
+		s := IngressSummary{Name: ing.Name, Namespace: ing.Namespace, TLS: len(ing.Spec.TLS) > 0, CreatedAt: ing.CreationTimestamp.Time, Origin: conn.originOf(idx, ing, "networking.k8s.io", "Ingress"),
 			Hosts: []string{}, Paths: []string{}, Addresses: []string{}}
 		if ing.Spec.IngressClassName != nil {
 			s.Class = *ing.Spec.IngressClassName
@@ -413,6 +445,7 @@ func (m *Manager) ListNetworkPolicies(id int64, namespaces []string) ([]NetworkP
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*networkingv1.NetworkPolicy, error) {
 		return conn.opt.networkPolicies.NetworkPolicies(ns).List(labels.Everything())
 	})
@@ -429,7 +462,7 @@ func (m *Manager) ListNetworkPolicies(id int64, namespaces []string) ([]NetworkP
 		for _, pt := range np.Spec.PolicyTypes {
 			types = append(types, string(pt))
 		}
-		out = append(out, NetworkPolicySummary{Name: np.Name, Namespace: np.Namespace, PodSelector: sel, PolicyTypes: types, CreatedAt: np.CreationTimestamp.Time})
+		out = append(out, NetworkPolicySummary{Name: np.Name, Namespace: np.Namespace, PodSelector: sel, PolicyTypes: types, CreatedAt: np.CreationTimestamp.Time, Origin: conn.originOf(idx, np, "networking.k8s.io", "NetworkPolicy")})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -459,6 +492,7 @@ func (m *Manager) ListPVCs(id int64, namespaces []string) ([]PVCSummary, error) 
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*corev1.PersistentVolumeClaim, error) {
 		return conn.opt.pvcs.PersistentVolumeClaims(ns).List(labels.Everything())
 	})
@@ -467,7 +501,7 @@ func (m *Manager) ListPVCs(id int64, namespaces []string) ([]PVCSummary, error) 
 	}
 	out := make([]PVCSummary, 0, len(items))
 	for _, p := range items {
-		s := PVCSummary{Name: p.Name, Namespace: p.Namespace, Status: string(p.Status.Phase), Volume: p.Spec.VolumeName, AccessModes: accessModes(p.Spec.AccessModes), CreatedAt: p.CreationTimestamp.Time}
+		s := PVCSummary{Name: p.Name, Namespace: p.Namespace, Status: string(p.Status.Phase), Volume: p.Spec.VolumeName, AccessModes: accessModes(p.Spec.AccessModes), CreatedAt: p.CreationTimestamp.Time, Origin: conn.originOf(idx, p, "", "PersistentVolumeClaim")}
 		if q, ok := p.Status.Capacity[corev1.ResourceStorage]; ok {
 			s.Capacity = q.String()
 		} else if q, ok := p.Spec.Resources.Requests[corev1.ResourceStorage]; ok {
@@ -487,13 +521,14 @@ func (m *Manager) ListPVs(id int64) ([]PVSummary, error) {
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := conn.opt.pvs.List(labels.Everything())
 	if err != nil {
 		return nil, fmt.Errorf("k8s: failed to list pvs: %w", err)
 	}
 	out := make([]PVSummary, 0, len(items))
 	for _, p := range items {
-		s := PVSummary{Name: p.Name, Status: string(p.Status.Phase), AccessModes: accessModes(p.Spec.AccessModes), ReclaimPolicy: string(p.Spec.PersistentVolumeReclaimPolicy), StorageClass: p.Spec.StorageClassName, CreatedAt: p.CreationTimestamp.Time}
+		s := PVSummary{Name: p.Name, Status: string(p.Status.Phase), AccessModes: accessModes(p.Spec.AccessModes), ReclaimPolicy: string(p.Spec.PersistentVolumeReclaimPolicy), StorageClass: p.Spec.StorageClassName, CreatedAt: p.CreationTimestamp.Time, Origin: conn.originOf(idx, p, "", "PersistentVolume")}
 		if q, ok := p.Spec.Capacity[corev1.ResourceStorage]; ok {
 			s.Capacity = q.String()
 		}
@@ -511,13 +546,14 @@ func (m *Manager) ListStorageClasses(id int64) ([]StorageClassSummary, error) {
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := conn.opt.storageClasses.List(labels.Everything())
 	if err != nil {
 		return nil, fmt.Errorf("k8s: failed to list storageclasses: %w", err)
 	}
 	out := make([]StorageClassSummary, 0, len(items))
 	for _, sc := range items {
-		s := StorageClassSummary{Name: sc.Name, Provisioner: sc.Provisioner, CreatedAt: sc.CreationTimestamp.Time,
+		s := StorageClassSummary{Name: sc.Name, Provisioner: sc.Provisioner, CreatedAt: sc.CreationTimestamp.Time, Origin: conn.originOf(idx, sc, "storage.k8s.io", "StorageClass"),
 			IsDefault: sc.Annotations["storageclass.kubernetes.io/is-default-class"] == "true"}
 		if sc.ReclaimPolicy != nil {
 			s.ReclaimPolicy = string(*sc.ReclaimPolicy)
@@ -557,6 +593,7 @@ func (m *Manager) ListJobs(id int64, namespaces []string) ([]JobSummary, error) 
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*batchv1.Job, error) {
 		return conn.opt.jobs.Jobs(ns).List(labels.Everything())
 	})
@@ -565,7 +602,7 @@ func (m *Manager) ListJobs(id int64, namespaces []string) ([]JobSummary, error) 
 	}
 	out := make([]JobSummary, 0, len(items))
 	for _, j := range items {
-		s := JobSummary{Name: j.Name, Namespace: j.Namespace, Status: jobStatus(j), Succeeded: j.Status.Succeeded, Failed: j.Status.Failed, Active: j.Status.Active, Completions: 1, CreatedAt: j.CreationTimestamp.Time}
+		s := JobSummary{Name: j.Name, Namespace: j.Namespace, Status: jobStatus(j), Succeeded: j.Status.Succeeded, Failed: j.Status.Failed, Active: j.Status.Active, Completions: 1, CreatedAt: j.CreationTimestamp.Time, Origin: conn.originOf(idx, j, "batch", "Job")}
 		if j.Spec.Completions != nil {
 			s.Completions = *j.Spec.Completions
 		}
@@ -590,6 +627,7 @@ func (m *Manager) ListCronJobs(id int64, namespaces []string) ([]CronJobSummary,
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*batchv1.CronJob, error) {
 		return conn.opt.cronJobs.CronJobs(ns).List(labels.Everything())
 	})
@@ -598,7 +636,7 @@ func (m *Manager) ListCronJobs(id int64, namespaces []string) ([]CronJobSummary,
 	}
 	out := make([]CronJobSummary, 0, len(items))
 	for _, cj := range items {
-		s := CronJobSummary{Name: cj.Name, Namespace: cj.Namespace, Schedule: cj.Spec.Schedule, Active: len(cj.Status.Active), CreatedAt: cj.CreationTimestamp.Time}
+		s := CronJobSummary{Name: cj.Name, Namespace: cj.Namespace, Schedule: cj.Spec.Schedule, Active: len(cj.Status.Active), CreatedAt: cj.CreationTimestamp.Time, Origin: conn.originOf(idx, cj, "batch", "CronJob")}
 		if cj.Spec.Suspend != nil {
 			s.Suspended = *cj.Spec.Suspend
 		}
@@ -656,6 +694,7 @@ func (m *Manager) ListHPAs(id int64, namespaces []string) ([]HPASummary, error) 
 	if err != nil {
 		return nil, err
 	}
+	idx := m.originIndex(conn)
 	items, err := listNamespaced(namespaces, func(ns string) ([]*autoscalingv2.HorizontalPodAutoscaler, error) {
 		return conn.opt.hpas.HorizontalPodAutoscalers(ns).List(labels.Everything())
 	})
@@ -665,7 +704,7 @@ func (m *Manager) ListHPAs(id int64, namespaces []string) ([]HPASummary, error) 
 	out := make([]HPASummary, 0, len(items))
 	for _, h := range items {
 		s := HPASummary{Name: h.Name, Namespace: h.Namespace, Target: h.Spec.ScaleTargetRef.Kind + "/" + h.Spec.ScaleTargetRef.Name, Metrics: []string{},
-			MinReplicas: 1, MaxReplicas: h.Spec.MaxReplicas, Current: h.Status.CurrentReplicas, Desired: h.Status.DesiredReplicas, CreatedAt: h.CreationTimestamp.Time}
+			MinReplicas: 1, MaxReplicas: h.Spec.MaxReplicas, Current: h.Status.CurrentReplicas, Desired: h.Status.DesiredReplicas, CreatedAt: h.CreationTimestamp.Time, Origin: conn.originOf(idx, h, "autoscaling", "HorizontalPodAutoscaler")}
 		if h.Spec.MinReplicas != nil {
 			s.MinReplicas = *h.Spec.MinReplicas
 		}

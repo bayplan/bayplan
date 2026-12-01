@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Eye, GitBranch, KeyRound, Pause, Pencil, Play, RefreshCw, Trash2, X } from 'lucide-react'
@@ -322,9 +322,20 @@ export function GitOpsSources() {
       <PageHeader
         title={t('gitops.title')}
         description={t('gitops.hint')}
-        breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: cluster?.displayName ?? t('cluster.title'), to: `/clusters/${clusterId}` }, { label: t('gitops.title') }]}
+        breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: cluster?.displayName ?? t('cluster.title'), to: `/clusters/${clusterId}` }, { label: t('nav.sectionGitops') }, { label: t('gitops.title') }]}
       />
 
+      {/* Two controllers applying the same objects fight each other: each
+          apply reverts the other's, forever. Where Flux runs it is the
+          deployment engine; this lightweight GitOps is for clusters without it. */}
+      {cluster?.status.flux && (
+        <Alert tone="warning" className="mb-3">
+          {t('flux.gitopsWarning')}{' '}
+          <Link to={`/clusters/${clusterId}/flux`} className="font-medium text-link hover:underline">
+            {t('flux.title')}
+          </Link>
+        </Alert>
+      )}
       {actionError && (
         <Alert tone="danger" onClose={() => setActionError(null)} className="mb-3">
           {actionError}
@@ -366,7 +377,20 @@ export function GitOpsSources() {
               isAdmin={isAdmin}
               pending={createMutation.isPending}
               error={createMutation.isError ? apiErrorText(createMutation.error, t('gitops.error')) : null}
-              onSubmit={(payload) => createMutation.mutate(payload)}
+              onSubmit={async (payload) => {
+                // The banner is easy to skip: ask once more at the moment it matters.
+                if (
+                  cluster?.status.flux &&
+                  !(await confirm({
+                    title: t('flux.gitopsConfirmTitle'),
+                    description: t('flux.gitopsConfirm', { name: payload.name }),
+                    confirmLabel: t('flux.gitopsConfirmButton'),
+                    danger: true,
+                  }))
+                )
+                  return
+                createMutation.mutate(payload)
+              }}
             />
           </Card>
         )}
@@ -427,7 +451,7 @@ function SourceForm({
   isAdmin: boolean
   pending: boolean
   error: string | null
-  onSubmit: (payload: SourceFormPayload) => void
+  onSubmit: (payload: SourceFormPayload) => void | Promise<void>
 }) {
   const { t } = useTranslation()
   const editing = source !== undefined

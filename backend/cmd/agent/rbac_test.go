@@ -165,3 +165,77 @@ func TestUpgradePatchUpdatesEnv(t *testing.T) {
 		t.Fatalf("BAYPLAN_IMAGE must follow the image: %+v", cs[0].Env)
 	}
 }
+
+// A panel that widens its RBAC beyond this binary's allowlist must not leave
+// the agent stuck on its old ceiling: the pass is rejected whole (nothing is
+// applied) but the agent still moves to the image the server proposes, which
+// carries the wider allowlist. An API server error, instead, is not something
+// a new image fixes: no upgrade then.
+func TestSyncUpgradesWhenAllowlistRejects(t *testing.T) {
+	const newImage = "ghcr.io/bayplan/bayplan-agent:1.3.0"
+	wider := "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: bayplan-agent\nrules:\n- apiGroups: [\"example.fluxcd.io\"]\n  resources: [\"widgets\"]\n  verbs: [\"get\"]\n"
+	valid := "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: bayplan-agent\nrules: []\n"
+
+	run := func(t *testing.T, rbacBody string, apiStatus int) (rbacPatches, upgradePatches int, reported string, err error) {
+		t.Helper()
+		kube := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.Contains(r.URL.Path, "/deployments/bayplan-agent"):
+				upgradePatches++
+				w.WriteHeader(200)
+			default:
+				rbacPatches++
+				w.WriteHeader(apiStatus)
+				_, _ = w.Write([]byte(`{"message":"denied"}`))
+			}
+		}))
+		defer kube.Close()
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/agent/rbac":
+				w.Header().Set("X-Bayplan-Agent-Image", newImage)
+				_, _ = w.Write([]byte(rbacBody))
+			case "/api/agent/rbac/status":
+				b, _ := io.ReadAll(r.Body)
+				reported = string(b)
+				w.WriteHeader(204)
+			}
+		}))
+		defer server.Close()
+		s := &rbacSyncer{
+			serverURL: server.URL, clusterID: "1", agentKey: "k", server: server.Client(),
+			apiHostPort: strings.TrimPrefix(kube.URL, "https://"), kube: kube.Client(),
+			token: func() (string, error) { return "tok", nil }, logger: slog.Default(),
+			currentImage: "ghcr.io/bayplan/bayplan-agent:1.2.0",
+		}
+		err = s.syncOnce(context.Background())
+		return rbacPatches, upgradePatches, reported, err
+	}
+
+	t.Run("allowlist rejects: nothing applied, image upgraded", func(t *testing.T) {
+		rbacPatches, upgrades, reported, err := run(t, wider, 200)
+		if err == nil || !strings.Contains(err.Error(), "outside the allowlist") {
+			t.Fatalf("expected the allowlist rejection, got %v", err)
+		}
+		if rbacPatches != 0 || upgrades != 1 {
+			t.Fatalf("rbac patches %d (want 0), upgrade patches %d (want 1)", rbacPatches, upgrades)
+		}
+		if !strings.Contains(reported, "outside") {
+			t.Fatalf("the rejection must still be reported: %q", reported)
+		}
+	})
+
+	t.Run("API server error: no upgrade", func(t *testing.T) {
+		_, upgrades, _, err := run(t, valid, 403)
+		if err == nil || upgrades != 0 {
+			t.Fatalf("err %v, upgrade patches %d (want 0)", err, upgrades)
+		}
+	})
+
+	t.Run("applied: upgrade as before", func(t *testing.T) {
+		_, upgrades, _, err := run(t, valid, 200)
+		if err != nil || upgrades != 1 {
+			t.Fatalf("err %v, upgrade patches %d (want 1)", err, upgrades)
+		}
+	})
+}

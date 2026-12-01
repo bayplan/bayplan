@@ -8,6 +8,17 @@ All published versions are listed here. The format follows
 
 ### Added
 
+- Flux-aware panel: every object shows its origin (Flux with its Kustomization or HelmRelease,
+  revision and path; Helm; Bayplan's GitOps; manual), confirmed with the Kustomization's inventory
+  and inherited by pods and ReplicaSets. What Flux would revert (YAML apply, scale, rollback,
+  delete, Helm upgrade/rollback/uninstall, quotas, backup restores) is refused for editors with a
+  clear message; a cluster admin can force it with an explicit confirmation, audited as
+  `flux.override`, under a configurable policy (Settings → Object origin).
+- Flux view per cluster (when its CRDs exist): Kustomizations, sources and HelmReleases with
+  status and revisions, with "reconcile now" and suspend/resume for admins.
+- Bayplan's own GitOps refuses to apply objects Flux manages, and warns when the cluster runs Flux.
+
+
 - GitOps: edit a source in place (repository, branch, path, namespace, interval, credential,
   Kustomize and prune) keeping its webhook URL, token and managed objects. Editing a source
   with prune, or enabling it, requires cluster admin.

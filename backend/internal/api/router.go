@@ -296,6 +296,14 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("POST /api/clusters/{id}/nodes/{name}/drain", requireClusterAdminMutation(resourceHandler.DrainNode))
 	mux.Handle("DELETE /api/clusters/{id}/resources/{kind}/{namespace}/{name}", requireClusterAdminMutation(resourceHandler.DeleteResource))
 
+	// --- Flux (only populated where its CRDs exist; see k8s/fluxview.go) ---
+	// The view is a read; "reconcile now" and suspend/resume are admin only and
+	// go impersonated like every write. Writes to objects Flux manages are
+	// guarded in the handlers above (api/flux.go).
+	mux.Handle("GET /api/clusters/{id}/flux", requireClusterRead(resourceHandler.Flux))
+	mux.Handle("POST /api/clusters/{id}/flux/{resource}/{namespace}/{name}/reconcile", requireClusterAdminMutation(resourceHandler.FluxReconcile))
+	mux.Handle("POST /api/clusters/{id}/flux/{resource}/{namespace}/{name}/suspend", requireClusterAdminMutation(resourceHandler.FluxSuspend))
+
 	// --- Streaming pod logs ---
 	mux.Handle("GET /ws/clusters/{id}/namespaces/{namespace}/pods/{pod}/logs", requireClusterRead(d.LogsHandler.ServeHTTP))
 

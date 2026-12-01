@@ -162,7 +162,11 @@ func (s *Service) Index(ctx context.Context, run Run) (Manifest, error) {
 // the user's identity. What can be restored is decided by the cluster's RBAC,
 // same as the YAML editor. Masked Secrets are rejected: a Secret with
 // "<redacted>" applied would overwrite the real one.
-func (s *Service) Restore(ctx context.Context, run Run, paths []string, actingUser, actingGroup string, dryRun bool) ([]k8s.ApplyResult, error) {
+//
+// guard runs between reading the archive and applying: the API layer passes
+// the Flux guard there (a restored object Flux manages is reverted by it).
+// It returns the error to stop with; nil goes ahead.
+func (s *Service) Restore(ctx context.Context, run Run, paths []string, actingUser, actingGroup string, dryRun bool, guard func(clusterID int64, objs []*unstructured.Unstructured) error) ([]k8s.ApplyResult, error) {
 	data, err := s.Archive(ctx, run)
 	if err != nil {
 		return nil, err
@@ -196,6 +200,11 @@ func (s *Service) Restore(ctx context.Context, run Run, paths []string, actingUs
 	sc, err := s.Store.Schedule(ctx, run.ScheduleID)
 	if err != nil {
 		return nil, err
+	}
+	if guard != nil {
+		if err := guard(sc.ClusterID, objs); err != nil {
+			return nil, err
+		}
 	}
 	return s.k8s.Apply(ctx, sc.ClusterID, objs, "", actingUser, actingGroup, dryRun)
 }

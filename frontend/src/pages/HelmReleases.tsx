@@ -14,6 +14,10 @@ import { useTableState } from '../hooks/useTableState'
 import { helmReleaseTone } from '../lib/status'
 import { NotFound } from './NotFound'
 import { apiErrorText, httpStatus } from '../lib/errors'
+import { OriginBadge } from '../components/OriginBadge'
+import { OriginNotice } from '../components/OriginNotice'
+import { canForce, isGuarded } from '../lib/origin'
+import { useFluxOverride } from '../hooks/useFluxOverride'
 
 const POLL_INTERVAL_MS = 15000
 
@@ -52,8 +56,9 @@ export function HelmReleases() {
   })
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ['helm-releases', clusterId] })
 
+  const withFluxOverride = useFluxOverride()
   const uninstallMutation = useMutation({
-    mutationFn: ({ ns, name }: { ns: string; name: string }) => helmApi.uninstallRelease(clusterId, ns, name),
+    mutationFn: ({ ns, name }: { ns: string; name: string }) => withFluxOverride((o) => helmApi.uninstallRelease(clusterId, ns, name, o)),
     onSuccess: () => {
       invalidate()
       setDetail(null)
@@ -73,9 +78,12 @@ export function HelmReleases() {
       header: t('cluster.columns.name'),
       primary: true,
       render: (r) => (
-        <button type="button" onClick={() => setDetail({ namespace: r.namespace, name: r.name })} className="font-mono text-link hover:underline">
-          {r.name}
-        </button>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setDetail({ namespace: r.namespace, name: r.name })} className="font-mono text-link hover:underline">
+            {r.name}
+          </button>
+          {r.origin && <OriginBadge origin={r.origin} clusterId={clusterId} compact />}
+        </span>
       ),
       sortValue: (r) => r.name,
     },
@@ -231,6 +239,7 @@ function ReleaseDetailModal({
 }) {
   const { t } = useTranslation()
   const confirm = useConfirm()
+  const withFluxOverride = useFluxOverride()
   const [tab, setTab] = useState<'notes' | 'values' | 'manifest' | 'history'>('history')
   const [error, setError] = useState<string | null>(null)
   const query = useQuery({
@@ -238,7 +247,7 @@ function ReleaseDetailModal({
     queryFn: () => helmApi.getRelease(clusterId, namespace, name),
   })
   const rollbackMutation = useMutation({
-    mutationFn: (revision: number) => helmApi.rollbackRelease(clusterId, namespace, name, revision),
+    mutationFn: (revision: number) => withFluxOverride((o) => helmApi.rollbackRelease(clusterId, namespace, name, revision, o)),
     onSuccess: () => {
       setError(null)
       void query.refetch()
@@ -265,12 +274,12 @@ function ReleaseDetailModal({
             <span className="mr-auto self-center">
               <Badge tone={helmReleaseTone(d.status)}>{d.status}</Badge>
             </span>
-            {canWrite && (
+            {canWrite && (!isGuarded(d.origin) || canForce(d.origin, isAdmin)) && (
               <Button size="sm" onClick={() => onUpgrade(d)}>
                 {t('helm.upgrade')}
               </Button>
             )}
-            {isAdmin && (
+            {isAdmin && (!isGuarded(d.origin) || canForce(d.origin, isAdmin)) && (
               <Button size="sm" variant="danger" onClick={() => onUninstall(d)}>
                 {t('helm.uninstall')}
               </Button>
@@ -279,6 +288,7 @@ function ReleaseDetailModal({
         ) : undefined
       }
     >
+      {d?.origin && <OriginNotice origin={d.origin} isAdmin={isAdmin} />}
       <Tabs
         items={[
           { key: 'history', label: t('helm.history') },
@@ -325,7 +335,7 @@ function ReleaseDetailModal({
                   </td>
                   <td className="py-1.5 pr-3 text-xs text-fg-muted">{h.description}</td>
                   <td className="py-1.5 text-right">
-                    {canWrite && h.revision !== d.revision && (
+                    {canWrite && h.revision !== d.revision && (!isGuarded(d.origin) || canForce(d.origin, isAdmin)) && (
                       <button
                         type="button"
                         onClick={async () => {

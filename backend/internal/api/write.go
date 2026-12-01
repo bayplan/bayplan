@@ -88,6 +88,8 @@ func (h *ResourceHandler) writeErr(w http.ResponseWriter, err error) bool {
 		http.Error(w, err.Error(), http.StatusForbidden)
 	case errors.Is(err, k8s.ErrInvalidManifest):
 		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, k8s.ErrClusterNotSynced):
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 	case errors.Is(err, k8s.ErrUnsupportedKind):
 		http.Error(w, err.Error(), http.StatusNotFound)
 	case errors.Is(err, k8s.ErrResourceNotFound):
@@ -134,7 +136,24 @@ func (h *ResourceHandler) Apply(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	results, err := h.K8s.Apply(r.Context(), id, objs, strings.TrimSpace(body.Namespace), a.username, a.group, body.DryRun)
+	namespace := strings.TrimSpace(body.Namespace)
+	// The Flux guard runs on the dry-run too: the editor learns at the preview,
+	// not after it, that the change would be reverted.
+	managed, err := h.K8s.FluxManagedForApply(r.Context(), id, objs, namespace, a.username, a.group)
+	if err != nil {
+		h.auditAction(r, a, "resource.apply", id, body.Namespace, "", err, map[string]any{"dryRun": body.DryRun})
+		h.writeErr(w, err)
+		return
+	}
+	logApply := func(action string, err error, detail map[string]any) {
+		detail["dryRun"] = body.DryRun
+		h.auditAction(r, a, action, id, body.Namespace, managedNames(managed), err, detail)
+	}
+	override, ok := fluxGuard(w, r, logApply, "resource.apply", managed)
+	if !ok {
+		return
+	}
+	results, err := h.K8s.Apply(r.Context(), id, objs, namespace, a.username, a.group, body.DryRun)
 	// A dry-run changes nothing: its success is not audited (it would be noise
 	// for every preview), but the real apply is, with the list of objects.
 	if !body.DryRun || err != nil {
@@ -142,7 +161,7 @@ func (h *ResourceHandler) Apply(w http.ResponseWriter, r *http.Request) {
 		for _, res := range results {
 			names = append(names, res.Kind+"/"+res.Name)
 		}
-		h.auditAction(r, a, "resource.apply", id, body.Namespace, strings.Join(names, ","), err, map[string]any{"objects": results, "dryRun": body.DryRun})
+		h.auditAction(r, a, "resource.apply", id, body.Namespace, strings.Join(names, ","), err, withOverride(map[string]any{"objects": results, "dryRun": body.DryRun}, override))
 	}
 	if err != nil {
 		// Part of it may have been applied: what was achieved is returned along
@@ -177,8 +196,12 @@ func (h *ResourceHandler) DeleteResource(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	override, ok := h.guardObject(w, r, a, id, "resource.delete", kind, namespace, name)
+	if !ok {
+		return
+	}
 	err = h.K8s.DeleteResource(r.Context(), id, kind, namespace, name, a.username, a.group)
-	h.auditAction(r, a, "resource.delete", id, namespace, name, err, map[string]any{"kind": kind})
+	h.auditAction(r, a, "resource.delete", id, namespace, name, err, withOverride(map[string]any{"kind": kind}, override))
 	if h.writeErr(w, err) {
 		return
 	}
@@ -236,8 +259,12 @@ func (h *ResourceHandler) ScaleWorkload(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	override, ok := h.guardObject(w, r, a, id, singular(kind)+".scale", kind, namespace, name)
+	if !ok {
+		return
+	}
 	err = h.K8s.ScaleWorkload(r.Context(), id, kind, namespace, name, body.Replicas, a.username, a.group)
-	h.auditAction(r, a, singular(kind)+".scale", id, namespace, name, err, map[string]any{"replicas": body.Replicas})
+	h.auditAction(r, a, singular(kind)+".scale", id, namespace, name, err, withOverride(map[string]any{"replicas": body.Replicas}, override))
 	if h.writeErr(w, err) {
 		return
 	}
@@ -256,8 +283,12 @@ func (h *ResourceHandler) RollbackDeployment(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
+	override, ok := h.guardObject(w, r, a, id, "deployment.rollback", "deployments", namespace, name)
+	if !ok {
+		return
+	}
 	rev, err := h.K8s.RollbackDeployment(r.Context(), id, namespace, name, a.username, a.group)
-	h.auditAction(r, a, "deployment.rollback", id, namespace, name, err, map[string]any{"toRevision": rev})
+	h.auditAction(r, a, "deployment.rollback", id, namespace, name, err, withOverride(map[string]any{"toRevision": rev}, override))
 	if h.writeErr(w, err) {
 		return
 	}
@@ -313,6 +344,15 @@ func (h *ResourceHandler) DrainNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// managedNames joins the objects of a guarded apply for the audit's resource column.
+func managedNames(managed []k8s.FluxManagedObject) string {
+	names := make([]string, 0, len(managed))
+	for _, m := range managed {
+		names = append(names, m.Object)
+	}
+	return strings.Join(names, ",")
 }
 
 // singular turns the plural of the route into the audit action prefix

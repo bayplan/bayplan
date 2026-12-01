@@ -23,6 +23,8 @@ import (
 	"k8s.io/client-go/restmapper"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
+
+	"github.com/bayplan/bayplan/internal/k8s"
 )
 
 // ErrReleaseNotFound: the release does not exist in that namespace.
@@ -102,10 +104,15 @@ type ReleaseSummary struct {
 	AppVersion  string    `json:"appVersion"`
 	Updated     time.Time `json:"updated"`
 	Description string    `json:"description,omitempty"`
+	// ManifestOwner: the Flux object named by the labels helm-controller puts
+	// on the rendered objects, if any. Internal: the handler turns it into
+	// Origin (k8s.HelmReleaseOrigin), which also looks at the Flux cache.
+	ManifestOwner *k8s.GitOpsOwner `json:"-"`
+	Origin        *k8s.Origin      `json:"origin,omitempty"`
 }
 
 func summarize(r *release.Release) ReleaseSummary {
-	s := ReleaseSummary{Name: r.Name, Namespace: r.Namespace, Revision: r.Version}
+	s := ReleaseSummary{Name: r.Name, Namespace: r.Namespace, Revision: r.Version, ManifestOwner: k8s.FluxOwnerFromManifest(r.Manifest)}
 	if r.Info != nil {
 		s.Status = string(r.Info.Status)
 		s.Updated = r.Info.LastDeployed.Time

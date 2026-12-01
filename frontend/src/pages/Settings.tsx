@@ -5,11 +5,12 @@ import * as settingsApi from '../api/settings'
 import { Alert, Button, Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from '../components/ui'
 import { OIDCSettingsCard } from '../components/settings/OIDCSettingsCard'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
+import { GitOpsSettingsCard } from '../components/settings/GitOpsSettingsCard'
 import { apiErrorText } from '../lib/errors'
 import { useUrlState } from '../hooks/useUrlState'
 import { cn } from '../lib/cn'
 
-type SectionId = 'general' | 'agents' | 'auth' | 'smtp' | 'ai' | 'costs'
+type SectionId = 'general' | 'agents' | 'auth' | 'smtp' | 'ai' | 'gitops' | 'costs'
 
 /**
  * Instance settings. What used to require environment variables and a
@@ -37,6 +38,8 @@ export function Settings() {
         ...(data.oidc ? [{ id: 'auth' as const, configured: data.oidc.enabled }] : []),
         { id: 'smtp', configured: data.smtp.host.trim() !== '' },
         { id: 'ai', configured: data.ai.enabled && data.ai.model !== '' },
+        // Works with the defaults (no team or platform namespaces: everything Flux applies is "Flux").
+        { id: 'gitops', configured: true },
         { id: 'costs', configured: data.costs.cpuCoreHour > 0 || data.costs.memoryGiBHour > 0 },
       ]
     : []
@@ -108,6 +111,7 @@ export function Settings() {
             )}
             {active === 'smtp' && <SMTPCard initial={data.smtp} onSaved={onSaved} />}
             {active === 'ai' && <AISettingsCard initial={data.ai} onSaved={onSaved} />}
+            {active === 'gitops' && <GitOpsSettingsCard initial={data.gitops} onSaved={onSaved} />}
             {active === 'costs' && <CostsCard initial={data.costs} onSaved={onSaved} />}
           </div>
         </div>

@@ -152,6 +152,22 @@ func (h *ResourceHandler) ApplyNamespaceQuota(w http.ResponseWriter, r *http.Req
 	if in.DryRun && in.CreateNamespace && !h.namespaceExists(id, ns) {
 		toApply, assumed = objs[:1], objs[1:]
 	}
+	// The Flux guard: the Namespace (and a quota of the same name) may be
+	// what Flux applies.
+	managed, err := h.K8s.FluxManagedForApply(r.Context(), id, toApply, ns, a.username, a.group)
+	if err != nil {
+		h.auditAction(r, a, "namespace.quota", id, ns, k8s.QuotaObjectName, err, map[string]any{"dryRun": in.DryRun})
+		h.writeErr(w, err)
+		return
+	}
+	logQuota := func(action string, err error, detail map[string]any) {
+		detail["dryRun"] = in.DryRun
+		h.auditAction(r, a, action, id, ns, k8s.QuotaObjectName, err, detail)
+	}
+	override, ok := fluxGuard(w, r, logQuota, "namespace.quota", managed)
+	if !ok {
+		return
+	}
 	results, err := h.K8s.Apply(r.Context(), id, toApply, ns, a.username, a.group, in.DryRun)
 	for _, obj := range assumed {
 		if err != nil {
@@ -160,7 +176,7 @@ func (h *ResourceHandler) ApplyNamespaceQuota(w http.ResponseWriter, r *http.Req
 		results = append(results, k8s.ApplyResult{Kind: obj.GetKind(), APIVersion: obj.GetAPIVersion(), Namespace: ns, Name: obj.GetName(), Operation: "created"})
 	}
 	if !in.DryRun {
-		h.auditAction(r, a, "namespace.quota", id, ns, k8s.QuotaObjectName, err, map[string]any{"objects": len(objs), "hard": hard, "createNamespace": in.CreateNamespace})
+		h.auditAction(r, a, "namespace.quota", id, ns, k8s.QuotaObjectName, err, withOverride(map[string]any{"objects": len(objs), "hard": hard, "createNamespace": in.CreateNamespace}, override))
 	}
 	if err != nil {
 		// The API server's error verbatim: RBAC, admission, quota already violated...

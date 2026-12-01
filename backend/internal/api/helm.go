@@ -316,6 +316,10 @@ func (h *HelmHandler) ListReleases(w http.ResponseWriter, r *http.Request) {
 	if h.helmErr(w, err) {
 		return
 	}
+	originOf := h.K8s.HelmReleaseOrigins(a.clusterID)
+	for i := range list {
+		list[i].Origin = originOf(list[i].Namespace, list[i].Name, list[i].ManifestOwner)
+	}
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -332,6 +336,7 @@ func (h *HelmHandler) GetRelease(w http.ResponseWriter, r *http.Request) {
 	if h.helmErr(w, err) {
 		return
 	}
+	d.Origin = h.K8s.HelmReleaseOrigin(a.clusterID, d.Namespace, d.Name, d.ManifestOwner)
 	// The read goes with the technical SA, so the manifest's Secrets are masked
 	// by the panel with the same rule as a Secret's YAML: only an admin (not
 	// capped by a read-only token) sees the values, and it is audited as
@@ -436,6 +441,10 @@ func (h *HelmHandler) Upgrade(w http.ResponseWriter, r *http.Request) {
 	}
 	// The release is identified by the route, not the body.
 	in.Namespace, in.Name = r.PathValue("namespace"), r.PathValue("name")
+	override, ok := h.guardRelease(w, r, a, "helm.upgrade", in.Namespace, in.Name)
+	if !ok {
+		return
+	}
 	cfg, err := h.K8s.ImpersonatedRestConfig(a.clusterID, a.username, a.group)
 	if h.helmErr(w, err) {
 		return
@@ -443,7 +452,7 @@ func (h *HelmHandler) Upgrade(w http.ResponseWriter, r *http.Request) {
 	rel, manifest, err := h.Client.Upgrade(r.Context(), cfg, helm.ChartRef{Repo: rp, Chart: in.Chart, Version: in.Version},
 		helm.InstallOptions{Name: in.Name, Namespace: in.Namespace, Values: in.Values, DryRun: in.DryRun})
 	if !in.DryRun || err != nil {
-		h.audit(r, a, "helm.upgrade", in.Namespace, in.Name, err, map[string]any{"repo": rp.Name, "chart": in.Chart, "version": in.Version, "dryRun": in.DryRun})
+		h.audit(r, a, "helm.upgrade", in.Namespace, in.Name, err, withOverride(map[string]any{"repo": rp.Name, "chart": in.Chart, "version": in.Version, "dryRun": in.DryRun}, override))
 	}
 	if h.helmErr(w, err) {
 		return
@@ -483,12 +492,16 @@ func (h *HelmHandler) Rollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ns, name := r.PathValue("namespace"), r.PathValue("name")
+	override, ok := h.guardRelease(w, r, a, "helm.rollback", ns, name)
+	if !ok {
+		return
+	}
 	cfg, err := h.K8s.ImpersonatedRestConfig(a.clusterID, a.username, a.group)
 	if h.helmErr(w, err) {
 		return
 	}
 	err = h.Client.Rollback(r.Context(), cfg, ns, name, body.Revision)
-	h.audit(r, a, "helm.rollback", ns, name, err, map[string]any{"revision": body.Revision})
+	h.audit(r, a, "helm.rollback", ns, name, err, withOverride(map[string]any{"revision": body.Revision}, override))
 	if h.helmErr(w, err) {
 		return
 	}
@@ -502,14 +515,47 @@ func (h *HelmHandler) Uninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ns, name := r.PathValue("namespace"), r.PathValue("name")
+	override, ok := h.guardRelease(w, r, a, "helm.uninstall", ns, name)
+	if !ok {
+		return
+	}
 	cfg, err := h.K8s.ImpersonatedRestConfig(a.clusterID, a.username, a.group)
 	if h.helmErr(w, err) {
 		return
 	}
 	err = h.Client.Uninstall(r.Context(), cfg, ns, name)
-	h.audit(r, a, "helm.uninstall", ns, name, err, nil)
+	h.audit(r, a, "helm.uninstall", ns, name, err, withOverride(nil, override))
 	if h.helmErr(w, err) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// guardRelease applies the Flux guard to a write on an existing release: a
+// release helm-controller manages is upgraded, rolled back or reinstalled by
+// it at the next reconciliation, whatever was done here. The owner comes from
+// the Flux cache, else from the labels of the release's rendered objects; a
+// release that does not exist has none (the action reports the 404).
+func (h *HelmHandler) guardRelease(w http.ResponseWriter, r *http.Request, a helmActor, action, ns, name string) (override, ok bool) {
+	owner := h.K8s.FluxHelmReleaseOwner(a.clusterID, ns, name)
+	if owner == nil {
+		cfg, err := h.K8s.BaseRestConfig(a.clusterID)
+		if h.helmErr(w, err) {
+			return false, false
+		}
+		d, err := h.Client.Get(r.Context(), cfg, ns, name)
+		switch {
+		case err == nil:
+			owner = d.ManifestOwner
+		case !errors.Is(err, helm.ErrReleaseNotFound):
+			h.audit(r, a, action, ns, name, err, nil)
+			h.helmErr(w, err)
+			return false, false
+		}
+	}
+	var origin *k8s.Origin
+	if owner != nil {
+		origin = h.K8s.HelmReleaseOrigin(a.clusterID, ns, name, owner)
+	}
+	return fluxGuard(w, r, auditFn(r, h, a, ns, name), action, managedOne("Helm release "+name, ns, origin))
 }

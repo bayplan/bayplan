@@ -64,7 +64,8 @@
     "sectionConfig": "配置",
     "sectionStorage": "存储",
     "sectionApps": "应用",
-    "sectionTools": "工具"
+    "sectionTools": "工具",
+    "sectionGitops": "GitOps"
   },
   "dashboard": {
     "title": "概览",
@@ -302,8 +303,8 @@
     "error": "Helm 操作失败"
   },
   "gitops": {
-    "title": "GitOps",
-    "hint": "将 git 仓库中的清单定期或通过 webhook 应用到集群（server-side apply）。启用“清理”后，仓库中删除的内容也会从集群中删除；未启用则不会。",
+    "title": "Git 源",
+    "hint": "Bayplan 自带的轻量级 GitOps，适用于没有 Flux 的集群。将 git 仓库中的清单定期或通过 webhook 应用到集群（server-side apply）。启用“清理”后，仓库中删除的内容也会从集群中删除；未启用则不会。",
     "addTitle": "添加来源",
     "add": "添加并同步",
     "repo": "仓库",
@@ -715,7 +716,8 @@
       "auth": "单点登录",
       "smtp": "邮件（SMTP）",
       "ai": "AI",
-      "costs": "成本"
+      "costs": "成本",
+      "gitops": "GitOps 来源"
     },
     "sectionsLabel": "设置分区",
     "configured": "已配置",
@@ -723,6 +725,34 @@
     "agents": {
       "title": "Agent",
       "hint": "集群 Agent 运行的镜像，以及它们连接本服务器时信任的 CA。"
+    },
+    "gitops": {
+      "title": "对象来源",
+      "hint": "哪些 Flux 命名空间存放你们自己的 GitOps（来自你们仓库的 Kustomization 和 HelmRelease），哪些属于平台。Flux 从其他命名空间应用的对象只显示为 Flux。两者都受保护，防止手动修改。",
+      "ownNamespaces": "自有 GitOps 命名空间",
+      "platformNamespaces": "平台命名空间",
+      "ownName": "自有 GitOps 名称",
+      "platformName": "平台名称",
+      "listHint": "用逗号或空格分隔。",
+      "inheritHint": "留空：使用全局值。",
+      "overrides": "按集群覆盖",
+      "addOverride": "添加覆盖",
+      "removeOverride": "移除覆盖",
+      "noOverrides": "没有覆盖：所有集群都使用全局值。",
+      "cluster": "集群",
+      "override": "强制更改 Flux 应用的对象",
+      "inherit": "与全局值相同",
+      "overridePolicy": {
+        "admins-not-platform": "仅管理员，平台对象除外",
+        "admins": "仅管理员，需确认",
+        "nobody": "任何人都不可以"
+      },
+      "overrideHint": {
+        "inherit": "使用全局策略。",
+        "admins-not-platform": "管理员确认后可强制更改，操作会被审计；平台应用的对象永远不能从面板强制更改，管理员也不行。",
+        "admins": "管理员确认后可强制更改任何 Flux 对象；操作会被审计，Flux 会在下次协调时还原。",
+        "nobody": "任何人（包括管理员）都不能强制更改 Flux 应用的对象：请在 Git 中修改，或先在 Flux 视图中暂停该 Flux 对象。不涵盖 kubectl shell。"
+      }
     }
   },
   "audit": {
@@ -1342,5 +1372,84 @@
     "restore": "还原",
     "maximize": "最大化",
     "resize": "拖动以调整大小（双击最大化）"
+  },
+  "flux": {
+    "title": "Flux",
+    "hint": "Flux 在此集群中从 Git 应用了什么、来自哪个修订版本以及是否健康。这里 Flux 是部署引擎：变更通过 Git 进行。集群管理员可以请求协调或暂停/恢复。",
+    "detail": {
+      "gitops": "由 {{name}} 管理（{{owner}}）：请在 {{repo}} 中修改；在这里做的更改会在下次协调时被还原。",
+      "platform": "由 {{name}} 管理（{{owner}}）：属于平台，需通过平台修改，而不是在这里或你们的仓库中。在这里做的更改会在下次协调时被还原。",
+      "flux": "由 Flux 管理（{{owner}}）：请在 Git 中修改；在这里做的更改会在下次协调时被还原。",
+      "editor": "此处不可扩缩容、回滚、编辑 YAML 或删除；重启、日志和终端照常可用。",
+      "admin": "故障处理时仍可强制修改；会要求你确认并记录审计。",
+      "unconfirmed": "它带有 {{owner}} 的 Flux 标签，但该对象的清单中没有它：这些标签可能是复制来的。不视为由 Flux 管理。",
+      "inherited": "通过 {{via}} 由 {{name}} 管理：可以删除、查看日志和打开终端；但不能编辑其 YAML，因为在这里做的更改只会持续到它被重建为止。它运行的内容来自 {{via}}。",
+      "locked": "此集群的策略不允许在此强制更改，管理员也不行：请在其来源处修改，或先在 Flux 视图中暂停其 Flux 对象。重启、日志和终端照常可用。",
+      "lockedShort": "此集群的策略不允许强制更改，管理员也不行。"
+    },
+    "override": {
+      "title": "由 Flux 管理的对象",
+      "description": "{{reason}} 仍要执行吗？此操作会作为 Flux 强制覆盖记录审计。",
+      "confirm": "强制覆盖 Flux"
+    },
+    "refusal": {
+      "thisObject": "此对象",
+      "gitops": "{{object}} 由 {{name}} 管理（{{owner}}）：请在 {{repo}} 中修改；在这里做的更改会在下次协调时被还原。",
+      "platform": "{{object}} 由 {{name}} 管理（{{owner}}）：属于平台；在这里做的更改会在下次协调时被还原。",
+      "flux": "{{object}} 由 Flux 管理（{{owner}}）：请在其 Git 源中修改；在这里做的更改会在下次协调时被还原。",
+      "inherited": "{{object}} 通过 {{via}} 由 {{name}} 管理（{{owner}}）：在这里做的更改只会持续到它被重建为止；它运行的内容来自 {{via}}。",
+      "locked": "此集群的策略不允许强制更改。"
+    },
+    "gitopsWarning": "此集群运行着 Flux。不要对 Flux 应用的对象使用 Bayplan 的 GitOps 源：两个控制器应用同一批对象会在每次同步时互相还原。请改用 Flux 部署：",
+    "gitopsConfirmTitle": "在运行 Flux 的集群中添加源？",
+    "gitopsConfirm": "此集群运行着 Flux。如果“{{name}}”应用的对象也由 Flux 的 Kustomization 或 HelmRelease 应用，两个控制器会在每次同步时互相还原。仅当对象不由 Flux 管理时才继续。",
+    "gitopsConfirmButton": "仍然添加",
+    "suspended": "已暂停",
+    "ready": "就绪",
+    "readyState": {
+      "True": "就绪",
+      "False": "未就绪",
+      "Unknown": "未知"
+    },
+    "revision": "修订版本",
+    "attempted": "已尝试",
+    "attemptedHint": "Flux 最后尝试的修订版本与已应用的不同：应用失败。",
+    "source": "源",
+    "url": "URL",
+    "reconcile": "立即协调",
+    "suspend": "暂停",
+    "resume": "恢复",
+    "notInstalled": "此集群未安装 Flux",
+    "notInstalledHint": "当集群提供 Flux 的 CRD（kustomize.toolkit.fluxcd.io、source.toolkit.fluxcd.io、helm.toolkit.fluxcd.io）时显示此视图。",
+    "kindsUnavailable": "部分 Flux 类型无法读取；请在此集群重新应用面板的 RBAC：",
+    "kustomizations": "Kustomizations",
+    "helmReleases": "HelmReleases",
+    "sources": "源",
+    "emptyKustomizations": "没有 Kustomization。",
+    "emptyHelmReleases": "没有 HelmRelease。",
+    "emptySources": "没有源。"
+  },
+  "origin": {
+    "category": {
+      "gitops": "GitOps",
+      "platform": "平台",
+      "flux": "Flux",
+      "helm": "Helm",
+      "bayplan-gitops": "Bayplan GitOps",
+      "manual": "手动 / 系统"
+    },
+    "unconfirmed": "Flux 标签，不在清单中",
+    "unconfirmedHint": "带有 {{owner}} 的 Flux 标签，但其清单中没有它：不由 Flux 管理。",
+    "hint": {
+      "helm": "在 Flux 之外通过 Helm 安装（release {{release}}）。",
+      "bayplan-gitops": "由 Bayplan 自带的 GitOps 应用。",
+      "gitops": "由 {{owner}} 从 {{repo}} 应用：请在那里修改，否则会在下次协调时被还原。",
+      "platform": "由 {{name}} 管理（{{owner}}）：属于平台，既不在这里修改，也不在你们的仓库中修改。在这里做的更改会在下次协调时被还原。",
+      "flux": "由 Flux {{owner}} 应用：请在其 Git 源中修改，否则会在下次协调时被还原。",
+      "manual": ""
+    },
+    "via": "继承自 {{via}}。",
+    "owner": "应用者",
+    "path": "仓库中的路径"
   }
 }

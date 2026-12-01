@@ -29,7 +29,8 @@ permission model with three roles (`admin`, `editor`, `readonly`).
 from an informer cache per cluster; logs and terminal; restart, scale, rollback, cordon/drain;
 edit and apply YAML with prior validation in the cluster (server-side apply with dry-run);
 immutable audit of everything. **What it does not do:** provision clusters or upgrade their
-Kubernetes version, nor is it a full GitOps controller.
+Kubernetes version, nor is it a full GitOps controller: where Flux runs, Flux deploys and
+Bayplan is the console to observe and operate it.
 
 <p align="center">
   <img src="docs/screenshots/cluster-overview.png" alt="Cluster overview" width="900">
@@ -137,6 +138,22 @@ air-gapped installs, backups and upgrades:
   personal token ("what is failing in shop?", "restart the api deployment"). Every tool goes
   through the same API with your permissions and is audited as yours; a read-only token only
   gets the read tools, and manifests are applied only after a dry-run.
+- **Origin of every object**: Flux (with its Kustomization or HelmRelease, the applied revision
+  and the path in the repository), Helm outside Flux, Bayplan's own GitOps, or manual/system.
+  Flux ownership is confirmed with the Kustomization's inventory (a label copied by hand shows as
+  "Flux label, not in inventory"), pods and ReplicaSets inherit their Deployment's origin, and
+  the namespaces whose Flux objects count as the team's GitOps or as the platform's are set in
+  Settings (globally and per cluster).
+- **Flux-aware**: on clusters running Flux, what Flux would revert at its next reconciliation
+  (editing or applying YAML, scale, rollback, delete, Helm upgrade/rollback/uninstall of a release
+  it manages) is refused by the backend with a clear message ("change it in Git"), through the API
+  and MCP too. A cluster admin can force it with an explicit confirmation, audited as
+  `flux.override`; a setting (global and per cluster) decides who may force: admins, admins except
+  on platform objects (the default) or nobody. Restart, logs and terminal are unaffected. A **Flux**
+  view per cluster (only when its CRDs exist) lists Kustomizations, sources and HelmReleases with
+  their Ready status, applied and attempted revision and suspension, with "reconcile now" and
+  suspend/resume for admins. Bayplan's own GitOps refuses to apply what Flux manages and warns
+  when the cluster already runs Flux.
 - **Topology** per cluster: Ingress → Service → workload → pods → volumes, live, with what is
   broken highlighted and the whole dependency path of any object.
 - **Web kubectl shell** per cluster (admin only): real kubectl on the server with your
@@ -294,6 +311,18 @@ cluster) call `scripts/dev.sh`.
 To develop the frontend with hot reload: `make dev` in one terminal and `make web` in
 another — then use `http://localhost:5173` (Vite proxies `/api` and `/ws` to the backend on
 `:8080`).
+
+#### Trying the Flux integration
+
+A cluster with Flux (for example kind + `flux install`, or `flux bootstrap` against a test
+repository) registered in `make dev` with the current RBAC of `deploy/rbac/serviceaccount.yaml`
+applied is enough. On connecting, the panel detects the Flux CRDs and a **Flux** entry appears in
+the sidebar. To check the guard: as an `editor` user, open a Deployment that carries the
+`kustomize.toolkit.fluxcd.io/name`/`namespace` labels and try to scale it (409 with the message);
+as an `admin`, the same attempt asks for confirmation and leaves `flux.override` in
+`/admin/audit`. Through the API: `POST /api/clusters/{id}/{kind}/{ns}/{name}/scale?fluxOverride=true`.
+With **Force changes on what Flux applies** set to "Nobody" (Settings → Object origin), the admin
+gets the 409 too, with no option to force.
 
 #### Registering a test cluster automatically (optional)
 

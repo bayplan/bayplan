@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -82,6 +83,10 @@ type clusterConn struct {
 	// metrics is the latest metrics-server snapshot (see metrics.go).
 	metrics metricsState
 
+	// flux holds the Flux informers once discovery found its CRDs (see
+	// fluxview.go); nil while the cluster has no Flux.
+	flux atomic.Pointer[fluxState]
+
 	statusMu      sync.RWMutex
 	synced        bool
 	reachable     bool
@@ -107,6 +112,9 @@ type Manager struct {
 	// rest.Config of a cluster with the "cloud" connector (the provider's
 	// endpoint and CA + a short-lived token that renews itself).
 	cloud CloudConnector
+	// originConfig is set by main.go from the "gitops" settings section: which
+	// Flux namespaces are the team's GitOps and which the platform's.
+	originConfig func(clusterID int64) OriginConfig
 }
 
 // CloudConnector is what the Manager needs from the cloud package, as an
@@ -366,6 +374,7 @@ func (m *Manager) Connect(c ClusterConfig) error {
 
 	go m.healthLoop(conn)
 	go m.metricsLoop(conn)
+	go m.fluxLoop(conn)
 
 	return nil
 }
@@ -507,6 +516,7 @@ func (m *Manager) ClusterStatus(id int64) ClusterStatus {
 		Synced:        conn.synced,
 		ServerVersion: conn.serverVersion,
 		LastError:     conn.lastError,
+		Flux:          conn.flux.Load() != nil,
 	}
 	if !conn.lastCheckedAt.IsZero() {
 		t := conn.lastCheckedAt

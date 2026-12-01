@@ -6,14 +6,18 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bayplan/bayplan/internal/audit"
+	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/middleware"
 	"github.com/bayplan/bayplan/internal/settings"
 )
@@ -57,6 +61,9 @@ type settingsResponse struct {
 	SMTP              smtpResponse       `json:"smtp"`
 	Costs             settings.Costs     `json:"costs"`
 	AI                aiSettingsResponse `json:"ai"`
+	// GitOps: the global scope with the defaults filled in, so the form shows
+	// what is in force; per-cluster overrides as stored.
+	GitOps settings.GitOps `json:"gitops"`
 }
 
 // smtpResponse masks the password, just like OIDC with its client secret.
@@ -117,6 +124,15 @@ func (h *SettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp.AI = toAISettingsResponse(aiSettings)
+	var g settings.GitOps
+	if err := h.Store.Get(r.Context(), settings.KeyGitOps, &g); err != nil {
+		h.Logger.Error("settings.get: failed reading gitops", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	eff := k8s.MergeOriginConfig(g.OwnNamespaces, g.PlatformNamespaces, g.OwnName, g.PlatformName, g.Override)
+	g.GitOpsScope = settings.GitOpsScope{OwnNamespaces: eff.OwnNamespaces, PlatformNamespaces: eff.PlatformNamespaces, OwnName: eff.OwnName, PlatformName: eff.PlatformName, Override: eff.Override}
+	resp.GitOps = g
 	if h.OIDC != nil {
 		oidc, err := h.OIDC.Public(r)
 		if err != nil {
@@ -282,6 +298,24 @@ func (h *SettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		// Never the key, not even whether it changed in a way that hints at it.
 		detail = map[string]any{"enabled": a.Enabled, "provider": a.Provider, "model": a.Model, "baseURL": a.BaseURL, "minRole": a.EffectiveMinRole(), "dailyLimitPerUser": a.EffectiveDailyLimit(), "apiKeyChanged": in.ClearAPIKey || (in.APIKey != nil && *in.APIKey != "")}
 
+	case settings.KeyGitOps:
+		var g settings.GitOps
+		if err := json.Unmarshal(body, &g); err != nil {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+		if err := normalizeGitOps(&g); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := h.Store.Set(r.Context(), key, g, sess.Username); err != nil {
+			h.Logger.Error("settings.update: failed saving gitops", "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		stored = g
+		detail = map[string]any{"ownNamespaces": g.OwnNamespaces, "platformNamespaces": g.PlatformNamespaces, "override": g.Override, "clusters": len(g.Clusters)}
+
 	case settings.KeyOIDC:
 		if h.OIDC == nil {
 			http.Error(w, "section not available", http.StatusNotFound)
@@ -311,6 +345,72 @@ func (h *SettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		Action: "settings.update", Resource: key, Result: audit.ResultSuccess, Detail: detail,
 	})
 	writeJSON(w, http.StatusOK, stored)
+}
+
+// gitopsNamespaceRe is a namespace name (DNS-1123 label).
+var gitopsNamespaceRe = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// normalizeGitOps trims and validates the "gitops" section: namespaces are
+// DNS labels (at most 20 per list, no duplicates), names short plain text,
+// cluster keys numeric ids. A namespace in both lists of the same scope would
+// make the classification depend on the order of the checks: refused. Pure.
+func normalizeGitOps(g *settings.GitOps) error {
+	scope := func(where string, s *settings.GitOpsScope) error {
+		for _, list := range []*[]string{&s.OwnNamespaces, &s.PlatformNamespaces} {
+			if *list == nil {
+				continue
+			}
+			if len(*list) > 20 {
+				return fmt.Errorf("%s: at most 20 namespaces per list", where)
+			}
+			seen := map[string]bool{}
+			clean := make([]string, 0, len(*list))
+			for _, ns := range *list {
+				ns = strings.TrimSpace(ns)
+				if ns == "" || seen[ns] {
+					continue
+				}
+				if !gitopsNamespaceRe.MatchString(ns) {
+					return fmt.Errorf("%s: %q is not a namespace name", where, ns)
+				}
+				seen[ns] = true
+				clean = append(clean, ns)
+			}
+			*list = clean
+		}
+		for _, ns := range s.OwnNamespaces {
+			for _, p := range s.PlatformNamespaces {
+				if ns == p {
+					return fmt.Errorf("%s: %q cannot be both the team's GitOps and the platform's", where, ns)
+				}
+			}
+		}
+		s.OwnName, s.PlatformName = strings.TrimSpace(s.OwnName), strings.TrimSpace(s.PlatformName)
+		if len(s.OwnName) > 64 || len(s.PlatformName) > 64 {
+			return fmt.Errorf("%s: names are at most 64 characters", where)
+		}
+		s.Override = strings.TrimSpace(s.Override)
+		if s.Override != "" && !k8s.ValidOverride(s.Override) {
+			return fmt.Errorf("%s: override must be %q, %q or %q", where, k8s.OverrideAdmins, k8s.OverrideAdminsNotPlatform, k8s.OverrideNobody)
+		}
+		return nil
+	}
+	if err := scope("global", &g.GitOpsScope); err != nil {
+		return err
+	}
+	if len(g.Clusters) > 200 {
+		return errors.New("too many cluster overrides")
+	}
+	for id, c := range g.Clusters {
+		if n, err := strconv.ParseInt(id, 10, 64); err != nil || n <= 0 {
+			return fmt.Errorf("cluster override %q: the key must be a cluster id", id)
+		}
+		if err := scope("cluster "+id, &c); err != nil {
+			return err
+		}
+		g.Clusters[id] = c
+	}
+	return nil
 }
 
 // ValidationError is an input validation error of the admin: it is returned to

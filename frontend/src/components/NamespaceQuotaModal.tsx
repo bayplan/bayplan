@@ -4,6 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import * as resources from '../api/resources'
 import { Alert, Button, Checkbox, Field, Input, Modal } from './ui'
 import { apiErrorText } from '../lib/errors'
+import { useFluxOverride } from '../hooks/useFluxOverride'
 
 type QuotaField = keyof Omit<resources.NamespaceQuotaPayload, 'createNamespace' | 'dryRun'>
 
@@ -51,6 +52,7 @@ export function NamespaceQuotaModal({
   onApplied: () => void
 }) {
   const { t } = useTranslation()
+  const withFluxOverride = useFluxOverride()
   const formId = useId()
   const [namespace, setNamespace] = useState(initialNamespace ?? '')
   const [createNamespace, setCreateNamespace] = useState(false)
@@ -75,7 +77,8 @@ export function NamespaceQuotaModal({
   }
 
   const mutation = useMutation({
-    mutationFn: (dryRun: boolean) => resources.applyNamespaceQuota(clusterId, namespace.trim(), { ...values, createNamespace: createNamespace && !nsExists, dryRun }),
+    mutationFn: (dryRun: boolean) =>
+      withFluxOverride((o) => resources.applyNamespaceQuota(clusterId, namespace.trim(), { ...values, createNamespace: createNamespace && !nsExists, dryRun }, o)),
     onSuccess: (res, dryRun) => {
       setError(null)
       if (dryRun) {
