@@ -87,9 +87,15 @@ export function GitOpsSources() {
     onSuccess: invalidate,
     onError: (err) => setActionError(apiErrorText(err, t('gitops.error'))),
   })
+  const [actionInfo, setActionInfo] = useState<string | null>(null)
   const syncMutation = useMutation({
     mutationFn: (sid: number) => gitopsApi.syncGitSource(clusterId, sid),
-    onSuccess: invalidate,
+    onSuccess: (res) => {
+      invalidate()
+      void queryClient.invalidateQueries({ queryKey: ['gitops-syncs', clusterId] })
+      // Another sync was running: this one is queued and runs when it ends.
+      setActionInfo(res.skipped ? t('gitops.syncQueued') : null)
+    },
     onError: (err) => {
       invalidate()
       setActionError(apiErrorText(err, t('gitops.error')))
@@ -315,6 +321,7 @@ export function GitOpsSources() {
                 </ul>
               </div>
             )}
+            <SyncHistory clusterId={clusterId} sourceId={detail.id} />
           </div>
         </Modal>
       )}
@@ -334,6 +341,11 @@ export function GitOpsSources() {
           <Link to={`/clusters/${clusterId}/flux`} className="font-medium text-link hover:underline">
             {t('flux.title')}
           </Link>
+        </Alert>
+      )}
+      {actionInfo && (
+        <Alert tone="info" onClose={() => setActionInfo(null)} className="mb-3">
+          {actionInfo}
         </Alert>
       )}
       {actionError && (
@@ -429,6 +441,94 @@ function repoPath(raw: string): string {
     if (colon > 0) v = v.slice(colon + 1)
   }
   return v.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '').replace(/^\/+|\/+$/g, '')
+}
+
+function objectLabel(r: { kind: string; namespace?: string; name: string }) {
+  return `${r.kind} ${r.namespace ? `${r.namespace}/` : ''}${r.name}`
+}
+
+/**
+ * The source's latest syncs: when, why (trigger), which commit, and what each
+ * one applied, pruned, kept out of the prune (with the reason) or could not
+ * parse. Newest first; a row opens to the detail.
+ */
+function SyncHistory({ clusterId, sourceId }: { clusterId: number; sourceId: number }) {
+  const { t } = useTranslation()
+  const q = useQuery({
+    queryKey: ['gitops-syncs', clusterId, sourceId],
+    queryFn: () => gitopsApi.listSyncs(clusterId, sourceId),
+    refetchInterval: 15000,
+  })
+  return (
+    <div>
+      <h3 className="text-xs font-semibold text-fg-muted uppercase">{t('gitops.history')}</h3>
+      {q.isError && <Alert tone="danger" className="mt-1 text-xs">{apiErrorText(q.error, t('gitops.error'))}</Alert>}
+      {q.data && q.data.length === 0 && <p className="mt-1 text-xs text-fg-muted">{t('gitops.noHistory')}</p>}
+      <ul className="mt-1 divide-y divide-border rounded-md border border-border">
+        {q.data?.map((h) => (
+          <li key={h.id} className="text-xs">
+            <details>
+              <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-2 py-1.5">
+                <Badge tone={h.status === 'synced' ? 'success' : 'danger'}>{t(`gitops.status.${h.status}`)}</Badge>
+                <Age createdAt={h.startedAt} />
+                <span className="text-fg-muted">{t(`gitops.trigger.${h.trigger}`)}</span>
+                {h.commit && <span className="font-mono">{h.commit.slice(0, 8)}</span>}
+                <span className="text-fg-muted">
+                  {t('gitops.historyCounts', { applied: h.applied?.length ?? 0, pruned: h.pruned?.length ?? 0, kept: h.pruneSkipped?.length ?? 0 })}
+                </span>
+              </summary>
+              <div className="space-y-2 px-2 pb-2">
+                {h.error && <Alert tone="danger" className="text-xs">{h.error}</Alert>}
+                {h.invalidFiles && h.invalidFiles.length > 0 && (
+                  <div>
+                    <div className="font-semibold text-fg-muted">{t('gitops.invalidFiles')}</div>
+                    <ul className="font-mono">
+                      {h.invalidFiles.map((f) => (
+                        <li key={f.path}>
+                          {f.path}: <span className="text-fg-muted">{f.error}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {h.pruned && h.pruned.length > 0 && (
+                  <ul className="space-y-0.5 font-mono">
+                    {h.pruned.map((r) => (
+                      <li key={objectLabel(r)} className="flex items-center gap-2">
+                        <Badge tone="danger">{t('gitops.pruned')}</Badge>
+                        {objectLabel(r)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {h.pruneSkipped && h.pruneSkipped.length > 0 && (
+                  <ul className="space-y-0.5 font-mono">
+                    {h.pruneSkipped.map((s) => (
+                      <li key={objectLabel(s.ref)} className="flex items-center gap-2">
+                        <Badge tone="neutral">{t('gitops.kept')}</Badge>
+                        {objectLabel(s.ref)}
+                        <span className="font-sans text-fg-muted">{t(`gitops.keptReason.${s.reason}`)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {h.applied && h.applied.length > 0 && (
+                  <ul className="space-y-0.5 font-mono">
+                    {h.applied.map((a) => (
+                      <li key={objectLabel(a)} className="flex items-center gap-2">
+                        <Badge tone={a.operation === 'created' ? 'success' : 'neutral'}>{t(`yaml.op.${a.operation}`)}</Badge>
+                        {objectLabel(a)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 type SourceFormPayload = gitopsApi.CreateGitSourcePayload & { clearToken?: boolean }

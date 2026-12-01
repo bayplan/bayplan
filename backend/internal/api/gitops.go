@@ -294,6 +294,23 @@ func sourceChanges(before, after gitops.Source, newToken, newKnownHosts bool) ma
 	return out
 }
 
+// History lists the latest syncs of a source (cluster read, like the list):
+// what each one applied, pruned or kept, and why it failed.
+func (h *GitOpsHandler) History(w http.ResponseWriter, r *http.Request) {
+	src, ok := h.sourceFor(w, r)
+	if !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	list, err := h.Rec.History(r.Context(), src.ID, limit)
+	if err != nil {
+		h.Logger.Error("gitops.history", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
 // RotateWebhookToken replaces the webhook token and returns the new one once:
 // for a token that leaked or was not saved when the source was created.
 func (h *GitOpsHandler) RotateWebhookToken(w http.ResponseWriter, r *http.Request) {

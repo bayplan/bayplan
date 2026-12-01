@@ -357,7 +357,25 @@
     "rotatedTitle": "Nuevo token del webhook para \"{{name}}\"",
     "applyAsAdmin": "Aplicar como admin",
     "applyAsAdminHint": "Aplica con los permisos de admin del clúster en lugar de los de editor, para que la fuente pueda instalar CRDs y otros objetos de todo el clúster si el RBAC del clúster se lo permite a los admins.",
-    "asAdmin": "como admin"
+    "asAdmin": "como admin",
+    "history": "Historial de sincronizaciones",
+    "noHistory": "Todavía no hay sincronizaciones.",
+    "historyCounts": "{{applied}} aplicados · {{pruned}} borrados · {{kept}} conservados",
+    "kept": "conservado",
+    "invalidFiles": "Ficheros que no se pudieron leer",
+    "syncQueued": "Ya había una sincronización en marcha: esta queda en cola y se ejecuta en cuanto termine.",
+    "trigger": {
+      "schedule": "programada",
+      "webhook": "webhook",
+      "manual": "manual",
+      "pending": "en cola"
+    },
+    "keptReason": {
+      "notInventoried": "no lo aplicó esta fuente",
+      "untracked": "su anotación de rastreo no coincide",
+      "disabled": "bayplan.io/prune: disabled",
+      "protected": "tipo protegido (necesita bayplan.io/prune: enabled)"
+    }
   },
   "docker": {
     "containers": "Contenedores",

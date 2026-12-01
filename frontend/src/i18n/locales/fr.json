@@ -357,7 +357,25 @@
     "rotatedTitle": "Nouveau jeton de webhook pour « {{name}} »",
     "applyAsAdmin": "Appliquer en tant qu'admin",
     "applyAsAdminHint": "Applique avec les droits d'admin du cluster au lieu de ceux d'éditeur, afin que la source puisse installer des CRD et d'autres objets à l'échelle du cluster si le RBAC du cluster l'autorise aux admins.",
-    "asAdmin": "en admin"
+    "asAdmin": "en admin",
+    "history": "Historique des synchronisations",
+    "noHistory": "Aucune synchronisation pour l'instant.",
+    "historyCounts": "{{applied}} appliqués · {{pruned}} supprimés · {{kept}} conservés",
+    "kept": "conservé",
+    "invalidFiles": "Fichiers illisibles",
+    "syncQueued": "Une synchronisation était déjà en cours : celle-ci est mise en file et s'exécute dès qu'elle se termine.",
+    "trigger": {
+      "schedule": "planifiée",
+      "webhook": "webhook",
+      "manual": "manuelle",
+      "pending": "en file"
+    },
+    "keptReason": {
+      "notInventoried": "non appliqué par cette source",
+      "untracked": "son annotation de suivi ne correspond pas",
+      "disabled": "bayplan.io/prune: disabled",
+      "protected": "type protégé (nécessite bayplan.io/prune: enabled)"
+    }
   },
   "docker": {
     "containers": "Conteneurs",

@@ -105,6 +105,9 @@ type Source struct {
 	tokenEncrypted []byte
 	keyID          string
 	sshKnownHosts  string
+	// inventoryInitialized: the inventory was seeded (sources created before
+	// it existed seed it once from last_applied).
+	inventoryInitialized bool
 }
 
 // Reconciler keeps one goroutine per enabled source and runs the syncs
@@ -142,7 +145,7 @@ func NewReconciler(pool *pgxpool.Pool, keyring *crypto.Keyring, mgr *k8s.Manager
 }
 
 const sourceColumns = `id, cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin, last_pruned,
-	interval_seconds, enabled, last_sync_at, last_commit, last_status, last_error, last_applied, created_by, created_at`
+	interval_seconds, enabled, last_sync_at, last_commit, last_status, last_error, last_applied, created_by, created_at, inventory_initialized`
 
 func scanSource(row pgx.Row) (Source, error) {
 	var s Source
@@ -150,7 +153,7 @@ func scanSource(row pgx.Row) (Source, error) {
 	var applied, pruned []byte
 	if err := row.Scan(&s.ID, &s.ClusterID, &s.Name, &s.RepoURL, &s.Branch, &s.Path, &ns, &user, &s.tokenEncrypted, &keyID,
 		&s.AuthType, &knownHosts, &s.Prune, &s.Kustomize, &s.ApplyAsAdmin, &pruned,
-		&s.IntervalSeconds, &s.Enabled, &s.LastSyncAt, &lastCommit, &s.LastStatus, &lastErr, &applied, &createdBy, &s.CreatedAt); err != nil {
+		&s.IntervalSeconds, &s.Enabled, &s.LastSyncAt, &lastCommit, &s.LastStatus, &lastErr, &applied, &createdBy, &s.CreatedAt, &s.inventoryInitialized); err != nil {
 		return Source{}, err
 	}
 	deref := func(p *string) string {
@@ -618,6 +621,7 @@ func (r *Reconciler) syncAndRecord(ctx context.Context, id int64, trigger string
 	if err != nil {
 		return SyncResult{}, err
 	}
+	started := time.Now()
 	res, err := r.syncOnce(ctx, s)
 	status, errText := "synced", ""
 	if err != nil {
@@ -634,7 +638,160 @@ func (r *Reconciler) syncAndRecord(ctx context.Context, id int64, trigger string
 	); uerr != nil {
 		r.logger.Error("gitops: failed to save state", "error", uerr)
 	}
+	if herr := r.recordHistory(ctx, id, trigger, started, status, errText, res); herr != nil {
+		r.logger.Error("gitops: failed to save sync history", "error", herr)
+	}
 	return res, err
+}
+
+// historyKeep is how many syncs are kept per source.
+const historyKeep = 100
+
+// SyncRecord is one sync of the history.
+type SyncRecord struct {
+	ID           int64           `json:"id"`
+	Trigger      string          `json:"trigger"`
+	StartedAt    time.Time       `json:"startedAt"`
+	FinishedAt   time.Time       `json:"finishedAt"`
+	Commit       string          `json:"commit,omitempty"`
+	Status       string          `json:"status"`
+	Error        string          `json:"error,omitempty"`
+	Applied      json.RawMessage `json:"applied,omitempty"`
+	Pruned       json.RawMessage `json:"pruned,omitempty"`
+	PruneSkipped json.RawMessage `json:"pruneSkipped,omitempty"`
+	InvalidFiles json.RawMessage `json:"invalidFiles,omitempty"`
+}
+
+func (r *Reconciler) recordHistory(ctx context.Context, id int64, trigger string, started time.Time, status, errText string, res SyncResult) error {
+	asJSON := func(v any, n int) []byte {
+		if n == 0 {
+			return nil
+		}
+		b, _ := json.Marshal(v)
+		return b
+	}
+	if _, err := r.pool.Exec(ctx,
+		`INSERT INTO gitops_syncs (source_id, trigger, started_at, commit, status, error, applied, pruned, prune_skipped, invalid_files)
+		 VALUES ($1, $2, $3, NULLIF($4, ''), $5, NULLIF($6, ''), $7, $8, $9, $10)`,
+		id, trigger, started, res.Commit, status, errText,
+		asJSON(res.Applied, len(res.Applied)), asJSON(res.Pruned, len(res.Pruned)),
+		asJSON(res.PruneSkipped, len(res.PruneSkipped)), asJSON(res.InvalidFiles, len(res.InvalidFiles)),
+	); err != nil {
+		return err
+	}
+	_, err := r.pool.Exec(ctx,
+		`DELETE FROM gitops_syncs WHERE source_id = $1 AND id NOT IN (SELECT id FROM gitops_syncs WHERE source_id = $1 ORDER BY id DESC LIMIT $2)`,
+		id, historyKeep)
+	return err
+}
+
+// History returns the latest syncs of a source, newest first.
+func (r *Reconciler) History(ctx context.Context, sourceID int64, limit int) ([]SyncRecord, error) {
+	if limit <= 0 || limit > historyKeep {
+		limit = historyKeep
+	}
+	rows, err := r.pool.Query(ctx,
+		`SELECT id, trigger, started_at, finished_at, COALESCE(commit, ''), status, COALESCE(error, ''), applied, pruned, prune_skipped, invalid_files
+		 FROM gitops_syncs WHERE source_id = $1 ORDER BY id DESC LIMIT $2`, sourceID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("gitops: failed to read history: %w", err)
+	}
+	defer rows.Close()
+	out := []SyncRecord{}
+	for rows.Next() {
+		var h SyncRecord
+		var applied, pruned, skipped, invalid []byte
+		if err := rows.Scan(&h.ID, &h.Trigger, &h.StartedAt, &h.FinishedAt, &h.Commit, &h.Status, &h.Error, &applied, &pruned, &skipped, &invalid); err != nil {
+			return nil, err
+		}
+		h.Applied, h.Pruned, h.PruneSkipped, h.InvalidFiles = rawOrNil(applied), rawOrNil(pruned), rawOrNil(skipped), rawOrNil(invalid)
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+func rawOrNil(b []byte) json.RawMessage {
+	if len(b) == 0 {
+		return nil
+	}
+	return json.RawMessage(b)
+}
+
+// InventoryKey identifies an object in a source's inventory.
+type InventoryKey struct{ Group, Kind, Namespace, Name string }
+
+func inventoryKeyOfApplied(a k8s.ApplyResult) InventoryKey {
+	gv, _ := schema.ParseGroupVersion(a.APIVersion)
+	return InventoryKey{gv.Group, a.Kind, a.Namespace, a.Name}
+}
+
+func inventoryKeyOfRef(e k8s.ObjectRef) InventoryKey {
+	return InventoryKey{e.Group, e.Kind, e.Namespace, e.Name}
+}
+
+// recordInventory adds what was just applied (even by a sync that failed
+// halfway: those objects were written) to the source's inventory, seeding it
+// first from last_applied if the source predates the inventory.
+func (r *Reconciler) recordInventory(ctx context.Context, s Source, applied []k8s.ApplyResult) error {
+	keys := make([]InventoryKey, 0, len(applied))
+	if !s.inventoryInitialized {
+		var prev []k8s.ApplyResult
+		if s.LastStatus == "synced" && len(s.LastApplied) > 0 {
+			_ = json.Unmarshal(s.LastApplied, &prev)
+		}
+		for _, a := range prev {
+			keys = append(keys, inventoryKeyOfApplied(a))
+		}
+	}
+	for _, a := range applied {
+		keys = append(keys, inventoryKeyOfApplied(a))
+	}
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, k := range keys {
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO gitops_inventory (source_id, grp, kind, namespace, name) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+			s.ID, k.Group, k.Kind, k.Namespace, k.Name); err != nil {
+			return err
+		}
+	}
+	if !s.inventoryInitialized {
+		if _, err := tx.Exec(ctx, `UPDATE gitops_sources SET inventory_initialized = TRUE WHERE id = $1`, s.ID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *Reconciler) loadInventory(ctx context.Context, sourceID int64) (map[InventoryKey]bool, error) {
+	rows, err := r.pool.Query(ctx, `SELECT grp, kind, namespace, name FROM gitops_inventory WHERE source_id = $1`, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[InventoryKey]bool{}
+	for rows.Next() {
+		var k InventoryKey
+		if err := rows.Scan(&k.Group, &k.Kind, &k.Namespace, &k.Name); err != nil {
+			return nil, err
+		}
+		out[k] = true
+	}
+	return out, rows.Err()
+}
+
+func (r *Reconciler) removeInventory(ctx context.Context, sourceID int64, keys []InventoryKey) error {
+	for _, k := range keys {
+		if _, err := r.pool.Exec(ctx,
+			`DELETE FROM gitops_inventory WHERE source_id = $1 AND grp = $2 AND kind = $3 AND namespace = $4 AND name = $5`,
+			sourceID, k.Group, k.Kind, k.Namespace, k.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error) {
@@ -719,6 +876,13 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 		o.SetAnnotations(ann)
 	}
 	applied, err := r.k8s.ApplyWith(ctx, s.ClusterID, objs, s.Namespace, actor, group, false, stamp)
+	if len(applied) > 0 && r.pool != nil {
+		if ierr := r.recordInventory(ctx, s, applied); ierr != nil {
+			// Without the inventory written, a prune now could miss what was
+			// just applied (safe) but must not run on a partial view either.
+			return SyncResult{Commit: commit, Applied: applied}, fmt.Errorf("failed to record the inventory: %w", ierr)
+		}
+	}
 	if err != nil {
 		return SyncResult{Commit: commit, Applied: applied}, err
 	}
@@ -739,7 +903,11 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 	if err != nil {
 		return res, fmt.Errorf("prune: %w", err)
 	}
-	toDelete, skipped := PruneCandidates(existing, applied, s.ID)
+	inventory, err := r.loadInventory(ctx, s.ID)
+	if err != nil {
+		return res, fmt.Errorf("prune: failed to read the inventory: %w", err)
+	}
+	toDelete, skipped := PruneCandidates(existing, applied, s.ID, inventory)
 	res.PruneSkipped = skipped
 	for _, sk := range skipped {
 		r.logger.Info("gitops: prune skipped", "source", s.Name, "object", sk.Ref.String(), "reason", sk.Reason)
@@ -750,7 +918,37 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 		}
 		res.Pruned = append(res.Pruned, ref)
 	}
+	// Forget what was deleted, and what is gone from the cluster (deleted by
+	// hand) and not applied now: if it ever reappears with forged metadata it
+	// is not this source's to delete.
+	if err := r.removeInventory(ctx, s.ID, StaleInventory(inventory, existing, applied, res.Pruned)); err != nil {
+		r.logger.Error("gitops: failed to update the inventory", "source", s.Name, "error", err)
+	}
 	return res, nil
+}
+
+// StaleInventory returns the inventory entries to forget after a prune: the
+// pruned objects, and those neither live (with the label) nor just applied.
+// Pure, for the test.
+func StaleInventory(inventory map[InventoryKey]bool, existing []k8s.ObjectRef, applied []k8s.ApplyResult, pruned []k8s.ObjectRef) []InventoryKey {
+	keep := map[InventoryKey]bool{}
+	for _, e := range existing {
+		keep[inventoryKeyOfRef(e)] = true
+	}
+	for _, a := range applied {
+		keep[inventoryKeyOfApplied(a)] = true
+	}
+	for _, p := range pruned {
+		delete(keep, inventoryKeyOfRef(p))
+	}
+	var out []InventoryKey
+	for k := range inventory {
+		if !keep[k] {
+			out = append(out, k)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return fmt.Sprint(out[i]) < fmt.Sprint(out[j]) })
+	return out
 }
 
 var errLinkLocal = errors.New("the repository URL points to a link-local address (cloud metadata); not allowed")
@@ -863,7 +1061,7 @@ var protectedFromPrune = map[string]bool{"Namespace": true, "PersistentVolumeCla
 // PruneSkip is a prune candidate that was kept, and why.
 type PruneSkip struct {
 	Ref    k8s.ObjectRef `json:"ref"`
-	Reason string        `json:"reason"` // untracked | disabled | protected
+	Reason string        `json:"reason"` // notInventoried | untracked | disabled | protected
 }
 
 // labelObjects adds the source label to every object (not to pod templates:
@@ -882,6 +1080,9 @@ func labelObjects(objs []*unstructured.Unstructured, sourceID int64) {
 // PruneCandidates splits what carries the source label in the cluster but was
 // not just applied into what to delete and what to keep. Pure, for the test.
 // It is kept when:
+//   - notInventoried: this source never applied it according to its
+//     server-side inventory (a copy, another source's object, or metadata
+//     forged by someone with patch rights in the cluster);
 //   - untracked: its tracking annotation is not exactly this source + its own
 //     group/kind/namespace/name (a copy of an applied object keeps the label
 //     but not the identity; objects applied before tracking existed get it on
@@ -891,7 +1092,7 @@ func labelObjects(objs []*unstructured.Unstructured, sourceID int64) {
 //
 // An object of a kind the panel does not know is not returned by ListByLabel
 // and therefore is never deleted (nor could it be).
-func PruneCandidates(existing []k8s.ObjectRef, applied []k8s.ApplyResult, sourceID int64) (toDelete []k8s.ObjectRef, skipped []PruneSkip) {
+func PruneCandidates(existing []k8s.ObjectRef, applied []k8s.ApplyResult, sourceID int64, inventory map[InventoryKey]bool) (toDelete []k8s.ObjectRef, skipped []PruneSkip) {
 	keep := map[string]bool{}
 	for _, a := range applied {
 		gv, _ := schema.ParseGroupVersion(a.APIVersion)
@@ -903,6 +1104,8 @@ func PruneCandidates(existing []k8s.ObjectRef, applied []k8s.ApplyResult, source
 		}
 		mode := e.Annotations[PruneAnnotation]
 		switch {
+		case !inventory[inventoryKeyOfRef(e)]:
+			skipped = append(skipped, PruneSkip{Ref: e, Reason: "notInventoried"})
 		case e.Annotations[TrackingAnnotation] != trackingID(sourceID, e.Group, e.Kind, e.Namespace, e.Name):
 			skipped = append(skipped, PruneSkip{Ref: e, Reason: "untracked"})
 		case mode == "disabled":

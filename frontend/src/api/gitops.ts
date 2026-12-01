@@ -63,8 +63,32 @@ export interface SyncResult {
   pruned?: { kind: string; namespace?: string; name: string }[]
   invalidFiles?: { path: string; error: string }[]
   /** Not deleted although gone from the repo: untracked (a copy, or applied before tracking), disabled by annotation, or a protected kind. */
-  pruneSkipped?: { ref: { kind: string; namespace?: string; name: string }; reason: 'untracked' | 'disabled' | 'protected' }[]
+  pruneSkipped?: { ref: { kind: string; namespace?: string; name: string }; reason: PruneSkipReason }[]
   skipped: boolean
+}
+
+/** Why an object gone from the repo was not pruned. */
+export type PruneSkipReason = 'notInventoried' | 'untracked' | 'disabled' | 'protected'
+
+type ObjectRef = { kind: string; namespace?: string; name: string }
+
+/** One sync of a source's history. */
+export interface SyncRecord {
+  id: number
+  trigger: 'schedule' | 'webhook' | 'manual' | 'pending'
+  startedAt: string
+  finishedAt: string
+  commit?: string
+  status: 'synced' | 'error'
+  error?: string
+  applied?: ApplyResult[]
+  pruned?: ObjectRef[]
+  pruneSkipped?: { ref: ObjectRef; reason: PruneSkipReason }[]
+  invalidFiles?: { path: string; error: string }[]
+}
+
+export function listSyncs(clusterId: number, id: number) {
+  return api.get<SyncRecord[]>(`/clusters/${clusterId}/gitops/${id}/syncs`).then((r) => r.data)
 }
 
 export function listGitSources(clusterId: number) {

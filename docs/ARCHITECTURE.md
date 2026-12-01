@@ -923,7 +923,11 @@ loose YAML files.
   After a **complete** successful apply, `k8s.ListByLabel` (technical SA identity, all the types
   in `yamlKinds` except nodes) lists what is labeled, with its annotations, and `PruneCandidates`
   (pure, tested) subtracts what was just applied and keeps (reported in `pruneSkipped` and the
-  log): **untracked** objects, whose annotation is not exactly this source and their own identity
+  log): objects **not in the source's inventory** (`gitops_inventory`, migration `0034`: what
+  this source applied and has not deleted, written after every apply, even a partial one, and kept
+  server-side, so metadata someone with `patch` in the cluster forges is never enough to get an
+  object deleted; sources older than the inventory seed it once from `last_applied`, and after a
+  prune `StaleInventory` forgets what was deleted or is gone from the cluster); **untracked** objects, whose annotation is not exactly this source and their own identity
   (the label survives `kubectl get -o yaml | edit | apply`, the identity does not, so a copy in
   another namespace or name is never deleted; objects applied before tracking existed get it on
   their next apply, and those already gone from the repo are left alone); objects annotated
@@ -944,6 +948,11 @@ loose YAML files.
   objects where the cluster's RBAC allows it to admins (the cluster-admin `rbac_mode`, or rules the
   operator adds; the scoped RBAC does not grant CRDs on purpose). Like prune, only a cluster admin
   can enable it or edit a source that has it.
+**History** (`gitops_syncs`, migration `0034`): one row per sync with its trigger (`schedule`,
+`webhook`, `manual`, or `pending` for the queued repeat), commit, status, error and what it applied,
+pruned, kept out of the prune with the reason and could not parse; the last 100 per source,
+trimmed on insert, served by `GET .../gitops/{sid}/syncs` (cluster read) and shown in the source's
+detail. `last_*` in `gitops_sources` stays as the summary for the list.
 Only one sync per source runs at a time; a request that arrives during one (a webhook during the
 scheduled sync) returns `skipped` and the running sync repeats once at the end, so a pushed commit
 is never left waiting for the next interval. The manual sync is detached from the request's

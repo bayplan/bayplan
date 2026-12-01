@@ -357,7 +357,25 @@
     "rotatedTitle": "Nou token del webhook per a \"{{name}}\"",
     "applyAsAdmin": "Aplica com a admin",
     "applyAsAdminHint": "Aplica amb els permisos d'admin del clúster en lloc dels d'editor, perquè la font pugui instal·lar CRD i altres objectes de tot el clúster si el RBAC del clúster ho permet als admins.",
-    "asAdmin": "com a admin"
+    "asAdmin": "com a admin",
+    "history": "Historial de sincronitzacions",
+    "noHistory": "Encara no hi ha sincronitzacions.",
+    "historyCounts": "{{applied}} aplicats · {{pruned}} esborrats · {{kept}} conservats",
+    "kept": "conservat",
+    "invalidFiles": "Fitxers que no s'han pogut llegir",
+    "syncQueued": "Ja hi havia una sincronització en marxa: aquesta queda a la cua i s'executa quan acabi.",
+    "trigger": {
+      "schedule": "programada",
+      "webhook": "webhook",
+      "manual": "manual",
+      "pending": "a la cua"
+    },
+    "keptReason": {
+      "notInventoried": "no la va aplicar aquesta font",
+      "untracked": "la seva anotació de seguiment no coincideix",
+      "disabled": "bayplan.io/prune: disabled",
+      "protected": "tipus protegit (cal bayplan.io/prune: enabled)"
+    }
   },
   "docker": {
     "containers": "Contenidors",
