@@ -69,7 +69,18 @@ cluster) — the impersonated username on its own has no RoleBinding. Writes liv
 `internal/k8s/write.go` (apply with server-side apply and field manager `bayplan`, delete via the
 dynamic client + RESTMapper, restart/scale/rollback, cordon/drain with the Eviction API) and their
 handlers in `api/write.go`: the API server's error is returned verbatim as a 502, because it is
-the real explanation (cluster RBAC, admission…). `internal/k8s/exec.go` replicates this pattern for
+the real explanation (cluster RBAC, admission…). **Apply order** (YAML editor and GitOps alike):
+`SortForApply` sorts the batch by kind with Helm's install order (Namespace, quotas, SA,
+Secrets/ConfigMaps, volumes, CRDs, RBAC, Services, workloads, Ingress, webhooks; unknown kinds,
+i.e. custom resources, last; stable within a kind), whatever the order of the files: apply stops
+at the first error, so a Deployment before its Namespace used to fail on every sync. A custom
+resource whose CRD is **in the same batch** is unknown to the cluster at validation time; instead
+of rejecting the batch (which never let the CRD be installed either) its mapping is deferred, the
+namespace guard runs with the scope declared in the CRD, and on apply `waitForKinds` resets the
+RESTMapper until the CRD is served (60 s at most); then the real scope must match the declared
+one and the guard runs again with it (another CRD for the same kind may have won meanwhile). A
+batch with two CRDs for the same kind is rejected. In a dry run the CRD is not created, so those
+resources are reported as `pendingCrd` (validated on the real apply). `internal/k8s/exec.go` replicates this pattern for
 `pods/exec` (SPDY executor, chosen over the newer WebSocket executor for broader compatibility
 across cluster versions). **It is built with `spdyExecutorFor`, not `remotecommand.NewSPDYExecutor`**:
 both stock executors dial the API server with their own `net.Dialer` and ignore `rest.Config.Dial`,

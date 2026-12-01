@@ -823,7 +823,8 @@
     "applyError": "YAML を適用できませんでした",
     "op": {
       "created": "作成",
-      "configured": "変更"
+      "configured": "変更",
+      "pendingCrd": "CRD 待ち"
     }
   },
   "table": {

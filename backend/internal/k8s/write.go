@@ -9,6 +9,7 @@ import (
 	"io"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -132,6 +133,19 @@ func (m *Manager) Apply(ctx context.Context, id int64, objs []*unstructured.Unst
 	if err != nil {
 		return nil, err
 	}
+	// Dependencies first (Namespaces, CRDs, RBAC... before the workloads that
+	// need them), whatever the order of the files: applying in file order
+	// and stopping at the first error left a source stuck forever when
+	// app/deployment.yaml sorted before namespace.yaml.
+	objs = SortForApply(objs)
+	// Kinds defined by a CRD in this same batch are unknown to the cluster
+	// until that CRD is applied and established: their mapping is resolved
+	// later instead of rejecting the whole batch (which never let the CRD be
+	// installed either).
+	batchCRDs, err := crdsInBatch(objs)
+	if err != nil {
+		return nil, err
+	}
 
 	// Resolve every mapping and run the protected-namespace guard BEFORE
 	// applying anything, so a rejected document does not leave the previous
@@ -141,18 +155,30 @@ func (m *Manager) Apply(ctx context.Context, id int64, objs []*unstructured.Unst
 	// is guarded by its name (applying it could relabel or take over the
 	// panel's namespace).
 	mappings := make([]*meta.RESTMapping, len(objs))
+	deferred := make([]bool, len(objs))
+	var deferredGVKs []schema.GroupVersionKind
 	for i, obj := range objs {
 		gvk := obj.GroupVersionKind()
+		var namespaced bool
 		mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
 		if err != nil {
-			return nil, fmt.Errorf("%w: the cluster does not know %s/%s: %v", ErrInvalidManifest, gvk.GroupVersion(), gvk.Kind, err)
+			crd, ok := batchCRDs[gvk.GroupKind()]
+			if !ok || !crd.versions[gvk.Version] {
+				return nil, fmt.Errorf("%w: the cluster does not know %s/%s: %v", ErrInvalidManifest, gvk.GroupVersion(), gvk.Kind, err)
+			}
+			// The scope comes from the CRD itself, so the namespace guard
+			// still runs before anything is applied.
+			deferred[i], namespaced = true, crd.namespaced
+			deferredGVKs = append(deferredGVKs, gvk)
+		} else {
+			mappings[i] = mapping
+			namespaced = mapping.Scope.Name() == meta.RESTScopeNameNamespace
 		}
-		mappings[i] = mapping
 		ns := obj.GetNamespace()
 		if ns == "" {
 			ns = defaultNamespace
 		}
-		if target := guardTarget(mapping.Scope.Name() == meta.RESTScopeNameNamespace, gvk.GroupKind(), ns, obj.GetName()); target != "" {
+		if target := guardTarget(namespaced, gvk.GroupKind(), ns, obj.GetName()); target != "" {
 			if err := m.GuardNamespace(id, target); err != nil {
 				return nil, err
 			}
@@ -167,8 +193,57 @@ func (m *Manager) Apply(ctx context.Context, id int64, objs []*unstructured.Unst
 	}
 
 	results := make([]ApplyResult, 0, len(objs))
+	waited := false
 	for i, obj := range objs {
 		gvk := obj.GroupVersionKind()
+		if deferred[i] {
+			if dryRun {
+				// Its CRD is not created in a dry run, so the API server
+				// cannot validate it: reported as such, validated on apply.
+				ns := ""
+				if batchCRDs[gvk.GroupKind()].namespaced {
+					ns = obj.GetNamespace()
+					if ns == "" {
+						ns = defaultNamespace
+					}
+					if ns == "" {
+						ns = "default"
+					}
+				}
+				results = append(results, ApplyResult{Kind: gvk.Kind, APIVersion: gvk.GroupVersion().String(), Namespace: ns, Name: obj.GetName(), Operation: OperationPendingCRD})
+				continue
+			}
+			// SortForApply puts CRDs before the custom resources, so by now
+			// they are applied: wait until the API server serves them.
+			if !waited {
+				if err := waitForKinds(ctx, mapper, deferredGVKs, crdEstablishTimeout); err != nil {
+					return results, err
+				}
+				waited = true
+			}
+			mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
+			if err != nil {
+				return results, fmt.Errorf("%s/%s: %w", gvk.Kind, obj.GetName(), err)
+			}
+			// The guard ran with the scope the CRD of the batch declared; the
+			// cluster is what counts (another CRD for the same kind may have
+			// won meanwhile). A different scope aborts, and the guard runs
+			// again with the real one before writing.
+			namespaced := mapping.Scope.Name() == meta.RESTScopeNameNamespace
+			if namespaced != batchCRDs[gvk.GroupKind()].namespaced {
+				return results, fmt.Errorf("%w: %s is served with a different scope than its CRD in this batch declares", ErrInvalidManifest, gvk.Kind)
+			}
+			ns := obj.GetNamespace()
+			if ns == "" {
+				ns = defaultNamespace
+			}
+			if target := guardTarget(namespaced, gvk.GroupKind(), ns, obj.GetName()); target != "" {
+				if err := m.GuardNamespace(id, target); err != nil {
+					return results, err
+				}
+			}
+			mappings[i] = mapping
+		}
 		mapping := mappings[i]
 		var res dynamic.ResourceInterface
 		ns := obj.GetNamespace()
@@ -207,6 +282,117 @@ func (m *Manager) Apply(ctx context.Context, id int64, objs []*unstructured.Unst
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// OperationPendingCRD is the dry-run result of a custom resource whose CRD is
+// in the same batch: it cannot be validated until the CRD exists.
+const OperationPendingCRD = "pendingCrd"
+
+// crdEstablishTimeout bounds the wait for the CRDs of a batch to be served.
+const crdEstablishTimeout = 60 * time.Second
+
+// applyOrder is the order in which kinds are applied: dependencies first
+// (the same order Helm installs a chart with, which tools and users already
+// expect). Kinds not listed (custom resources...) go last, keeping their
+// relative order.
+var applyOrder = func() map[string]int {
+	kinds := []string{
+		"Namespace", "NetworkPolicy", "ResourceQuota", "LimitRange", "PodSecurityPolicy", "PodDisruptionBudget",
+		"ServiceAccount", "Secret", "SecretList", "ConfigMap", "StorageClass", "PersistentVolume", "PersistentVolumeClaim",
+		"CustomResourceDefinition", "ClusterRole", "ClusterRoleList", "ClusterRoleBinding", "ClusterRoleBindingList",
+		"Role", "RoleList", "RoleBinding", "RoleBindingList", "Service", "DaemonSet", "Pod", "ReplicationController",
+		"ReplicaSet", "Deployment", "HorizontalPodAutoscaler", "StatefulSet", "Job", "CronJob", "IngressClass", "Ingress",
+		"APIService", "MutatingWebhookConfiguration", "ValidatingWebhookConfiguration",
+	}
+	m := make(map[string]int, len(kinds))
+	for i, k := range kinds {
+		m[k] = i
+	}
+	return m
+}()
+
+// SortForApply returns the objects in apply order (stable: within a kind the
+// original order is kept). It does not modify the input slice.
+func SortForApply(objs []*unstructured.Unstructured) []*unstructured.Unstructured {
+	out := append([]*unstructured.Unstructured(nil), objs...)
+	rank := func(o *unstructured.Unstructured) int {
+		if r, ok := applyOrder[o.GetKind()]; ok {
+			return r
+		}
+		return len(applyOrder)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return rank(out[i]) < rank(out[j]) })
+	return out
+}
+
+type batchCRD struct {
+	namespaced bool
+	versions   map[string]bool // served versions
+}
+
+// crdsInBatch indexes the CRDs of a batch by the kind they define. Two CRDs
+// for the same kind are rejected: which one the cluster ends up serving (and
+// with which scope) would be ambiguous.
+func crdsInBatch(objs []*unstructured.Unstructured) (map[schema.GroupKind]batchCRD, error) {
+	out := map[schema.GroupKind]batchCRD{}
+	for _, o := range objs {
+		if o.GetKind() != "CustomResourceDefinition" || o.GroupVersionKind().Group != "apiextensions.k8s.io" {
+			continue
+		}
+		group, _, _ := unstructured.NestedString(o.Object, "spec", "group")
+		kind, _, _ := unstructured.NestedString(o.Object, "spec", "names", "kind")
+		scope, _, _ := unstructured.NestedString(o.Object, "spec", "scope")
+		if group == "" || kind == "" {
+			continue
+		}
+		crd := batchCRD{namespaced: scope != "Cluster", versions: map[string]bool{}}
+		versions, _, _ := unstructured.NestedSlice(o.Object, "spec", "versions")
+		for _, v := range versions {
+			vm, ok := v.(map[string]any)
+			if !ok {
+				continue
+			}
+			name, _ := vm["name"].(string)
+			if served, _ := vm["served"].(bool); served && name != "" {
+				crd.versions[name] = true
+			}
+		}
+		gk := schema.GroupKind{Group: group, Kind: kind}
+		if _, dup := out[gk]; dup {
+			return nil, fmt.Errorf("%w: more than one CustomResourceDefinition defines %s", ErrInvalidManifest, gk)
+		}
+		out[gk] = crd
+	}
+	return out, nil
+}
+
+// waitForKinds polls discovery until every kind is served (a CRD becomes
+// usable once it is established, a few seconds after being applied) or the
+// timeout expires.
+func waitForKinds(ctx context.Context, mapper meta.RESTMapper, gvks []schema.GroupVersionKind, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		if r, ok := mapper.(meta.ResettableRESTMapper); ok {
+			r.Reset()
+		}
+		var missing []string
+		for _, gvk := range gvks {
+			if _, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version); err != nil {
+				missing = append(missing, gvk.GroupVersion().String()+"/"+gvk.Kind)
+			}
+		}
+		if len(missing) == 0 {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("custom resource definitions not served after %s: %s", timeout, strings.Join(missing, ", "))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
 
 // guardTarget returns the namespace a write to this object touches for the
 // protected-namespace guard: its namespace if the kind is namespaced, its NAME
