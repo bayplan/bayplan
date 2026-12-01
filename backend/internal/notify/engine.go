@@ -24,6 +24,15 @@ const (
 // so it can be tested with made-up problems.
 type issueSource interface {
 	ClusterIssues(id int64, now time.Time) (issues []k8s.Issue, connected bool, lastError string)
+	// FluxIssuesKnown: false while the cluster's Flux state is not known yet
+	// (just after a restart), so its Flux problems are kept, not resolved.
+	FluxIssuesKnown(id int64) bool
+}
+
+// extraIssueSource adds problems that are not in the cluster's cache, per
+// cluster id: the GitOps sources whose last sync failed (gitops.Reconciler).
+type extraIssueSource interface {
+	FailingSources(ctx context.Context) (map[int64][]k8s.Issue, error)
 }
 
 // storeAPI is what the engine uses from the Store, as an interface for tests.
@@ -68,6 +77,7 @@ type Engine struct {
 	store    storeAPI
 	pool     *pgxpool.Pool
 	k8s      issueSource
+	extra    extraIssueSource
 	settings *settings.Store
 	sender   Sender
 	logger   *slog.Logger
@@ -88,6 +98,39 @@ func NewEngine(store *Store, pool *pgxpool.Pool, k8sManager *k8s.Manager, st *se
 	e.clusters = e.clusterList
 	return e
 }
+
+// keepExtra marks the GitOps problems already known as seen in this tick, so
+// a failed read does not turn them into "resolved".
+func (e *Engine) keepExtra(tick uint64) {
+	for _, st := range e.state {
+		if st.issue.Kind == KindGitOpsSource {
+			st.seenTick = tick
+		}
+	}
+}
+
+// keepCluster marks every known problem of a cluster (but its own
+// connection one) as seen in this tick.
+func (e *Engine) keepCluster(clusterID int64, tick uint64) {
+	for _, st := range e.state {
+		if st.clusterID == clusterID && st.issue.Kind != KindCluster {
+			st.seenTick = tick
+		}
+	}
+}
+
+// keepReason does the same for one cluster's problems of a reason whose
+// source is not known yet (Flux right after a restart).
+func (e *Engine) keepReason(clusterID int64, reason string, tick uint64) {
+	for _, st := range e.state {
+		if st.clusterID == clusterID && st.issue.Reason == reason {
+			st.seenTick = tick
+		}
+	}
+}
+
+// SetExtraIssues plugs in the GitOps sources' failures (set before Start).
+func (e *Engine) SetExtraIssues(src extraIssueSource) { e.extra = src }
 
 // loadSMTP reads the smtp section and decrypts the password.
 func (e *Engine) loadSMTP(ctx context.Context) settings.SMTP {
@@ -219,12 +262,33 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) {
 		return
 	}
 
+	// GitOps sources are a DB state, not the cluster's: they count even when
+	// the cluster is disconnected (that is often why they fail). An error
+	// reading them skips them this tick rather than resolving them.
+	var extra map[int64][]k8s.Issue
+	if e.extra != nil {
+		if extra, err = e.extra.FailingSources(ctx); err != nil {
+			e.logger.Error("notify: failed listing GitOps sources", "error", err)
+			e.keepExtra(tick)
+		}
+	}
+
 	// 1. Collect the current problems and update the state.
 	current := map[string]*issueState{}
 	for id, name := range clusters {
 		issues, connected, lastError := e.k8s.ClusterIssues(id, now)
 		if !connected {
 			issues = []k8s.Issue{{Severity: k8s.SeverityError, Kind: KindCluster, Name: name, Reason: ReasonDisconnected, Detail: lastError}}
+		}
+		issues = append(issues, extra[id]...)
+		switch {
+		case !connected:
+			// Disconnected, or not synced yet right after a restart: what is
+			// broken inside is unknown, not fixed. Its problems are kept and
+			// resolved only once the cluster answers without them.
+			e.keepCluster(id, tick)
+		case !e.k8s.FluxIssuesKnown(id):
+			e.keepReason(id, k8s.ReasonFluxNotReady, tick)
 		}
 		for _, is := range issues {
 			key := IssueKey(id, is)

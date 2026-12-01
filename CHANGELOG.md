@@ -8,6 +8,11 @@ All published versions are listed here. The format follows
 
 ### Added
 
+- Notifications for GitOps: a Bayplan GitOps source whose sync fails (`GitOpsSyncFailed`, kind
+  `GitOpsSource`) and a failing Flux Kustomization, HelmRelease or source (`FluxNotReady`) can be
+  notified with the usual rules, cooldown and "resolved". Failing Flux objects also show in
+  "needs attention".
+- GitOps webhooks ignore pushes to other branches and tags instead of cloning for nothing.
 - GitOps sync history: the last 100 syncs of each source with trigger, commit, status, error and
   what each one applied, pruned, kept out of the prune (with the reason) or could not parse, in
   the source's detail and at `GET /api/clusters/{id}/gitops/{sid}/syncs`.
@@ -53,6 +58,8 @@ All published versions are listed here. The format follows
 
 ### Fixed
 
+- Notifications: a cluster that is disconnected, or not synced yet right after a restart, no
+  longer sends "resolved" for its known problems and re-fires them a minute later.
 - GitOps: a YAML file that looks like a manifest but does not parse is no longer skipped
   silently. The rest is applied, the sync fails listing the broken files and prune is skipped,
   so a typo can no longer delete that file's objects from the cluster.

@@ -472,7 +472,9 @@
       "MemoryPressure": "Pressió de memòria",
       "DiskPressure": "Pressió de disc",
       "PIDPressure": "Pressió de PIDs",
-      "NetworkUnavailable": "Xarxa no disponible"
+      "NetworkUnavailable": "Xarxa no disponible",
+      "FluxNotReady": "Objecte de Flux fallant",
+      "GitOpsSyncFailed": "Error de sincronització GitOps"
     },
     "usageTitle": "Consum real",
     "usageHint": "metrics-server, actualitzat cada 30 s",
@@ -1010,7 +1012,8 @@
       "result": "Resultat",
       "empty": "Encara no s'ha enviat res."
     },
-    "insecure": "No verificar el certificat TLS del webhook (només laboratori)"
+    "insecure": "No verificar el certificat TLS del webhook (només laboratori)",
+    "kindGitOpsSource": "Font GitOps (Bayplan)"
   },
   "registries": {
     "title": "Registres d'imatges",

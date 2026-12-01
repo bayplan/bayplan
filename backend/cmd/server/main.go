@@ -309,6 +309,7 @@ func run() error {
 	// issues and each cluster's connection.
 	notifyStore := notify.NewStore(pool, keyring)
 	notifyEngine := notify.NewEngine(notifyStore, pool, k8sManager, settingsStore, logger)
+	notifyEngine.SetExtraIssues(gitopsRec)
 	notifyEngine.Start(ctx)
 	notifyHandler := &api.NotificationsHandler{DB: pool, Logger: logger, Store: notifyStore, Engine: notifyEngine}
 

@@ -472,7 +472,9 @@
       "MemoryPressure": "メモリ逼迫",
       "DiskPressure": "ディスク逼迫",
       "PIDPressure": "PID 逼迫",
-      "NetworkUnavailable": "ネットワーク利用不可"
+      "NetworkUnavailable": "ネットワーク利用不可",
+      "FluxNotReady": "Flux オブジェクトが失敗",
+      "GitOpsSyncFailed": "GitOps 同期の失敗"
     },
     "usageTitle": "実際の使用量",
     "usageHint": "metrics-server、30 秒ごとに更新",
@@ -1010,7 +1012,8 @@
       "result": "結果",
       "empty": "まだ何も送信されていません。"
     },
-    "insecure": "webhook の TLS 証明書を検証しない（検証環境専用）"
+    "insecure": "webhook の TLS 証明書を検証しない（検証環境専用）",
+    "kindGitOpsSource": "GitOps ソース（Bayplan）"
   },
   "registries": {
     "title": "イメージレジストリ",

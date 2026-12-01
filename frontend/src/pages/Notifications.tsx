@@ -445,7 +445,7 @@ function RuleFields({
         <div className="mt-1 flex flex-wrap gap-1">
           {(options?.kinds ?? []).map((k) => (
             <button key={k} type="button" className={chip(form.kinds.includes(k))} onClick={() => set('kinds', toggle(form.kinds, k))}>
-              {k === 'Cluster' ? t('notify.kindCluster') : k}
+              {k === 'Cluster' ? t('notify.kindCluster') : k === 'GitOpsSource' ? t('notify.kindGitOpsSource') : k}
             </button>
           ))}
         </div>

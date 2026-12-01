@@ -783,7 +783,20 @@ email channels (migration `0018`: `notification_channels`, `notification_rules`,
 list without having to look at it; for alerts on metrics there is Alertmanager.
 
 - `k8s.Manager.ClusterIssues` returns ALL of a cluster's issues; the fleet view trims them to 10
-  but a rule cannot miss number 11 (both use `collectIssues`).
+  but a rule cannot miss number 11 (both use `collectIssues`). They include the **failing Flux
+  objects** (`FluxIssue`: a Kustomization, HelmRelease or source with Ready=False and not
+  suspended, reason `FluxNotReady`, `Since` = when Ready turned False), also shown in "needs
+  attention". Two more synthetic problems besides the disconnected cluster: a **Bayplan GitOps
+  source whose last sync failed** (`Kind=GitOpsSource`, `Reason=GitOpsSyncFailed`, from
+  `gitops.Reconciler.FailingSources`, plugged in with `Engine.SetExtraIssues`; `Since` is the first
+  failure after the last success, so `MinDuration` counts from when it really started). They count
+  even with the cluster disconnected (often the reason), and a failed read keeps them instead of
+  resolving them.
+- **Unknown is not resolved**: a cluster that is disconnected, or not synced yet (the first tick
+  runs right after a restart, before the informers sync), keeps its known problems instead of
+  sending "resolved" and re-firing them a minute later; the same for the Flux problems while
+  `FluxIssuesKnown` is false (first discovery not answered or Flux informers not synced). They are
+  resolved once the cluster answers without them.
 - `notify.Engine` evaluates every minute. The state (what has been reported and when) lives in
   memory and is **persisted after each tick** in `notification_state` (migration `0024`: one row
   per issue × rule, deleted when resolved; it is not history). On startup it is reloaded: what is
@@ -973,6 +986,9 @@ either, requires admin on the cluster: pointing such a source at another repo or
 delete everything it deployed, or apply anything as admin. The audit entry records old -> new values, and only "changed" for the
 credential. `POST .../gitops/{sid}/webhook-token` (editor) replaces the webhook token and shows
 it once; the old one stops working at once.
+A push webhook for **another branch** (or a tag) is answered 202 `{"ignored": …}` without cloning:
+`WebhookBranches` reads `ref` (GitHub, GitLab, Gitea) or `push.changes[].new` (Bitbucket); a body
+that says nothing (a ping, another event) syncs, as before.
 Triggers: interval, `POST .../sync` (manual, synchronous) and `POST /api/gitops/webhook/{id}` (no
 session; authenticates with the per-source token in the `X-Webhook-Token`/`X-Gitlab-Token`
 header, or with the HMAC-SHA256 signature of the body `X-Hub-Signature-256` using the token as

@@ -56,9 +56,12 @@ func (f *fakeStore) RecordDelivery(_ context.Context, d Delivery) error {
 func (f *fakeStore) Prune(context.Context, time.Duration) error { return nil }
 
 type fakeSource struct {
-	issues    map[int64][]k8s.Issue
-	connected map[int64]bool
+	issues      map[int64][]k8s.Issue
+	connected   map[int64]bool
+	fluxUnknown map[int64]bool
 }
+
+func (f *fakeSource) FluxIssuesKnown(id int64) bool { return !f.fluxUnknown[id] }
 
 func (f *fakeSource) ClusterIssues(id int64, _ time.Time) ([]k8s.Issue, bool, string) {
 	if c, ok := f.connected[id]; ok && !c {
@@ -295,5 +298,145 @@ func TestEngineRestoresStateAcrossRestart(t *testing.T) {
 	e2.Tick(context.Background(), t0.Add(3*time.Hour+10*time.Minute))
 	if len(snd.sent) != 1 || snd.sent[0].event != EventFiring {
 		t.Fatalf("expected re-alert after cooldown, got %+v", snd.sent)
+	}
+}
+
+type fakeExtra struct {
+	issues map[int64][]k8s.Issue
+	err    error
+}
+
+func (f *fakeExtra) FailingSources(context.Context) (map[int64][]k8s.Issue, error) {
+	return f.issues, f.err
+}
+
+// A failing GitOps source is a problem like any other: fired, kept while it
+// fails (also when the cluster is disconnected, often the reason), not
+// "resolved" by a failed read, and resolved when it syncs again.
+func TestEngineGitOpsSourceFailures(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	store := &fakeStore{
+		rules:    []Rule{{ID: 1, Name: "gitops", Enabled: true, Severities: []string{"warning", "error"}, Kinds: []string{KindGitOpsSource}, Cooldown: time.Hour, NotifyResolved: true, ChannelIDs: []int64{1}}},
+		channels: map[int64]Channel{1: {ID: 1, Name: "hook", Type: TypeWebhook}},
+	}
+	src := &fakeSource{connected: map[int64]bool{1: true}}
+	extra := &fakeExtra{issues: map[int64][]k8s.Issue{}}
+	snd := &fakeSender{}
+	e := newTestEngine(store, src, snd)
+	e.SetExtraIssues(extra)
+	e.Tick(context.Background(), t0)
+
+	failing := k8s.Issue{Severity: k8s.SeverityWarning, Kind: KindGitOpsSource, Name: "web", Reason: ReasonGitOpsSyncFailed, Detail: "clone failed", Since: t0.Add(time.Minute)}
+	extra.issues = map[int64][]k8s.Issue{1: {failing}}
+	src.connected[1] = false
+	e.Tick(context.Background(), t0.Add(2*time.Minute))
+	if len(snd.sent) != 1 || snd.sent[0].event != EventFiring || snd.sent[0].key != "1/GitOpsSource//web/GitOpsSyncFailed" {
+		t.Fatalf("expected the GitOps failure fired even with the cluster down, got %v", snd.sent)
+	}
+	src.connected[1] = true
+
+	extra.err = errors.New("db down")
+	extra.issues = nil
+	e.Tick(context.Background(), t0.Add(3*time.Minute))
+	if len(snd.sent) != 1 {
+		t.Fatalf("a failed read must not resolve it: %v", snd.sent)
+	}
+
+	extra.err = nil
+	extra.issues = map[int64][]k8s.Issue{}
+	e.Tick(context.Background(), t0.Add(4*time.Minute))
+	if len(snd.sent) != 2 || snd.sent[1].event != EventResolved {
+		t.Fatalf("expected resolved once it syncs again, got %v", snd.sent)
+	}
+}
+
+// Right after a restart the Flux informers are not synced: their problems are
+// missing but not resolved. Once known again, a fixed one is resolved.
+func TestEngineKeepsFluxIssuesWhileUnknown(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	store := &fakeStore{
+		rules:    []Rule{{ID: 1, Name: "flux", Enabled: true, Severities: []string{"warning"}, Reasons: []string{k8s.ReasonFluxNotReady}, Cooldown: time.Hour, NotifyResolved: true, ChannelIDs: []int64{1}}},
+		channels: map[int64]Channel{1: {ID: 1, Name: "hook", Type: TypeWebhook}},
+	}
+	src := &fakeSource{issues: map[int64][]k8s.Issue{}, fluxUnknown: map[int64]bool{}}
+	snd := &fakeSender{}
+	e := newTestEngine(store, src, snd)
+	e.Tick(context.Background(), t0)
+	broken := k8s.Issue{Severity: k8s.SeverityWarning, Kind: "Kustomization", Namespace: "flux-system", Name: "apps", Reason: k8s.ReasonFluxNotReady, Since: t0}
+	src.issues[1] = []k8s.Issue{broken}
+	e.Tick(context.Background(), t0.Add(time.Minute))
+	if len(snd.sent) != 1 || snd.sent[0].event != EventFiring {
+		t.Fatalf("expected firing, got %v", snd.sent)
+	}
+	src.issues[1] = nil
+	src.fluxUnknown[1] = true
+	e.Tick(context.Background(), t0.Add(2*time.Minute))
+	if len(snd.sent) != 1 {
+		t.Fatalf("an unknown Flux state must not resolve: %v", snd.sent)
+	}
+	src.fluxUnknown[1] = false
+	e.Tick(context.Background(), t0.Add(3*time.Minute))
+	if len(snd.sent) != 2 || snd.sent[1].event != EventResolved {
+		t.Fatalf("expected resolved once known, got %v", snd.sent)
+	}
+}
+
+// A disconnected cluster (or one not synced yet after a restart) does not
+// resolve its problems: they are unknown, not fixed.
+func TestEngineDisconnectionDoesNotResolve(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	store := &fakeStore{
+		rules:    []Rule{{ID: 1, Name: "pods", Enabled: true, Severities: []string{"error"}, Kinds: []string{"Pod"}, Cooldown: time.Hour, NotifyResolved: true, ChannelIDs: []int64{1}}},
+		channels: map[int64]Channel{1: {ID: 1, Name: "hook", Type: TypeWebhook}},
+	}
+	src := &fakeSource{issues: map[int64][]k8s.Issue{}, connected: map[int64]bool{1: true}}
+	snd := &fakeSender{}
+	e := newTestEngine(store, src, snd)
+	e.Tick(context.Background(), t0)
+	src.issues[1] = []k8s.Issue{crash(t0)}
+	e.Tick(context.Background(), t0.Add(time.Minute))
+	if len(snd.sent) != 1 {
+		t.Fatalf("expected firing, got %v", snd.sent)
+	}
+	src.connected[1] = false
+	e.Tick(context.Background(), t0.Add(2*time.Minute))
+	if len(snd.sent) != 1 {
+		t.Fatalf("a disconnection must not resolve the pod: %v", snd.sent)
+	}
+	src.connected[1] = true
+	src.issues[1] = nil
+	e.Tick(context.Background(), t0.Add(3*time.Minute))
+	if len(snd.sent) != 2 || snd.sent[1].event != EventResolved {
+		t.Fatalf("expected resolved once connected and gone, got %v", snd.sent)
+	}
+}
+
+// After a restart, the first tick runs before the clusters sync: the
+// restored problems must survive it.
+func TestEngineRestartBeforeSyncKeepsRestored(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	store := &fakeStore{
+		rules:    []Rule{{ID: 1, Name: "pods", Enabled: true, Severities: []string{"error"}, Kinds: []string{"Pod"}, Cooldown: time.Hour, NotifyResolved: true, ChannelIDs: []int64{1}}},
+		channels: map[int64]Channel{1: {ID: 1, Name: "hook", Type: TypeWebhook}},
+	}
+	src := &fakeSource{issues: map[int64][]k8s.Issue{1: {crash(t0)}}, connected: map[int64]bool{1: true}}
+	snd := &fakeSender{}
+	e := newTestEngine(store, src, snd)
+	e.Tick(context.Background(), t0)
+	e.Tick(context.Background(), t0.Add(2*time.Hour)) // past the cooldown: fired
+	if len(snd.sent) != 1 {
+		t.Fatalf("expected firing, got %v", snd.sent)
+	}
+	// Restart: a new engine restores the state; the cluster is not synced yet.
+	e2 := newTestEngine(store, src, snd)
+	if err := e2.Restore(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	src.connected[1] = false
+	e2.Tick(context.Background(), t0.Add(2*time.Hour+10*time.Minute))
+	src.connected[1] = true
+	e2.Tick(context.Background(), t0.Add(2*time.Hour+11*time.Minute))
+	if len(snd.sent) != 1 {
+		t.Fatalf("a restart must not resolve and re-fire: %v", snd.sent)
 	}
 }

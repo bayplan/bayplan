@@ -86,6 +86,10 @@ type clusterConn struct {
 	// flux holds the Flux informers once discovery found its CRDs (see
 	// fluxview.go); nil while the cluster has no Flux.
 	flux atomic.Pointer[fluxState]
+	// fluxChecked: the first Flux discovery answered (found or not). Until
+	// then, and until its informers sync, the absence of Flux problems means
+	// nothing (see FluxIssuesKnown).
+	fluxChecked atomic.Bool
 
 	statusMu      sync.RWMutex
 	synced        bool

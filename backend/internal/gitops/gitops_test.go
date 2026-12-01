@@ -467,3 +467,25 @@ func TestFluxManagedErrorNamesObjectsAndOwners(t *testing.T) {
 		}
 	}
 }
+
+func TestWebhookBranches(t *testing.T) {
+	cases := []struct {
+		body  string
+		want  string
+		known bool
+	}{
+		{`{"ref":"refs/heads/main","after":"abc"}`, "main", true},                                     // GitHub / Gitea
+		{`{"object_kind":"push","ref":"refs/heads/release/1.2"}`, "release/1.2", true},                // GitLab
+		{`{"ref":"refs/tags/v1.0.0"}`, "", true},                                                      // a tag: no branch
+		{`{"push":{"changes":[{"new":{"type":"branch","name":"prod"}},{"new":null}]}}`, "prod", true}, // Bitbucket
+		{`{"push":{"changes":[{"new":{"type":"tag","name":"v1"}}]}}`, "", true},
+		{`{"zen":"Keep it logically awesome.","hook_id":1}`, "", false}, // GitHub ping
+		{`not json`, "", false},
+	}
+	for _, c := range cases {
+		got, known := WebhookBranches([]byte(c.body))
+		if known != c.known || strings.Join(got, ",") != c.want {
+			t.Errorf("%s: got %v known=%v, want %q known=%v", c.body, got, known, c.want, c.known)
+		}
+	}
+}

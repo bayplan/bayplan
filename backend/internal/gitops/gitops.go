@@ -54,6 +54,7 @@ import (
 	"github.com/bayplan/bayplan/internal/crypto"
 	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/netguard"
+	"github.com/bayplan/bayplan/internal/notify"
 	"github.com/bayplan/bayplan/internal/privdir"
 )
 
@@ -500,6 +501,44 @@ func (r *Reconciler) VerifyWebhook(ctx context.Context, id int64, headerToken, s
 	return hmac.Equal([]byte(strings.ToLower(signature)), []byte(want)), nil
 }
 
+// WebhookBranches returns the branches a push webhook's body says were
+// pushed, and whether the body said anything at all. GitHub, GitLab and Gitea
+// send "ref": "refs/heads/<branch>" (a tag is "refs/tags/...": no branch);
+// Bitbucket Cloud sends push.changes[].new {type, name}. A body that says
+// nothing (a ping, another event, an unknown provider) returns known=false and
+// the caller syncs anyway, as before. Pure.
+func WebhookBranches(body []byte) (branches []string, known bool) {
+	var p struct {
+		Ref  *string `json:"ref"`
+		Push *struct {
+			Changes []struct {
+				New *struct {
+					Type string `json:"type"`
+					Name string `json:"name"`
+				} `json:"new"`
+			} `json:"changes"`
+		} `json:"push"`
+	}
+	if json.Unmarshal(body, &p) != nil {
+		return nil, false
+	}
+	if p.Ref != nil {
+		if b, ok := strings.CutPrefix(*p.Ref, "refs/heads/"); ok {
+			return []string{b}, true
+		}
+		return nil, true // a tag or another ref: no branch was pushed
+	}
+	if p.Push != nil {
+		for _, c := range p.Push.Changes {
+			if c.New != nil && c.New.Type == "branch" {
+				branches = append(branches, c.New.Name)
+			}
+		}
+		return branches, true
+	}
+	return nil, false
+}
+
 func hashToken(t string) string {
 	sum := sha256.Sum256([]byte(t))
 	return hex.EncodeToString(sum[:])
@@ -642,6 +681,42 @@ func (r *Reconciler) syncAndRecord(ctx context.Context, id int64, trigger string
 		r.logger.Error("gitops: failed to save sync history", "error", herr)
 	}
 	return res, err
+}
+
+// FailingSources returns, per cluster, the enabled sources whose last sync
+// failed, as problems for the notification engine (Kind GitOpsSource, reason
+// GitOpsSyncFailed). Since is the first failure after the last success, so the
+// rules' minimum duration counts from when it really started failing.
+func (r *Reconciler) FailingSources(ctx context.Context) (map[int64][]k8s.Issue, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT s.cluster_id, s.name, COALESCE(s.last_error, ''),
+		       (SELECT min(g.started_at) FROM gitops_syncs g
+		         WHERE g.source_id = s.id AND g.status = 'error'
+		           AND g.id > COALESCE((SELECT max(h.id) FROM gitops_syncs h WHERE h.source_id = s.id AND h.status = 'synced'), 0))
+		  FROM gitops_sources s
+		 WHERE s.enabled AND s.last_status = 'error'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]k8s.Issue{}
+	for rows.Next() {
+		var clusterID int64
+		var name, lastErr string
+		var since *time.Time
+		if err := rows.Scan(&clusterID, &name, &lastErr, &since); err != nil {
+			return nil, err
+		}
+		if len(lastErr) > 300 {
+			lastErr = lastErr[:300] + "…"
+		}
+		is := k8s.Issue{Severity: k8s.SeverityWarning, Kind: notify.KindGitOpsSource, Name: name, Reason: notify.ReasonGitOpsSyncFailed, Detail: lastErr}
+		if since != nil {
+			is.Since = *since
+		}
+		out[clusterID] = append(out[clusterID], is)
+	}
+	return out, rows.Err()
 }
 
 // historyKeep is how many syncs are kept per source.

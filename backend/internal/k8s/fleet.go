@@ -2,6 +2,7 @@ package k8s
 
 import (
 	"errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sort"
 	"time"
 
@@ -158,8 +159,71 @@ func (conn *clusterConn) collectIssues(now time.Time) ([]Issue, map[string]Resou
 		counts["nodes"] = c
 		nodeList = nodes
 	}
+	issues = append(issues, conn.fluxIssues()...)
 
 	return issues, counts, nodeList
+}
+
+// fluxIssues reports the Flux objects that are failing: Ready=False and not
+// suspended (a suspended one is paused on purpose). A failing Kustomization or
+// HelmRelease means Git is no longer reaching the cluster, which nothing else
+// in "needs attention" would show: the workloads keep running the old version.
+func (conn *clusterConn) fluxIssues() []Issue {
+	st := conn.flux.Load()
+	if st == nil {
+		return nil
+	}
+	var out []Issue
+	for _, k := range fluxKinds {
+		inf, ok := st.informers[k.Resource]
+		if !ok || !inf.HasSynced() {
+			continue
+		}
+		for _, obj := range inf.GetStore().List() {
+			u, ok := obj.(*unstructured.Unstructured)
+			if !ok {
+				continue
+			}
+			if is := FluxIssue(k, u); is != nil {
+				out = append(out, *is)
+			}
+		}
+	}
+	return out
+}
+
+// ReasonFluxNotReady is the reason of a failing Flux object.
+const ReasonFluxNotReady = "FluxNotReady"
+
+// FluxIssue returns the issue of a Flux object, or nil if it is healthy,
+// still reconciling (Unknown) or suspended. Since is when Ready turned False.
+// Pure (fluxview_test.go).
+func FluxIssue(k fluxKind, u *unstructured.Unstructured) *Issue {
+	r := SummarizeFlux(k, u)
+	if r.Ready != "False" || r.Suspended {
+		return nil
+	}
+	detail := r.Message
+	if r.Reason != "" {
+		detail = r.Reason + ": " + detail
+	}
+	if len(detail) > 300 {
+		detail = detail[:300] + "…"
+	}
+	is := &Issue{Severity: SeverityWarning, Kind: k.Kind, Namespace: u.GetNamespace(), Name: u.GetName(), Reason: ReasonFluxNotReady, Detail: detail}
+	conds, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
+	for _, c := range conds {
+		m, ok := c.(map[string]any)
+		if !ok || m["type"] != "Ready" {
+			continue
+		}
+		if ts, ok := m["lastTransitionTime"].(string); ok {
+			if t, err := time.Parse(time.RFC3339, ts); err == nil {
+				is.Since = t
+			}
+		}
+	}
+	return is
 }
 
 func (m *Manager) clusterAttention(id int64, name string, now time.Time) ClusterAttention {

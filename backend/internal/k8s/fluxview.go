@@ -168,6 +168,7 @@ func (m *Manager) fluxLoop(conn *clusterConn) {
 			m.logger.Debug("k8s: flux discovery failed", "cluster", conn.displayName, "error", err)
 			return false
 		}
+		defer conn.fluxChecked.Store(true)
 		if len(gvrs) == 0 {
 			return false
 		}
@@ -222,6 +223,27 @@ func (m *Manager) startFluxInformers(conn *clusterConn, gvrs map[string]schema.G
 	}
 	conn.flux.Store(st)
 	factory.Start(conn.stopCh)
+}
+
+// FluxIssuesKnown says whether the Flux problems of a cluster can be trusted:
+// the first discovery answered and, where Flux runs, its informers synced.
+// Right after a restart they cannot, and the notification engine must not take
+// "no Flux problems yet" for "all resolved".
+func (m *Manager) FluxIssuesKnown(id int64) bool {
+	conn, err := m.getConn(id)
+	if err != nil || !conn.fluxChecked.Load() {
+		return false
+	}
+	st := conn.flux.Load()
+	if st == nil {
+		return true
+	}
+	for _, inf := range st.informers {
+		if !inf.HasSynced() {
+			return false
+		}
+	}
+	return true
 }
 
 // FluxInstalled says whether Flux was detected in the cluster. It drives the
