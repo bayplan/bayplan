@@ -331,7 +331,7 @@
     "createdTitle": "Source \"{{name}}\" created",
     "webhookHint": "To sync on push, configure this webhook in the git provider: in GitLab set the token as “Secret token”; in GitHub/Gitea/Bitbucket as “Secret” (HMAC body signature). It never goes in the URL. The token is shown only now: save it.",
     "webhookSecret": "Secret ({{headers}})",
-    "webhookTokenHidden": "The token was shown only when the source was created.",
+    "webhookTokenHidden": "The token is only shown when it is generated; if it was lost, generate a new one from the row menu.",
     "empty": "No GitOps sources in this cluster.",
     "error": "The operation failed",
     "authType": "Authentication",
@@ -343,7 +343,17 @@
     "prune": "Prune",
     "pruneHint": "Prune: applied objects carry the bayplan.io/gitops-source label and, after each successful sync, those carrying it that are no longer in the repo are deleted from the cluster.",
     "lastPruned": "Deleted in last sync",
-    "pruned": "deleted"
+    "pruned": "deleted",
+    "edit": "Edit",
+    "editTitle": "Edit source \"{{name}}\"",
+    "save": "Save and sync",
+    "nameLocked": "The name cannot be changed: it is the identity the cluster sees.",
+    "keepSecret": "Leave it empty to keep the stored one.",
+    "clearToken": "Remove the stored token (public repository)",
+    "pruneAdminOnly": "Only a cluster admin can enable it or edit a source that has it.",
+    "rotateWebhook": "New webhook token",
+    "confirmRotateWebhook": "Generate a new webhook token for \"{{name}}\"? The current one stops working at once: update it in the git provider.",
+    "rotatedTitle": "New webhook token for \"{{name}}\""
   },
   "docker": {
     "containers": "Containers",

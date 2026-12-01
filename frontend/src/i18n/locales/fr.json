@@ -331,7 +331,7 @@
     "createdTitle": "Source « {{name}} » créée",
     "webhookHint": "Pour synchroniser à chaque push, configurez ce webhook chez le fournisseur git : dans GitLab, mettez le token en « Secret token » ; dans GitHub/Gitea/Bitbucket en « Secret » (signature HMAC du corps). Il ne va jamais dans l'URL. Le token n'est affiché que maintenant : conservez-le.",
     "webhookSecret": "Secret ({{headers}})",
-    "webhookTokenHidden": "Le token n'a été affiché qu'à la création de la source.",
+    "webhookTokenHidden": "Le jeton n'est affiché qu'à sa génération ; s'il a été perdu, générez-en un nouveau depuis le menu de la ligne.",
     "empty": "Aucune source GitOps dans ce cluster.",
     "error": "L'opération a échoué",
     "authType": "Authentification",
@@ -343,7 +343,17 @@
     "prune": "Prune",
     "pruneHint": "Prune : les objets appliqués portent le label bayplan.io/gitops-source et, après chaque synchronisation réussie, ceux qui le portent et ne sont plus dans le dépôt sont supprimés du cluster.",
     "lastPruned": "Supprimés lors de la dernière synchronisation",
-    "pruned": "supprimés"
+    "pruned": "supprimés",
+    "edit": "Modifier",
+    "editTitle": "Modifier la source « {{name}} »",
+    "save": "Enregistrer et synchroniser",
+    "nameLocked": "Le nom ne peut pas être modifié : c'est l'identité que voit le cluster.",
+    "keepSecret": "Laissez vide pour conserver la valeur enregistrée.",
+    "clearToken": "Supprimer le jeton enregistré (dépôt public)",
+    "pruneAdminOnly": "Seul un admin du cluster peut l'activer ou modifier une source qui l'utilise.",
+    "rotateWebhook": "Nouveau jeton de webhook",
+    "confirmRotateWebhook": "Générer un nouveau jeton de webhook pour « {{name}} » ? L'actuel cesse de fonctionner immédiatement : mettez-le à jour chez le fournisseur git.",
+    "rotatedTitle": "Nouveau jeton de webhook pour « {{name}} »"
   },
   "docker": {
     "containers": "Conteneurs",

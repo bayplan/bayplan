@@ -6,6 +6,13 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- GitOps: edit a source in place (repository, branch, path, namespace, interval, credential,
+  Kustomize and prune) keeping its webhook URL, token and managed objects. Editing a source
+  with prune, or enabling it, requires cluster admin.
+- GitOps: generate a new webhook token for a source (the old one stops working at once).
+
 ### Fixed
 
 - GitOps: a YAML file that looks like a manifest but does not parse is no longer skipped

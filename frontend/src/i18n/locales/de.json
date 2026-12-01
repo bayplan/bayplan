@@ -331,7 +331,7 @@
     "createdTitle": "Quelle „{{name}}“ erstellt",
     "webhookHint": "Um bei jedem Push zu synchronisieren, richte diesen Webhook beim Git-Anbieter ein: in GitLab das Token als „Secret token“; in GitHub/Gitea/Bitbucket als „Secret“ (HMAC-Signatur des Bodys). Es kommt nie in die URL. Das Token wird nur jetzt angezeigt: speichere es.",
     "webhookSecret": "Secret ({{headers}})",
-    "webhookTokenHidden": "Das Token wurde nur beim Erstellen der Quelle angezeigt.",
+    "webhookTokenHidden": "Der Token wird nur beim Erzeugen angezeigt; falls er verloren ging, erzeuge im Zeilenmenü einen neuen.",
     "empty": "Keine GitOps-Quellen in diesem Cluster.",
     "error": "Die Operation ist fehlgeschlagen",
     "authType": "Authentifizierung",
@@ -343,7 +343,17 @@
     "prune": "Prune",
     "pruneHint": "Prune: angewendete Objekte tragen das Label bayplan.io/gitops-source, und nach jeder erfolgreichen Synchronisation werden die damit markierten Objekte, die nicht mehr im Repo sind, aus dem Cluster gelöscht.",
     "lastPruned": "In der letzten Synchronisation gelöscht",
-    "pruned": "gelöscht"
+    "pruned": "gelöscht",
+    "edit": "Bearbeiten",
+    "editTitle": "Quelle \"{{name}}\" bearbeiten",
+    "save": "Speichern und synchronisieren",
+    "nameLocked": "Der Name kann nicht geändert werden: Er ist die Identität, die der Cluster sieht.",
+    "keepSecret": "Leer lassen, um den gespeicherten Wert zu behalten.",
+    "clearToken": "Gespeicherten Token entfernen (öffentliches Repository)",
+    "pruneAdminOnly": "Nur ein Cluster-Admin kann es aktivieren oder eine Quelle damit bearbeiten.",
+    "rotateWebhook": "Neuer Webhook-Token",
+    "confirmRotateWebhook": "Neuen Webhook-Token für \"{{name}}\" erzeugen? Der aktuelle funktioniert sofort nicht mehr: Aktualisiere ihn beim Git-Anbieter.",
+    "rotatedTitle": "Neuer Webhook-Token für \"{{name}}\""
   },
   "docker": {
     "containers": "Container",

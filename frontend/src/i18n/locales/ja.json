@@ -331,7 +331,7 @@
     "createdTitle": "ソース「{{name}}」を作成しました",
     "webhookHint": "プッシュ時に同期するには、git プロバイダーにこの webhook を設定してください。GitLab ではトークンを「Secret token」に、GitHub/Gitea/Bitbucket では「Secret」（本文の HMAC 署名）に設定します。トークンが URL に含まれることはありません。トークンは今回しか表示されないため、必ず保存してください。",
     "webhookSecret": "シークレット（{{headers}}）",
-    "webhookTokenHidden": "トークンはソースの作成時にのみ表示されました。",
+    "webhookTokenHidden": "トークンは生成時にのみ表示されます。紛失した場合は行メニューから新しく生成してください。",
     "empty": "このクラスターに GitOps ソースはありません。",
     "error": "操作に失敗しました",
     "authType": "認証",
@@ -343,7 +343,17 @@
     "prune": "Prune",
     "pruneHint": "Prune：適用したオブジェクトに bayplan.io/gitops-source ラベルを付け、同期が成功するたびに、そのラベルを持ちリポジトリにもう存在しないものをクラスターから削除します。",
     "lastPruned": "最終同期で削除",
-    "pruned": "削除済み"
+    "pruned": "削除済み",
+    "edit": "編集",
+    "editTitle": "ソース「{{name}}」を編集",
+    "save": "保存して同期",
+    "nameLocked": "名前は変更できません。クラスターから見た識別子です。",
+    "keepSecret": "保存済みの値を使う場合は空のままにしてください。",
+    "clearToken": "保存済みのトークンを削除(公開リポジトリ)",
+    "pruneAdminOnly": "有効化や、これを使うソースの編集はクラスター管理者のみ可能です。",
+    "rotateWebhook": "新しい Webhook トークン",
+    "confirmRotateWebhook": "「{{name}}」の新しい Webhook トークンを生成しますか?現在のトークンは直ちに無効になります。Git プロバイダー側も更新してください。",
+    "rotatedTitle": "「{{name}}」の新しい Webhook トークン"
   },
   "docker": {
     "containers": "コンテナ",

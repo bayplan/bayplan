@@ -306,3 +306,28 @@ func TestSyncRepeatsWhenRequestedWhileRunning(t *testing.T) {
 		t.Fatal("state not cleaned up")
 	}
 }
+
+// The stored credential is only reused against the same host: otherwise an
+// editor could point the source at their own server and receive it.
+func TestSameRepoHost(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"https://git.example/o/r.git", "https://git.example/o/other.git", true},
+		{"https://git.example/o/r.git", "https://GIT.example/o/r.git", true},
+		{"https://git.example/o/r.git", "http://git.example/o/r.git", false},
+		{"https://git.example/o/r.git", "https://evil.example/o/r.git", false},
+		{"https://git.example/o/r.git", "https://git.example:8443/o/r.git", false},
+		{"https://git.example/o/r.git", "https://git.example@evil.example/o/r.git", false},
+		{"git@git.example:o/r.git", "ssh://git@git.example/o/r.git", true},
+		{"git@git.example:o/r.git", "git@evil.example:o/r.git", false},
+		{"git@git.example:o/r.git", "ssh://git@git.example:2222/o/r.git", false},
+		{"not a url", "not a url", false},
+	}
+	for _, c := range cases {
+		if got := sameRepoHost(c.a, c.b); got != c.want {
+			t.Errorf("sameRepoHost(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}

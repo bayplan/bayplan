@@ -344,6 +344,8 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("GET /api/clusters/{id}/gitops", requireClusterRead(d.GitOps.List))
 		mux.Handle("POST /api/clusters/{id}/gitops", requireClusterEditorMutation(d.GitOps.Create))
 		mux.Handle("PATCH /api/clusters/{id}/gitops/{sid}", requireClusterEditorMutation(d.GitOps.SetEnabled))
+		mux.Handle("PUT /api/clusters/{id}/gitops/{sid}", requireClusterEditorMutation(d.GitOps.Update))
+		mux.Handle("POST /api/clusters/{id}/gitops/{sid}/webhook-token", requireClusterEditorMutation(d.GitOps.RotateWebhookToken))
 		mux.Handle("POST /api/clusters/{id}/gitops/{sid}/sync", requireClusterEditorMutation(d.GitOps.Sync))
 		mux.Handle("DELETE /api/clusters/{id}/gitops/{sid}", requireClusterAdminMutation(d.GitOps.Delete))
 		// No session or CSRF: the git provider calls it; it authenticates the source's token.

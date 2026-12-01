@@ -42,7 +42,13 @@ export interface CreateGitSourcePayload {
   kustomize?: boolean
 }
 
-/** The webhook token is only returned on creation: afterwards only its hash exists. */
+/**
+ * Editing keeps the id (webhook URL, token and prune label). The name is not
+ * editable; an empty token or sshKnownHosts keeps the stored value.
+ */
+export type UpdateGitSourcePayload = Omit<CreateGitSourcePayload, 'name'> & { clearToken?: boolean }
+
+/** The webhook token is only returned when it is generated: afterwards only its hash exists. */
 export interface CreatedGitSource extends GitSource {
   webhookToken: string
   webhookPath: string
@@ -52,6 +58,7 @@ export interface SyncResult {
   commit: string
   applied: ApplyResult[]
   pruned?: { kind: string; namespace?: string; name: string }[]
+  invalidFiles?: { path: string; error: string }[]
   skipped: boolean
 }
 
@@ -61,6 +68,15 @@ export function listGitSources(clusterId: number) {
 
 export function createGitSource(clusterId: number, payload: CreateGitSourcePayload) {
   return api.post<CreatedGitSource>(`/clusters/${clusterId}/gitops`, payload).then((r) => r.data)
+}
+
+export function updateGitSource(clusterId: number, id: number, payload: UpdateGitSourcePayload) {
+  return api.put<GitSource>(`/clusters/${clusterId}/gitops/${id}`, payload).then((r) => r.data)
+}
+
+/** Replaces the webhook token; the old one stops working at once. */
+export function rotateWebhookToken(clusterId: number, id: number) {
+  return api.post<CreatedGitSource>(`/clusters/${clusterId}/gitops/${id}/webhook-token`).then((r) => r.data)
 }
 
 export function setGitSourceEnabled(clusterId: number, id: number, enabled: boolean) {

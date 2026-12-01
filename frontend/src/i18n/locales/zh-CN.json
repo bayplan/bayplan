@@ -331,7 +331,7 @@
     "createdTitle": "来源“{{name}}”已创建",
     "webhookHint": "要在推送时同步，请在 git 提供商配置此 webhook：GitLab 中将令牌填入“Secret token”；GitHub/Gitea/Bitbucket 中填入“Secret”（HMAC 请求体签名）。令牌绝不会出现在 URL 中。令牌仅显示这一次：请妥善保存。",
     "webhookSecret": "密钥（{{headers}}）",
-    "webhookTokenHidden": "令牌仅在创建来源时显示过一次。",
+    "webhookTokenHidden": "令牌仅在生成时显示；如已丢失，请从行菜单生成新的令牌。",
     "empty": "此集群没有 GitOps 来源。",
     "error": "操作失败",
     "authType": "认证方式",
@@ -343,7 +343,17 @@
     "prune": "清理",
     "pruneHint": "清理：已应用的对象带有 bayplan.io/gitops-source 标签；每次成功同步后，带此标签但已不在仓库中的对象会从集群中删除。",
     "lastPruned": "最近一次同步删除",
-    "pruned": "已删除"
+    "pruned": "已删除",
+    "edit": "编辑",
+    "editTitle": "编辑源“{{name}}”",
+    "save": "保存并同步",
+    "nameLocked": "名称不可更改：它是集群看到的身份标识。",
+    "keepSecret": "留空则保留已保存的值。",
+    "clearToken": "删除已保存的令牌（公开仓库）",
+    "pruneAdminOnly": "只有集群管理员可以启用它或编辑启用了它的源。",
+    "rotateWebhook": "新的 Webhook 令牌",
+    "confirmRotateWebhook": "为“{{name}}”生成新的 Webhook 令牌？当前令牌将立即失效：请在 Git 提供方处更新。",
+    "rotatedTitle": "“{{name}}”的新 Webhook 令牌"
   },
   "docker": {
     "containers": "容器",

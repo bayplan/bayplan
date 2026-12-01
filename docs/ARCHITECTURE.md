@@ -911,6 +911,19 @@ Only one sync per source runs at a time; a request that arrives during one (a we
 scheduled sync) returns `skipped` and the running sync repeats once at the end, so a pushed commit
 is never left waiting for the next interval. The manual sync is detached from the request's
 cancellation (closing the tab must not cut an apply or a prune halfway).
+**Editing** (`PUT .../gitops/{sid}`, full replacement of the editable fields) keeps the id, so
+the webhook URL, its token and the prune label do not change and nothing is left orphaned. The
+name is not editable (it is the identity `bayplan:gitops:<name>`). The credential and
+`ssh_known_hosts` are never sent to the client: empty means "keep the stored one", `clearToken`
+drops an HTTPS token, and switching the auth type drops the old credential (an HTTPS token is not
+an SSH key), so SSH then needs a new key. The stored credential (and `ssh_known_hosts`) is only
+reused against the same scheme + host (`sameRepoHost`): otherwise an editor who never saw the
+token could point the source at their own server and receive it on the next sync, or downgrade
+https to http and expose it; changing the host requires entering the credential again. Editing a source that has prune, or enabling it,
+requires admin on the cluster: pointing a prune source at another repo or path would delete
+everything it deployed. The audit entry records old -> new values, and only "changed" for the
+credential. `POST .../gitops/{sid}/webhook-token` (editor) replaces the webhook token and shows
+it once; the old one stops working at once.
 Triggers: interval, `POST .../sync` (manual, synchronous) and `POST /api/gitops/webhook/{id}` (no
 session; authenticates with the per-source token in the `X-Webhook-Token`/`X-Gitlab-Token`
 header, or with the HMAC-SHA256 signature of the body `X-Hub-Signature-256` using the token as
