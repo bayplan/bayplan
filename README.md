@@ -320,7 +320,7 @@ binary. If you prefer the steps by hand:
 ```bash
 docker run -d --name bayplan-db \
   -e POSTGRES_USER=bayplan -e POSTGRES_PASSWORD=devlocal -e POSTGRES_DB=bayplan \
-  -p 5432:5432 postgres:18.6-alpine3.24
+  -p 5432:5432 postgres:18.7-alpine3.24
 
 cat > .env.dev <<EOF
 DATABASE_URL=postgres://bayplan:devlocal@localhost:5432/bayplan?sslmode=disable

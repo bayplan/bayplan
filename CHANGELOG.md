@@ -6,6 +6,8 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-01
+
 ### Security
 
 - Server image: Alpine packages upgraded at build time, which brings libxml2 2.13.9-r5
@@ -18,7 +20,7 @@ All published versions are listed here. The format follows
 - Backend and agent: Go dependencies updated (client-go 0.37.3, goose 3.30.2, AWS SDK).
 - Frontend: npm dependencies updated (vite 8.4, react-router-dom 7.18.7, TanStack Query,
   lucide-react and others).
-- Compose: PostgreSQL 18.7. CI: cosign-installer 4.1.4.
+- PostgreSQL 18.7 (chart, Compose and Quadlet). CI: cosign-installer 4.1.4.
 
 ## [0.1.3] - 2026-11-20
 
