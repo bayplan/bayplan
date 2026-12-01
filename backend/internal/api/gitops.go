@@ -266,13 +266,15 @@ func (h *GitOpsHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 // Sync: manual, synchronous sync (cloning a small repo takes seconds; the UI
-// shows the result directly).
+// shows the result directly). The sync does not use the request's
+// cancellation: closing the tab or a proxy timeout must not cut an apply (or a
+// prune) halfway; the clone keeps its own timeout.
 func (h *GitOpsHandler) Sync(w http.ResponseWriter, r *http.Request) {
 	src, ok := h.sourceFor(w, r)
 	if !ok {
 		return
 	}
-	res, err := h.Rec.Sync(r.Context(), src.ID, "manual")
+	res, err := h.Rec.Sync(context.WithoutCancel(r.Context()), src.ID, "manual")
 	h.audit(r, "gitops.sync", src.ClusterID, src.Name, err, map[string]any{"commit": res.Commit, "objects": len(res.Applied)})
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")

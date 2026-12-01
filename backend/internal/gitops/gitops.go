@@ -2,11 +2,12 @@
 // (depth 1) the branch, reads the YAML files under the path and applies them
 // with server-side apply through k8s.Manager.Apply, with an identity of its own
 // per source (bayplan:gitops:<name>) and the editors group. It is "lightweight"
-// GitOps: periodic or by webhook, without prune or
-// health.
+// GitOps: periodic or by webhook, with optional prune and without health or
+// sync waves.
 package gitops
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -17,8 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/bayplan/bayplan/internal/netguard"
-	"github.com/bayplan/bayplan/internal/privdir"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -43,6 +43,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/ssh"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/kustomize/api/krusty"
 	"sigs.k8s.io/kustomize/api/types"
 	"sigs.k8s.io/kustomize/kyaml/filesys"
@@ -50,6 +51,8 @@ import (
 
 	"github.com/bayplan/bayplan/internal/crypto"
 	"github.com/bayplan/bayplan/internal/k8s"
+	"github.com/bayplan/bayplan/internal/netguard"
+	"github.com/bayplan/bayplan/internal/privdir"
 )
 
 var ErrSourceNotFound = errors.New("gitops: source not found")
@@ -110,6 +113,13 @@ type Reconciler struct {
 	mu      sync.Mutex
 	loops   map[int64]chan struct{} // stop channel per source
 	running map[int64]bool          // sync in progress per source
+	// pending marks a source that was asked to sync while a sync was already
+	// running: the running one repeats once at the end, so a webhook for a new
+	// commit is not lost until the next interval (which may be 24 h away).
+	pending map[int64]bool
+
+	// syncFn replaces syncAndRecord in the tests (nil in production).
+	syncFn func(ctx context.Context, id int64, trigger string) (SyncResult, error)
 }
 
 func NewReconciler(pool *pgxpool.Pool, keyring *crypto.Keyring, mgr *k8s.Manager, logger *slog.Logger) (*Reconciler, error) {
@@ -118,7 +128,7 @@ func NewReconciler(pool *pgxpool.Pool, keyring *crypto.Keyring, mgr *k8s.Manager
 	if err := privdir.Ensure(dir); err != nil {
 		return nil, fmt.Errorf("gitops: %w", err)
 	}
-	return &Reconciler{pool: pool, keyring: keyring, k8s: mgr, logger: logger, workDir: dir, base: context.Background(), loops: map[int64]chan struct{}{}, running: map[int64]bool{}}, nil
+	return &Reconciler{pool: pool, keyring: keyring, k8s: mgr, logger: logger, workDir: dir, base: context.Background(), loops: map[int64]chan struct{}{}, running: map[int64]bool{}, pending: map[int64]bool{}}, nil
 }
 
 const sourceColumns = `id, cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, auth_type, ssh_known_hosts, prune, kustomize, last_pruned,
@@ -375,25 +385,52 @@ type SyncResult struct {
 	Commit  string            `json:"commit"`
 	Applied []k8s.ApplyResult `json:"applied"`
 	Pruned  []k8s.ObjectRef   `json:"pruned,omitempty"`
-	Skipped bool              `json:"skipped"` // a sync was already in progress
+	// InvalidFiles are the YAML files that look like manifests but could not
+	// be parsed: they are not applied and they make the sync fail.
+	InvalidFiles []InvalidFile `json:"invalidFiles,omitempty"`
+	Skipped      bool          `json:"skipped"` // a sync was already in progress; it will run again when it ends
+}
+
+// InvalidFile is a repo file that looks like a manifest but does not parse.
+type InvalidFile struct {
+	Path  string `json:"path"`
+	Error string `json:"error"`
 }
 
 // Sync clones, applies and persists the result. trigger is informational
-// (schedule | webhook | manual). Only one sync per source at a time.
+// (schedule | webhook | manual). Only one sync per source at a time: a call
+// that arrives while another is running returns Skipped and the running one
+// repeats once at the end, so the newest commit is always applied.
 func (r *Reconciler) Sync(ctx context.Context, id int64, trigger string) (SyncResult, error) {
 	r.mu.Lock()
 	if r.running[id] {
+		r.pending[id] = true
 		r.mu.Unlock()
 		return SyncResult{Skipped: true}, nil
 	}
 	r.running[id] = true
 	r.mu.Unlock()
-	defer func() {
+	for {
+		run := r.syncAndRecord
+		if r.syncFn != nil {
+			run = r.syncFn
+		}
+		res, err := run(ctx, id, trigger)
 		r.mu.Lock()
+		if r.pending[id] && ctx.Err() == nil {
+			delete(r.pending, id)
+			r.mu.Unlock()
+			trigger = "pending"
+			continue
+		}
+		delete(r.pending, id)
 		delete(r.running, id)
 		r.mu.Unlock()
-	}()
+		return res, err
+	}
+}
 
+func (r *Reconciler) syncAndRecord(ctx context.Context, id int64, trigger string) (SyncResult, error) {
 	s, err := r.Get(ctx, id)
 	if err != nil {
 		return SyncResult{}, err
@@ -458,15 +495,19 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 	commit := head.Hash().String()
 
 	var objs []*unstructured.Unstructured
+	var invalid []InvalidFile
 	if s.Kustomize {
 		objs, err = buildKustomize(dir, s.Path)
 	} else {
-		objs, err = loadManifests(dir, s.Path)
+		objs, invalid, err = loadManifests(dir, s.Path)
 	}
 	if err != nil {
 		return SyncResult{Commit: commit}, err
 	}
 	if len(objs) == 0 {
+		if len(invalid) > 0 {
+			return SyncResult{Commit: commit, InvalidFiles: invalid}, invalidFilesError(invalid, false)
+		}
 		return SyncResult{Commit: commit}, fmt.Errorf("no YAML manifests in %q", s.Path)
 	}
 	labelObjects(objs, s.ID)
@@ -475,7 +516,14 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 	if err != nil {
 		return SyncResult{Commit: commit, Applied: applied}, err
 	}
-	res := SyncResult{Commit: commit, Applied: applied}
+	res := SyncResult{Commit: commit, Applied: applied, InvalidFiles: invalid}
+	// A broken manifest is not applied, so its objects are missing from
+	// `applied`: pruning now would DELETE them from the cluster because of a
+	// typo. The valid files are still applied, but the sync fails and does not
+	// prune until the repo is fixed.
+	if len(invalid) > 0 {
+		return res, invalidFilesError(invalid, s.Prune)
+	}
 	if !s.Prune {
 		return res, nil
 	}
@@ -659,13 +707,67 @@ func buildKustomize(root, sub string) ([]*unstructured.Unstructured, error) {
 	return k8s.ParseManifests(string(out))
 }
 
+// invalidFilesError describes the files that could not be parsed (only the
+// first few: the message ends up in last_error and in the UI).
+func invalidFilesError(invalid []InvalidFile, prune bool) error {
+	const maxListed = 5
+	var parts []string
+	for i, f := range invalid {
+		if i == maxListed {
+			parts = append(parts, fmt.Sprintf("and %d more", len(invalid)-maxListed))
+			break
+		}
+		parts = append(parts, f.Path+": "+f.Error)
+	}
+	msg := fmt.Sprintf("%d YAML file(s) look like manifests but could not be parsed and were not applied: %s", len(invalid), strings.Join(parts, "; "))
+	if prune {
+		msg += "; prune skipped so their objects are not deleted"
+	}
+	return errors.New(msg)
+}
+
+// looksLikeManifest reports whether some document of a YAML file has
+// apiVersion or kind, i.e. whether it is meant to be a manifest (a broken one,
+// if ParseManifests rejected it) rather than values.yaml or a CI config. A
+// kustomization is not a manifest. A syntax error is returned as is: the file
+// cannot be classified, and the caller treats it as a broken manifest.
+func looksLikeManifest(data []byte) (bool, error) {
+	dec := utilyaml.NewYAMLOrJSONDecoder(bytes.NewReader(data), 4096)
+	for {
+		var doc any
+		err := dec.Decode(&doc)
+		if errors.Is(err, io.EOF) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		m, ok := doc.(map[string]any)
+		if !ok {
+			continue
+		}
+		apiVersion, _ := m["apiVersion"].(string)
+		kind, _ := m["kind"].(string)
+		if strings.HasPrefix(apiVersion, "kustomize.config.k8s.io/") {
+			continue
+		}
+		if apiVersion != "" || kind != "" {
+			return true, nil
+		}
+	}
+}
+
 // loadManifests reads every *.yaml / *.yml under path (recursive, stable
 // order by name) and parses them with the same function as the YAML editor.
-// Hidden files and directories such as .git are skipped.
-func loadManifests(root, sub string) ([]*unstructured.Unstructured, error) {
+// Hidden files and directories such as .git are skipped. YAML that is not a
+// manifest (values.yaml, CI config) is ignored; a file that looks like a
+// manifest but does not parse (syntax error, missing metadata.name...) is
+// returned in invalid instead of being silently dropped: with prune, a
+// dropped file would mean deleting its objects.
+func loadManifests(root, sub string) (out []*unstructured.Unstructured, invalid []InvalidFile, err error) {
 	base, err := resolveInside(root, sub)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var files []string
 	err = filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
@@ -692,29 +794,31 @@ func loadManifests(root, sub string) ([]*unstructured.Unstructured, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to read %q: %w", sub, err)
+		return nil, nil, fmt.Errorf("failed to read %q: %w", sub, err)
 	}
 	sort.Strings(files)
 	var total int64
-	var out []*unstructured.Unstructured
 	for _, f := range files {
 		data, err := os.ReadFile(f)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		total += int64(len(data))
 		if total > maxManifestBytes {
-			return nil, fmt.Errorf("%w: too many manifests (more than %d MiB)", k8s.ErrInvalidManifest, maxManifestBytes>>20)
+			return nil, nil, fmt.Errorf("%w: too many manifests (more than %d MiB)", k8s.ErrInvalidManifest, maxManifestBytes>>20)
 		}
-		// A YAML file that is not a manifest (values.yaml, CI config) is
-		// ignored instead of aborting the whole sync.
-		objs, err := k8s.ParseManifests(string(data))
-		if err != nil {
+		objs, perr := k8s.ParseManifests(string(data))
+		if perr != nil {
+			if manifest, cerr := looksLikeManifest(data); cerr == nil && !manifest {
+				continue // values.yaml, CI config, empty file
+			}
+			rel, _ := filepath.Rel(base, f)
+			invalid = append(invalid, InvalidFile{Path: filepath.ToSlash(rel), Error: perr.Error()})
 			continue
 		}
 		out = append(out, objs...)
 	}
-	return out, nil
+	return out, invalid, nil
 }
 
 // rejectRemoteKustomize walks the kustomizations from dir and rejects every
