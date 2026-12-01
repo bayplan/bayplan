@@ -13,6 +13,8 @@ All published versions are listed here. The format follows
   notified with the usual rules, cooldown and "resolved". Failing Flux objects also show in
   "needs attention".
 - GitOps webhooks ignore pushes to other branches and tags instead of cloning for nothing.
+- GitOps commit status: a source can show each sync's result next to the commit in GitHub,
+  GitLab, Gitea/Forgejo or Bitbucket Cloud, using its HTTPS token.
 - GitOps sync history: the last 100 syncs of each source with trigger, commit, status, error and
   what each one applied, pruned, kept out of the prune (with the reason) or could not parse, in
   the source's detail and at `GET /api/clusters/{id}/gitops/{sid}/syncs`.

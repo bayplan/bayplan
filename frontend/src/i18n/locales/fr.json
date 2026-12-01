@@ -375,7 +375,11 @@
       "untracked": "son annotation de suivi ne correspond pas",
       "disabled": "bayplan.io/prune: disabled",
       "protected": "type protégé (nécessite bayplan.io/prune: enabled)"
-    }
+    },
+    "commitStatus": "Statut du commit",
+    "commitStatusOff": "Désactivé",
+    "commitStatusHint": "Affiche le résultat de chaque synchronisation à côté du commit dans GitHub, GitLab, Gitea ou Bitbucket. Le jeton doit pouvoir écrire des statuts de commit ; le détail des erreurs reste dans Bayplan.",
+    "commitStatusFailed": "Impossible de signaler le statut du commit :"
   },
   "docker": {
     "containers": "Conteneurs",

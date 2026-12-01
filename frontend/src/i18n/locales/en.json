@@ -375,7 +375,11 @@
       "untracked": "its tracking annotation does not match",
       "disabled": "bayplan.io/prune: disabled",
       "protected": "protected kind (needs bayplan.io/prune: enabled)"
-    }
+    },
+    "commitStatus": "Commit status",
+    "commitStatusOff": "Off",
+    "commitStatusHint": "Shows each sync's result next to the commit in GitHub, GitLab, Gitea or Bitbucket. The token needs permission to write commit statuses; the error details stay in Bayplan.",
+    "commitStatusFailed": "Could not report the commit status:"
   },
   "docker": {
     "containers": "Containers",

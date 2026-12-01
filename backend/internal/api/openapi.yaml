@@ -2532,6 +2532,11 @@ paths:
                 prune: {type: boolean}
                 kustomize: {type: boolean}
                 applyAsAdmin: {type: boolean}
+                commitStatus:
+                  type: string
+                  enum: ['', github, gitlab, gitea, bitbucket]
+                  description: Report each sync's result as a commit status in the git host, with the source's
+                    HTTPS token (it needs permission to write commit statuses). Empty turns it off.
       parameters:
       - name: id
         in: path

@@ -989,6 +989,17 @@ it once; the old one stops working at once.
 A push webhook for **another branch** (or a tag) is answered 202 `{"ignored": …}` without cloning:
 `WebhookBranches` reads `ref` (GitHub, GitLab, Gitea) or `push.changes[].new` (Bitbucket); a body
 that says nothing (a ping, another event) syncs, as before.
+**Commit status** (`commit_status`, migration `0035`; off by default): a source can report each
+sync's result on the commit in the git host (GitHub incl. Enterprise, GitLab, Gitea/Forgejo,
+Bitbucket Cloud) with its own HTTPS token, which then needs permission to write commit statuses.
+The context is `bayplan/<cluster>/<source>` and the link the panel's public URL. The API host is
+always the repository's host, except `api.github.com` / `api.bitbucket.org` for github.com /
+bitbucket.org, and redirects are not followed, so the token never reaches another server
+whatever provider an editor picks. The description never carries the error text (the repository
+may be public, the error names cluster objects). `commit_status_sent` (`<commit>:<state>`) avoids
+posting again at every interval for an unchanged repo; a failed report is retried at the next
+sync and its error is shown in the source's detail (`commit_status_error`). An SSH source cannot
+use it (a key cannot call the API).
 Triggers: interval, `POST .../sync` (manual, synchronous) and `POST /api/gitops/webhook/{id}` (no
 session; authenticates with the per-source token in the `X-Webhook-Token`/`X-Gitlab-Token`
 header, or with the HMAC-SHA256 signature of the body `X-Hub-Signature-256` using the token as

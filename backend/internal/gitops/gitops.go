@@ -91,17 +91,21 @@ type Source struct {
 	// ApplyAsAdmin applies with the admins group instead of editors (CRDs and
 	// other cluster-wide objects); only a cluster admin can set it or edit a
 	// source that has it.
-	ApplyAsAdmin    bool            `json:"applyAsAdmin"`
-	LastPruned      json.RawMessage `json:"lastPruned,omitempty"`
-	IntervalSeconds int             `json:"intervalSeconds"`
-	Enabled         bool            `json:"enabled"`
-	LastSyncAt      *time.Time      `json:"lastSyncAt,omitempty"`
-	LastCommit      string          `json:"lastCommit,omitempty"`
-	LastStatus      string          `json:"lastStatus"`
-	LastError       string          `json:"lastError,omitempty"`
-	LastApplied     json.RawMessage `json:"lastApplied,omitempty"`
-	CreatedBy       string          `json:"createdBy,omitempty"`
-	CreatedAt       time.Time       `json:"createdAt"`
+	ApplyAsAdmin bool `json:"applyAsAdmin"`
+	// CommitStatus reports each sync's result on the commit in the git host
+	// (github | gitlab | gitea | bitbucket; "" = off). HTTPS with a token only.
+	CommitStatus      string          `json:"commitStatus,omitempty"`
+	CommitStatusError string          `json:"commitStatusError,omitempty"`
+	LastPruned        json.RawMessage `json:"lastPruned,omitempty"`
+	IntervalSeconds   int             `json:"intervalSeconds"`
+	Enabled           bool            `json:"enabled"`
+	LastSyncAt        *time.Time      `json:"lastSyncAt,omitempty"`
+	LastCommit        string          `json:"lastCommit,omitempty"`
+	LastStatus        string          `json:"lastStatus"`
+	LastError         string          `json:"lastError,omitempty"`
+	LastApplied       json.RawMessage `json:"lastApplied,omitempty"`
+	CreatedBy         string          `json:"createdBy,omitempty"`
+	CreatedAt         time.Time       `json:"createdAt"`
 
 	tokenEncrypted []byte
 	keyID          string
@@ -109,6 +113,8 @@ type Source struct {
 	// inventoryInitialized: the inventory was seeded (sources created before
 	// it existed seed it once from last_applied).
 	inventoryInitialized bool
+	// commitStatusSent is "<commit>:<state>" of the last report that worked.
+	commitStatusSent string
 }
 
 // Reconciler keeps one goroutine per enabled source and runs the syncs
@@ -134,6 +140,10 @@ type Reconciler struct {
 
 	// syncFn replaces syncAndRecord in the tests (nil in production).
 	syncFn func(ctx context.Context, id int64, trigger string) (SyncResult, error)
+
+	// PublicURL returns the panel's public URL (server settings), the link of
+	// a commit status; nil or "" = no link.
+	PublicURL func(ctx context.Context) string
 }
 
 func NewReconciler(pool *pgxpool.Pool, keyring *crypto.Keyring, mgr *k8s.Manager, logger *slog.Logger) (*Reconciler, error) {
@@ -146,15 +156,17 @@ func NewReconciler(pool *pgxpool.Pool, keyring *crypto.Keyring, mgr *k8s.Manager
 }
 
 const sourceColumns = `id, cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin, last_pruned,
-	interval_seconds, enabled, last_sync_at, last_commit, last_status, last_error, last_applied, created_by, created_at, inventory_initialized`
+	interval_seconds, enabled, last_sync_at, last_commit, last_status, last_error, last_applied, created_by, created_at, inventory_initialized,
+	commit_status, commit_status_sent, commit_status_error`
 
 func scanSource(row pgx.Row) (Source, error) {
 	var s Source
-	var ns, user, keyID, lastCommit, lastErr, createdBy, knownHosts *string
+	var ns, user, keyID, lastCommit, lastErr, createdBy, knownHosts, csProvider, csSent, csErr *string
 	var applied, pruned []byte
 	if err := row.Scan(&s.ID, &s.ClusterID, &s.Name, &s.RepoURL, &s.Branch, &s.Path, &ns, &user, &s.tokenEncrypted, &keyID,
 		&s.AuthType, &knownHosts, &s.Prune, &s.Kustomize, &s.ApplyAsAdmin, &pruned,
-		&s.IntervalSeconds, &s.Enabled, &s.LastSyncAt, &lastCommit, &s.LastStatus, &lastErr, &applied, &createdBy, &s.CreatedAt, &s.inventoryInitialized); err != nil {
+		&s.IntervalSeconds, &s.Enabled, &s.LastSyncAt, &lastCommit, &s.LastStatus, &lastErr, &applied, &createdBy, &s.CreatedAt, &s.inventoryInitialized,
+		&csProvider, &csSent, &csErr); err != nil {
 		return Source{}, err
 	}
 	deref := func(p *string) string {
@@ -166,6 +178,7 @@ func scanSource(row pgx.Row) (Source, error) {
 	s.Namespace, s.Username, s.keyID, s.LastCommit, s.LastError, s.CreatedBy = deref(ns), deref(user), deref(keyID), deref(lastCommit), deref(lastErr), deref(createdBy)
 	s.HasToken = len(s.tokenEncrypted) > 0
 	s.sshKnownHosts = deref(knownHosts)
+	s.CommitStatus, s.commitStatusSent, s.CommitStatusError = deref(csProvider), deref(csSent), deref(csErr)
 	s.HasHostKey = strings.TrimSpace(s.sshKnownHosts) != ""
 	if len(applied) > 0 {
 		s.LastApplied = json.RawMessage(applied)
@@ -221,6 +234,7 @@ type CreateInput struct {
 	Prune           bool
 	Kustomize       bool
 	ApplyAsAdmin    bool
+	CommitStatus    string
 }
 
 // Create stores the source and also returns the webhook token IN THE CLEAR,
@@ -244,10 +258,10 @@ func (r *Reconciler) Create(ctx context.Context, in CreateInput) (Source, string
 	var id int64
 	err = r.pool.QueryRow(ctx,
 		`INSERT INTO gitops_sources (cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, interval_seconds, webhook_token_hash, webhook_token_encrypted, webhook_key_id, created_by,
-		   auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin)
-		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, ''), $17, $18, $19) RETURNING id`,
+		   auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin, commit_status)
+		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, ''), $17, $18, $19, NULLIF($20, '')) RETURNING id`,
 		in.ClusterID, in.Name, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, hashToken(webhookToken), whEnc, string(whKeyID), in.CreatedBy,
-		in.AuthType, strings.TrimSpace(in.SSHKnownHosts), in.Prune, in.Kustomize, in.ApplyAsAdmin,
+		in.AuthType, strings.TrimSpace(in.SSHKnownHosts), in.Prune, in.Kustomize, in.ApplyAsAdmin, in.CommitStatus,
 	).Scan(&id)
 	if err != nil {
 		return Source{}, "", err
@@ -314,6 +328,7 @@ type UpdateInput struct {
 	Prune           bool
 	Kustomize       bool
 	ApplyAsAdmin    bool
+	CommitStatus    string
 }
 
 // Update changes a source in place and restarts its loop (the new interval
@@ -368,12 +383,16 @@ func (r *Reconciler) Update(ctx context.Context, id int64, in UpdateInput) (Sour
 	} else {
 		knownHosts = ""
 	}
+	if in.CommitStatus != "" && (in.AuthType != AuthHTTPS || len(enc) == 0) {
+		return Source{}, fmt.Errorf("%w: commit status needs HTTPS authentication with a token that can write commit statuses", ErrInvalidSource)
+	}
 	if _, err := r.pool.Exec(ctx,
 		`UPDATE gitops_sources SET repo_url = $2, branch = $3, path = $4, namespace = NULLIF($5, ''), username = NULLIF($6, ''),
 		   token_encrypted = $7, key_id = $8, interval_seconds = $9, auth_type = $10, ssh_known_hosts = NULLIF($11, ''),
-		   prune = $12, kustomize = $13, apply_as_admin = $14, updated_at = now()
+		   prune = $12, kustomize = $13, apply_as_admin = $14, commit_status = NULLIF($15, ''),
+		   commit_status_sent = NULL, commit_status_error = NULL, updated_at = now()
 		 WHERE id = $1`,
-		id, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, in.AuthType, knownHosts, in.Prune, in.Kustomize, in.ApplyAsAdmin,
+		id, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, in.AuthType, knownHosts, in.Prune, in.Kustomize, in.ApplyAsAdmin, in.CommitStatus,
 	); err != nil {
 		return Source{}, fmt.Errorf("gitops: failed to update source: %w", err)
 	}
@@ -680,6 +699,7 @@ func (r *Reconciler) syncAndRecord(ctx context.Context, id int64, trigger string
 	if herr := r.recordHistory(ctx, id, trigger, started, status, errText, res); herr != nil {
 		r.logger.Error("gitops: failed to save sync history", "error", herr)
 	}
+	r.reportCommitStatus(ctx, s, res, err)
 	return res, err
 }
 

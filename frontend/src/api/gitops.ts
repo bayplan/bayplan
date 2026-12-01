@@ -1,6 +1,8 @@
 import { api } from '../lib/api'
 import type { ApplyResult } from './resources'
 
+export type CommitStatusProvider = 'github' | 'gitlab' | 'gitea' | 'bitbucket'
+
 export interface GitSource {
   id: number
   clusterId: number
@@ -17,6 +19,10 @@ export interface GitSource {
   kustomize: boolean
   /** Applies with the admins group (CRDs, cluster-wide objects); admin-only. */
   applyAsAdmin: boolean
+  /** Reports each sync's result on the commit in the git host; absent = off. */
+  commitStatus?: CommitStatusProvider
+  /** Why the last commit status report failed (usually a read-only token). */
+  commitStatusError?: string
   intervalSeconds: number
   enabled: boolean
   lastSyncAt?: string
@@ -43,6 +49,8 @@ export interface CreateGitSourcePayload {
   prune?: boolean
   kustomize?: boolean
   applyAsAdmin?: boolean
+  /** '' turns it off. HTTPS with a token only. */
+  commitStatus?: CommitStatusProvider | ''
 }
 
 /**
