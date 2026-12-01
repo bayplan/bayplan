@@ -2537,6 +2537,11 @@ paths:
                   enum: ['', github, gitlab, gitea, bitbucket]
                   description: Report each sync's result as a commit status in the git host, with the source's
                     HTTPS token (it needs permission to write commit statuses). Empty turns it off.
+                syncMode:
+                  type: string
+                  enum: [auto, manual]
+                  description: auto applies at every interval and webhook; manual only checks for drift then and
+                    applies on POST .../sync.
       parameters:
       - name: id
         in: path
@@ -2597,6 +2602,43 @@ paths:
           description: Cluster not synced or kind unavailable (the body carries the reason)
         '502':
           description: Cluster API server error, verbatim (RBAC, admission…)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/clusters/{id}/gitops/{sid}/check:
+    post:
+      tags:
+      - GitOps
+      summary: Check for drift
+      description: Editor role or higher on cluster {id}. Compares the cluster with the branch without applying
+        anything (server-side dry run as the source's identity, plus the prune preview) and stores it as the
+        source's drift. 409 while a sync or check of the source runs. With a cookie, requires the X-CSRF-Token
+        header (value of the bayplan_csrf cookie); not with an API token.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '409':
+          description: A sync or check of this source is running
       security:
       - cookieAuth: []
       - bearerAuth: []

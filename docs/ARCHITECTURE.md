@@ -1000,6 +1000,20 @@ may be public, the error names cluster objects). `commit_status_sent` (`<commit>
 posting again at every interval for an unchanged repo; a failed report is retried at the next
 sync and its error is shown in the source's detail (`commit_status_error`). An SSH source cannot
 use it (a key cannot call the API).
+**Drift and manual mode** (migration `0036`): `drift` holds the last comparison of the cluster
+with the branch (`DriftState`: head commit, objects a sync would create or change with the
+changed field paths, objects it would prune, error). It is a **server-side diff**: the same apply
+as a sync, as the source's identity, with `dryRun=All`, and `k8s.ObjectChanges` compares the live
+object with the dry-run result ignoring bookkeeping metadata and `status`, so defaults and
+mutating webhooks never show up as drift. Like any SSA, only fields the source owns count: a field
+someone else added by hand is not drift and is not removed. The prune preview is the same
+`PruneCandidates` a sync uses. `POST .../gitops/{sid}/check` (editor) runs it on demand; it is not
+audited and not in the sync history (a manual source checks at every interval). A check is
+refused (409) while a sync or another check of the source runs, and its result is dropped if a
+sync finished meanwhile (`last_sync_at` guard). A complete sync stores "in sync" with its commit; a failed one
+leaves it unknown. Every real apply also reports `changes` per object, so a sync of an unchanged
+commit that changed fields shows in the history as corrected drift. `sync_mode = 'manual'`: the
+interval and the webhook (`Reconciler.Poll`) only check; the source applies on `POST .../sync`.
 Triggers: interval, `POST .../sync` (manual, synchronous) and `POST /api/gitops/webhook/{id}` (no
 session; authenticates with the per-source token in the `X-Webhook-Token`/`X-Gitlab-Token`
 header, or with the HMAC-SHA256 signature of the body `X-Hub-Signature-256` using the token as

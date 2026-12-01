@@ -3,6 +3,23 @@ import type { ApplyResult } from './resources'
 
 export type CommitStatusProvider = 'github' | 'gitlab' | 'gitea' | 'bitbucket'
 
+export type SyncMode = 'auto' | 'manual'
+
+/** What a sync would do now: found with a server-side dry run, nothing applied. */
+export interface DriftState {
+  checkedAt: string
+  /** Head of the branch at the check; differs from lastCommit when there are commits not applied. */
+  commit?: string
+  outOfSync: boolean
+  /** Objects a sync would create (missing) or change (changes lists the fields). */
+  objects?: ApplyResult[]
+  /** Objects a sync would prune. */
+  prune?: { kind: string; namespace?: string; name: string }[]
+  invalidFiles?: { path: string; error: string }[]
+  /** The check itself failed (clone, render, dry run). */
+  error?: string
+}
+
 export interface GitSource {
   id: number
   clusterId: number
@@ -23,6 +40,10 @@ export interface GitSource {
   commitStatus?: CommitStatusProvider
   /** Why the last commit status report failed (usually a read-only token). */
   commitStatusError?: string
+  /** auto applies at every interval and webhook; manual only checks for drift then. */
+  syncMode: SyncMode
+  /** Last comparison of the cluster with the branch; absent = unknown. */
+  drift?: DriftState
   intervalSeconds: number
   enabled: boolean
   lastSyncAt?: string
@@ -51,6 +72,7 @@ export interface CreateGitSourcePayload {
   applyAsAdmin?: boolean
   /** '' turns it off. HTTPS with a token only. */
   commitStatus?: CommitStatusProvider | ''
+  syncMode?: SyncMode
 }
 
 /**
@@ -118,6 +140,11 @@ export function rotateWebhookToken(clusterId: number, id: number) {
 
 export function setGitSourceEnabled(clusterId: number, id: number, enabled: boolean) {
   return api.patch<GitSource>(`/clusters/${clusterId}/gitops/${id}`, { enabled }).then((r) => r.data)
+}
+
+/** Compares the cluster with the branch without applying anything; 409 while a sync or check runs. */
+export function checkGitSource(clusterId: number, id: number) {
+  return api.post<DriftState>(`/clusters/${clusterId}/gitops/${id}/check`).then((r) => r.data)
 }
 
 export function syncGitSource(clusterId: number, id: number) {

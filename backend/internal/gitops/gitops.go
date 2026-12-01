@@ -94,18 +94,23 @@ type Source struct {
 	ApplyAsAdmin bool `json:"applyAsAdmin"`
 	// CommitStatus reports each sync's result on the commit in the git host
 	// (github | gitlab | gitea | bitbucket; "" = off). HTTPS with a token only.
-	CommitStatus      string          `json:"commitStatus,omitempty"`
-	CommitStatusError string          `json:"commitStatusError,omitempty"`
-	LastPruned        json.RawMessage `json:"lastPruned,omitempty"`
-	IntervalSeconds   int             `json:"intervalSeconds"`
-	Enabled           bool            `json:"enabled"`
-	LastSyncAt        *time.Time      `json:"lastSyncAt,omitempty"`
-	LastCommit        string          `json:"lastCommit,omitempty"`
-	LastStatus        string          `json:"lastStatus"`
-	LastError         string          `json:"lastError,omitempty"`
-	LastApplied       json.RawMessage `json:"lastApplied,omitempty"`
-	CreatedBy         string          `json:"createdBy,omitempty"`
-	CreatedAt         time.Time       `json:"createdAt"`
+	CommitStatus      string `json:"commitStatus,omitempty"`
+	CommitStatusError string `json:"commitStatusError,omitempty"`
+	// SyncMode: auto applies at every interval and webhook; manual only
+	// checks for drift then, and applies when someone presses sync.
+	SyncMode string `json:"syncMode"`
+	// Drift is the result of the last check against Git (nil = unknown).
+	Drift           *DriftState     `json:"drift,omitempty"`
+	LastPruned      json.RawMessage `json:"lastPruned,omitempty"`
+	IntervalSeconds int             `json:"intervalSeconds"`
+	Enabled         bool            `json:"enabled"`
+	LastSyncAt      *time.Time      `json:"lastSyncAt,omitempty"`
+	LastCommit      string          `json:"lastCommit,omitempty"`
+	LastStatus      string          `json:"lastStatus"`
+	LastError       string          `json:"lastError,omitempty"`
+	LastApplied     json.RawMessage `json:"lastApplied,omitempty"`
+	CreatedBy       string          `json:"createdBy,omitempty"`
+	CreatedAt       time.Time       `json:"createdAt"`
 
 	tokenEncrypted []byte
 	keyID          string
@@ -115,6 +120,30 @@ type Source struct {
 	inventoryInitialized bool
 	// commitStatusSent is "<commit>:<state>" of the last report that worked.
 	commitStatusSent string
+}
+
+const (
+	SyncModeAuto   = "auto"
+	SyncModeManual = "manual"
+)
+
+// DriftState compares the cluster with the branch: what a sync would create,
+// change or prune, found with a server-side dry run (the same apply, not
+// persisted), so defaults and webhooks do not show up as differences.
+type DriftState struct {
+	CheckedAt time.Time `json:"checkedAt"`
+	// Commit is the head of the branch at the check; it differs from the
+	// source's lastCommit when there are commits not applied yet.
+	Commit string `json:"commit,omitempty"`
+	// OutOfSync: a new commit, an object to create or change, or one to prune.
+	OutOfSync bool `json:"outOfSync"`
+	// Objects are the ones a sync would create (operation created or
+	// pendingCRD) or change (changes lists the fields).
+	Objects      []k8s.ApplyResult `json:"objects,omitempty"`
+	Prune        []k8s.ObjectRef   `json:"prune,omitempty"`
+	InvalidFiles []InvalidFile     `json:"invalidFiles,omitempty"`
+	// Error: the check itself failed (clone, render, dry run).
+	Error string `json:"error,omitempty"`
 }
 
 // Reconciler keeps one goroutine per enabled source and runs the syncs
@@ -130,9 +159,10 @@ type Reconciler struct {
 	// and an in-flight scheduled sync is cancelled on shutdown.
 	base context.Context
 
-	mu      sync.Mutex
-	loops   map[int64]chan struct{} // stop channel per source
-	running map[int64]bool          // sync in progress per source
+	mu       sync.Mutex
+	loops    map[int64]chan struct{} // stop channel per source
+	running  map[int64]bool          // sync in progress per source
+	checking map[int64]bool          // drift check in progress per source
 	// pending marks a source that was asked to sync while a sync was already
 	// running: the running one repeats once at the end, so a webhook for a new
 	// commit is not lost until the next interval (which may be 24 h away).
@@ -152,21 +182,21 @@ func NewReconciler(pool *pgxpool.Pool, keyring *crypto.Keyring, mgr *k8s.Manager
 	if err := privdir.Ensure(dir); err != nil {
 		return nil, fmt.Errorf("gitops: %w", err)
 	}
-	return &Reconciler{pool: pool, keyring: keyring, k8s: mgr, logger: logger, workDir: dir, base: context.Background(), loops: map[int64]chan struct{}{}, running: map[int64]bool{}, pending: map[int64]bool{}}, nil
+	return &Reconciler{pool: pool, keyring: keyring, k8s: mgr, logger: logger, workDir: dir, base: context.Background(), loops: map[int64]chan struct{}{}, running: map[int64]bool{}, checking: map[int64]bool{}, pending: map[int64]bool{}}, nil
 }
 
 const sourceColumns = `id, cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin, last_pruned,
 	interval_seconds, enabled, last_sync_at, last_commit, last_status, last_error, last_applied, created_by, created_at, inventory_initialized,
-	commit_status, commit_status_sent, commit_status_error`
+	commit_status, commit_status_sent, commit_status_error, sync_mode, drift`
 
 func scanSource(row pgx.Row) (Source, error) {
 	var s Source
 	var ns, user, keyID, lastCommit, lastErr, createdBy, knownHosts, csProvider, csSent, csErr *string
-	var applied, pruned []byte
+	var applied, pruned, drift []byte
 	if err := row.Scan(&s.ID, &s.ClusterID, &s.Name, &s.RepoURL, &s.Branch, &s.Path, &ns, &user, &s.tokenEncrypted, &keyID,
 		&s.AuthType, &knownHosts, &s.Prune, &s.Kustomize, &s.ApplyAsAdmin, &pruned,
 		&s.IntervalSeconds, &s.Enabled, &s.LastSyncAt, &lastCommit, &s.LastStatus, &lastErr, &applied, &createdBy, &s.CreatedAt, &s.inventoryInitialized,
-		&csProvider, &csSent, &csErr); err != nil {
+		&csProvider, &csSent, &csErr, &s.SyncMode, &drift); err != nil {
 		return Source{}, err
 	}
 	deref := func(p *string) string {
@@ -185,6 +215,12 @@ func scanSource(row pgx.Row) (Source, error) {
 	}
 	if len(pruned) > 0 {
 		s.LastPruned = json.RawMessage(pruned)
+	}
+	if len(drift) > 0 {
+		var d DriftState
+		if json.Unmarshal(drift, &d) == nil {
+			s.Drift = &d
+		}
 	}
 	return s, nil
 }
@@ -235,6 +271,7 @@ type CreateInput struct {
 	Kustomize       bool
 	ApplyAsAdmin    bool
 	CommitStatus    string
+	SyncMode        string
 }
 
 // Create stores the source and also returns the webhook token IN THE CLEAR,
@@ -258,10 +295,10 @@ func (r *Reconciler) Create(ctx context.Context, in CreateInput) (Source, string
 	var id int64
 	err = r.pool.QueryRow(ctx,
 		`INSERT INTO gitops_sources (cluster_id, name, repo_url, branch, path, namespace, username, token_encrypted, key_id, interval_seconds, webhook_token_hash, webhook_token_encrypted, webhook_key_id, created_by,
-		   auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin, commit_status)
-		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, ''), $17, $18, $19, NULLIF($20, '')) RETURNING id`,
+		   auth_type, ssh_known_hosts, prune, kustomize, apply_as_admin, commit_status, sync_mode)
+		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, ''), $17, $18, $19, NULLIF($20, ''), $21) RETURNING id`,
 		in.ClusterID, in.Name, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, hashToken(webhookToken), whEnc, string(whKeyID), in.CreatedBy,
-		in.AuthType, strings.TrimSpace(in.SSHKnownHosts), in.Prune, in.Kustomize, in.ApplyAsAdmin, in.CommitStatus,
+		in.AuthType, strings.TrimSpace(in.SSHKnownHosts), in.Prune, in.Kustomize, in.ApplyAsAdmin, in.CommitStatus, in.SyncMode,
 	).Scan(&id)
 	if err != nil {
 		return Source{}, "", err
@@ -329,6 +366,7 @@ type UpdateInput struct {
 	Kustomize       bool
 	ApplyAsAdmin    bool
 	CommitStatus    string
+	SyncMode        string
 }
 
 // Update changes a source in place and restarts its loop (the new interval
@@ -390,9 +428,9 @@ func (r *Reconciler) Update(ctx context.Context, id int64, in UpdateInput) (Sour
 		`UPDATE gitops_sources SET repo_url = $2, branch = $3, path = $4, namespace = NULLIF($5, ''), username = NULLIF($6, ''),
 		   token_encrypted = $7, key_id = $8, interval_seconds = $9, auth_type = $10, ssh_known_hosts = NULLIF($11, ''),
 		   prune = $12, kustomize = $13, apply_as_admin = $14, commit_status = NULLIF($15, ''),
-		   commit_status_sent = NULL, commit_status_error = NULL, updated_at = now()
+		   commit_status_sent = NULL, commit_status_error = NULL, sync_mode = $16, drift = NULL, updated_at = now()
 		 WHERE id = $1`,
-		id, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, in.AuthType, knownHosts, in.Prune, in.Kustomize, in.ApplyAsAdmin, in.CommitStatus,
+		id, in.RepoURL, in.Branch, in.Path, in.Namespace, in.Username, enc, keyID, in.IntervalSeconds, in.AuthType, knownHosts, in.Prune, in.Kustomize, in.ApplyAsAdmin, in.CommitStatus, in.SyncMode,
 	); err != nil {
 		return Source{}, fmt.Errorf("gitops: failed to update source: %w", err)
 	}
@@ -605,7 +643,7 @@ func (r *Reconciler) startLoop(s Source) {
 			case <-base.Done():
 				return
 			case <-timer.C:
-				r.Sync(base, s.ID, "schedule")
+				r.Poll(base, s.ID, "schedule")
 				timer.Reset(time.Duration(s.IntervalSeconds) * time.Second)
 			}
 		}
@@ -690,9 +728,15 @@ func (r *Reconciler) syncAndRecord(ctx context.Context, id int64, trigger string
 	}
 	applied, _ := json.Marshal(res.Applied)
 	pruned, _ := json.Marshal(res.Pruned)
+	// A complete sync leaves the cluster as the commit says; a failed one
+	// leaves it unknown until the next check.
+	var drift []byte
+	if err == nil {
+		drift, _ = json.Marshal(DriftState{CheckedAt: time.Now().UTC(), Commit: res.Commit})
+	}
 	if _, uerr := r.pool.Exec(ctx,
-		`UPDATE gitops_sources SET last_sync_at = now(), last_commit = NULLIF($2, ''), last_status = $3, last_error = NULLIF($4, ''), last_applied = $5, last_pruned = $6 WHERE id = $1`,
-		id, res.Commit, status, errText, applied, pruned,
+		`UPDATE gitops_sources SET last_sync_at = now(), last_commit = NULLIF($2, ''), last_status = $3, last_error = NULLIF($4, ''), last_applied = $5, last_pruned = $6, drift = $7 WHERE id = $1`,
+		id, res.Commit, status, errText, applied, pruned, drift,
 	); uerr != nil {
 		r.logger.Error("gitops: failed to save state", "error", uerr)
 	}
@@ -889,25 +933,21 @@ func (r *Reconciler) removeInventory(ctx context.Context, sourceID int64, keys [
 	return nil
 }
 
-func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error) {
-	dir, err := os.MkdirTemp(r.workDir, fmt.Sprintf("src-%d-", s.ID))
-	if err != nil {
-		return SyncResult{}, fmt.Errorf("failed to create temporary directory: %w", err)
-	}
-	defer os.RemoveAll(dir)
-
+// render clones the source into dir and builds what a sync would apply,
+// with the same checks (Flux guard included) for a sync and a drift check.
+func (r *Reconciler) render(ctx context.Context, s Source, dir string) (rendered, error) {
 	cctx, cancel := context.WithTimeout(ctx, cloneTimeout)
 	defer cancel()
 	opts := &git.CloneOptions{URL: s.RepoURL, Depth: 1, SingleBranch: true, ReferenceName: plumbing.NewBranchReferenceName(s.Branch), Tags: git.NoTags}
 	if s.HasToken {
 		tok, err := r.keyring.Decrypt(crypto.KeyID(s.keyID), s.tokenEncrypted)
 		if err != nil {
-			return SyncResult{}, fmt.Errorf("failed to decrypt credential: %w", err)
+			return rendered{}, fmt.Errorf("failed to decrypt credential: %w", err)
 		}
 		if s.AuthType == AuthSSH {
 			opts.Auth, err = sshAuth(s.Username, string(tok), s.sshKnownHosts, dir)
 			if err != nil {
-				return SyncResult{}, err
+				return rendered{}, err
 			}
 		} else {
 			user := s.Username
@@ -917,15 +957,15 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 			opts.Auth = &githttp.BasicAuth{Username: user, Password: string(tok)}
 		}
 	} else if s.AuthType == AuthSSH {
-		return SyncResult{}, errors.New("an SSH source needs a private key")
+		return rendered{}, errors.New("an SSH source needs a private key")
 	}
 	repo, err := git.PlainCloneContext(cctx, dir, false, opts)
 	if err != nil {
-		return SyncResult{}, fmt.Errorf("failed to clone %s (%s): %w", s.RepoURL, s.Branch, err)
+		return rendered{}, fmt.Errorf("failed to clone %s (%s): %w", s.RepoURL, s.Branch, err)
 	}
 	head, err := repo.Head()
 	if err != nil {
-		return SyncResult{}, fmt.Errorf("failed to read HEAD: %w", err)
+		return rendered{}, fmt.Errorf("failed to read HEAD: %w", err)
 	}
 	commit := head.Hash().String()
 
@@ -937,13 +977,13 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 		objs, invalid, err = loadManifests(dir, s.Path)
 	}
 	if err != nil {
-		return SyncResult{Commit: commit}, err
+		return rendered{commit: commit}, err
 	}
 	if len(objs) == 0 {
 		if len(invalid) > 0 {
-			return SyncResult{Commit: commit, InvalidFiles: invalid}, invalidFilesError(invalid, false)
+			return rendered{commit: commit, invalid: invalid}, invalidFilesError(invalid, false)
 		}
-		return SyncResult{Commit: commit}, fmt.Errorf("no YAML manifests in %q", s.Path)
+		return rendered{commit: commit}, fmt.Errorf("no YAML manifests in %q", s.Path)
 	}
 	labelObjects(objs, s.ID)
 	actor := "gitops:" + s.Name
@@ -955,10 +995,10 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 	// that applies what Flux applies would fight it at every sync, forever.
 	managed, err := r.k8s.FluxManagedForApply(ctx, s.ClusterID, objs, s.Namespace, actor, group)
 	if err != nil {
-		return SyncResult{Commit: commit}, err
+		return rendered{commit: commit}, err
 	}
 	if len(managed) > 0 {
-		return SyncResult{Commit: commit}, fluxManagedError(managed)
+		return rendered{commit: commit}, fluxManagedError(managed)
 	}
 	// The tracking annotation is stamped once the namespace is resolved, so
 	// it holds the object's real identity (see PruneCandidates).
@@ -970,7 +1010,32 @@ func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error)
 		ann[TrackingAnnotation] = trackingID(s.ID, o.GroupVersionKind().Group, o.GetKind(), o.GetNamespace(), o.GetName())
 		o.SetAnnotations(ann)
 	}
-	applied, err := r.k8s.ApplyWith(ctx, s.ClusterID, objs, s.Namespace, actor, group, false, stamp)
+	return rendered{commit: commit, objs: objs, invalid: invalid, actor: actor, group: group, stamp: stamp}, nil
+}
+
+// rendered is a source's commit turned into the objects to apply, ready for
+// a real apply (sync) or a dry run (drift check).
+type rendered struct {
+	commit  string
+	objs    []*unstructured.Unstructured
+	invalid []InvalidFile
+	actor   string
+	group   string
+	stamp   func(*unstructured.Unstructured)
+}
+
+func (r *Reconciler) syncOnce(ctx context.Context, s Source) (SyncResult, error) {
+	dir, err := os.MkdirTemp(r.workDir, fmt.Sprintf("src-%d-", s.ID))
+	if err != nil {
+		return SyncResult{}, fmt.Errorf("failed to create temporary directory: %w", err)
+	}
+	defer os.RemoveAll(dir)
+	rd, err := r.render(ctx, s, dir)
+	if err != nil {
+		return SyncResult{Commit: rd.commit, InvalidFiles: rd.invalid}, err
+	}
+	commit, invalid, actor := rd.commit, rd.invalid, rd.actor
+	applied, err := r.k8s.ApplyWith(ctx, s.ClusterID, rd.objs, s.Namespace, actor, rd.group, false, rd.stamp)
 	if len(applied) > 0 && r.pool != nil {
 		if ierr := r.recordInventory(ctx, s, applied); ierr != nil {
 			// Without the inventory written, a prune now could miss what was
@@ -1540,4 +1605,111 @@ func fluxManagedError(managed []k8s.FluxManagedObject) error {
 		names = append(names, n)
 	}
 	return fmt.Errorf("nothing applied: Flux manages %s; change them in Flux's repository or remove them from this source", strings.Join(names, ", "))
+}
+
+// Poll is what the interval and the webhook do: a sync in auto mode, a drift
+// check in manual mode (a manual source only applies when someone asks).
+func (r *Reconciler) Poll(ctx context.Context, id int64, trigger string) {
+	s, err := r.Get(ctx, id)
+	if err != nil {
+		return
+	}
+	if s.SyncMode == SyncModeManual {
+		_, _ = r.Check(ctx, id)
+		return
+	}
+	_, _ = r.Sync(ctx, id, trigger)
+}
+
+// ErrBusy: a check was asked while another check or a sync of the same
+// source was running.
+var ErrBusy = errors.New("gitops: a sync or check of this source is running")
+
+// Check compares the cluster with the branch without changing anything: it
+// renders the commit, dry-runs the apply as the source's identity and
+// previews the prune, then stores the result as the source's drift. Checks
+// are not part of the sync history (a manual source checks at every
+// interval); a sync that finishes meanwhile wins over the check's result.
+func (r *Reconciler) Check(ctx context.Context, id int64) (DriftState, error) {
+	r.mu.Lock()
+	if r.running[id] || r.checking[id] {
+		r.mu.Unlock()
+		return DriftState{}, ErrBusy
+	}
+	r.checking[id] = true
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		delete(r.checking, id)
+		r.mu.Unlock()
+	}()
+	s, err := r.Get(ctx, id)
+	if err != nil {
+		return DriftState{}, err
+	}
+	d := r.checkOnce(ctx, s)
+	if d.Error != "" {
+		r.logger.Warn("gitops: drift check failed", "source", s.Name, "error", d.Error)
+	}
+	raw, _ := json.Marshal(d)
+	// Only if no sync ran since the check read the source: a sync writes the
+	// fresher state itself.
+	if _, err := r.pool.Exec(ctx,
+		`UPDATE gitops_sources SET drift = $2 WHERE id = $1 AND last_sync_at IS NOT DISTINCT FROM $3`,
+		id, raw, s.LastSyncAt,
+	); err != nil {
+		return d, fmt.Errorf("gitops: failed to save the drift check: %w", err)
+	}
+	return d, nil
+}
+
+func (r *Reconciler) checkOnce(ctx context.Context, s Source) DriftState {
+	d := DriftState{CheckedAt: time.Now().UTC()}
+	dir, err := os.MkdirTemp(r.workDir, fmt.Sprintf("chk-%d-", s.ID))
+	if err != nil {
+		d.Error = "failed to create temporary directory: " + err.Error()
+		return d
+	}
+	defer os.RemoveAll(dir)
+	rd, err := r.render(ctx, s, dir)
+	d.Commit, d.InvalidFiles = rd.commit, rd.invalid
+	if err != nil {
+		d.Error = err.Error()
+		d.OutOfSync = d.Commit != "" && d.Commit != s.LastCommit
+		return d
+	}
+	results, err := r.k8s.ApplyWith(ctx, s.ClusterID, rd.objs, s.Namespace, rd.actor, rd.group, true, rd.stamp)
+	if err != nil {
+		d.Error = err.Error()
+		d.OutOfSync = d.Commit != s.LastCommit
+		return d
+	}
+	d.Objects = DriftedObjects(results)
+	if s.Prune && len(rd.invalid) == 0 {
+		// The same candidates a sync would delete; nothing is deleted here.
+		existing, err := r.k8s.ListByLabel(ctx, s.ClusterID, SourceLabel+"="+strconv.FormatInt(s.ID, 10))
+		if err == nil {
+			var inventory map[InventoryKey]bool
+			if inventory, err = r.loadInventory(ctx, s.ID); err == nil {
+				d.Prune, _ = PruneCandidates(existing, results, s.ID, inventory)
+			}
+		}
+		if err != nil {
+			d.Error = "prune preview: " + err.Error()
+		}
+	}
+	d.OutOfSync = d.Commit != s.LastCommit || len(d.Objects) > 0 || len(d.Prune) > 0
+	return d
+}
+
+// DriftedObjects keeps the dry-run results a sync would act on: objects
+// missing from the cluster and objects with fields to change. Pure.
+func DriftedObjects(results []k8s.ApplyResult) []k8s.ApplyResult {
+	var out []k8s.ApplyResult
+	for _, a := range results {
+		if a.Operation != "configured" || len(a.Changes) > 0 {
+			out = append(out, a)
+		}
+	}
+	return out
 }

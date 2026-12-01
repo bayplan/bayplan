@@ -270,6 +270,8 @@ export interface ApplyResult {
   name: string
   /** pendingCrd: dry run of a custom resource whose CRD is in the same batch (validated on apply). */
   operation: 'created' | 'configured' | 'pendingCrd'
+  /** Fields the apply changed (dry run: would change), as dotted paths; empty = already matched. */
+  changes?: string[]
 }
 
 export interface ApplyResponse {
