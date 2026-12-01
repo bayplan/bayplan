@@ -5,6 +5,64 @@ entries:
       artifacthub.io/category: monitoring-logging
       artifacthub.io/changes: |
         - kind: security
+          description: "Server image: Alpine packages upgraded at build time, which brings libxml2 2.13.9-r5 (CVE-2026-11979, CVE-2026-86138, CVE-2026-86139, CVE-2026-86140, CVE-2026-86142, CVE-2026-86143)."
+        - kind: security
+          description: "Agent image: Alpine packages upgraded at build time, which brings openssl 3.5.9-r2 (CVE-2026-124709)."
+        - kind: security
+          description: "Bundled kubectl v1.37.3."
+        - kind: changed
+          description: "Backend and agent: Go dependencies updated (client-go 0.37.3, goose 3.30.2, AWS SDK)."
+        - kind: changed
+          description: "Frontend: npm dependencies updated (vite 8.4, react-router-dom 7.18.7, TanStack Query, lucide-react and others)."
+        - kind: changed
+          description: "PostgreSQL 18.7 (chart, Compose and Quadlet)."
+      artifacthub.io/containsSecurityUpdates: "true"
+      artifacthub.io/images: |
+        - name: bayplan
+          image: ghcr.io/bayplan/bayplan:0.1.4
+        - name: bayplan-agent
+          image: ghcr.io/bayplan/bayplan-agent:0.1.4
+        - name: postgres
+          image: docker.io/library/postgres:18.7-alpine3.24
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Website
+          url: https://bayplan.io
+        - name: Deployment guide
+          url: https://github.com/bayplan/bayplan/blob/main/deploy/README.md
+        - name: Changelog
+          url: https://github.com/bayplan/bayplan/blob/main/CHANGELOG.md
+        - name: Report a vulnerability
+          url: https://github.com/bayplan/bayplan/security/advisories/new
+      artifacthub.io/prerelease: "false"
+    apiVersion: v2
+    appVersion: 0.1.4
+    created: "2026-12-01T15:36:44.702748567Z"
+    description: Lightweight, self-hosted multi-cluster Kubernetes management. One
+      binary (Go + React) plus Postgres.
+    digest: 99245f96e7ca559ab4593140fb6a75822fea718230cf4e08e6f8f1d9db862c11
+    home: https://github.com/bayplan/bayplan
+    icon: https://raw.githubusercontent.com/bayplan/bayplan/main/docs/brand/bayplan-icon.svg
+    keywords:
+    - kubernetes
+    - multi-cluster
+    - dashboard
+    - helm
+    - gitops
+    maintainers:
+    - name: The Bayplan Authors
+      url: https://github.com/bayplan
+    name: bayplan
+    sources:
+    - https://github.com/bayplan/bayplan
+    type: application
+    urls:
+    - https://github.com/bayplan/bayplan/releases/download/v0.1.4/bayplan-0.1.4.tgz
+    version: 0.1.4
+  - annotations:
+      artifacthub.io/category: monitoring-logging
+      artifacthub.io/changes: |
+        - kind: security
           description: "Backend and agent: golang.org/x/net 0.62.0 (CVE-2026-78661) and Go dependencies updated (go-jose 4.1.9, pgx 5.13, goose 3.30, x/crypto 0.59, AWS SDK)."
         - kind: security
           description: "Frontend: npm dependencies updated (axios 1.21.1, vite 8.3.8 and others)."
@@ -202,4 +260,4 @@ entries:
     urls:
     - https://github.com/bayplan/bayplan/releases/download/v0.1.0/bayplan-0.1.0.tgz
     version: 0.1.0
-generated: "2026-11-20T14:22:28.463014874Z"
+generated: "2026-12-01T15:36:44.70199972Z"
