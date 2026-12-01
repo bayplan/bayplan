@@ -916,10 +916,13 @@ the webhook URL, its token and the prune label do not change and nothing is left
 name is not editable (it is the identity `bayplan:gitops:<name>`). The credential and
 `ssh_known_hosts` are never sent to the client: empty means "keep the stored one", `clearToken`
 drops an HTTPS token, and switching the auth type drops the old credential (an HTTPS token is not
-an SSH key), so SSH then needs a new key. The stored credential (and `ssh_known_hosts`) is only
-reused against the same scheme + host (`sameRepoHost`): otherwise an editor who never saw the
-token could point the source at their own server and receive it on the next sync, or downgrade
-https to http and expose it; changing the host requires entering the credential again. Editing a source that has prune, or enabling it,
+an SSH key), so SSH then needs a new key. The stored credential is only reused for the very
+same repository (`sameRepo`: scheme + host + path, ignoring a trailing `/` or `.git`); otherwise
+an editor who never saw the token could point the source at their own server and receive it on
+the next sync, downgrade https to http and expose it, or, on the same host, have a private repo
+they cannot read (a token usually reaches the whole org) applied to a cluster they can read.
+Changing the repository requires entering the credential again; branch and path stay editable.
+`ssh_known_hosts` is not a secret and is reused for the same scheme + host (`sameRepoHost`). Editing a source that has prune, or enabling it,
 requires admin on the cluster: pointing a prune source at another repo or path would delete
 everything it deployed. The audit entry records old -> new values, and only "changed" for the
 credential. `POST .../gitops/{sid}/webhook-token` (editor) replaces the webhook token and shows

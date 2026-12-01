@@ -331,12 +331,15 @@ func (r *Reconciler) Update(ctx context.Context, id int64, in UpdateInput) (Sour
 		// An HTTPS token is not an SSH key and vice versa: switching the
 		// authentication type without a new credential drops the old one.
 		enc, keyID = nil, nil
-	case len(enc) > 0 && !sameRepoHost(cur.RepoURL, in.RepoURL):
-		// The stored credential was entered for the old host. Reusing it
-		// against another one would let whoever edits the source (an editor
-		// who never saw the token) send it to a server of their own on the
-		// next sync. A new host needs the credential typed again.
-		return Source{}, fmt.Errorf("%w: changing the repository host requires entering the credential again", ErrInvalidSource)
+	case len(enc) > 0 && !sameRepo(cur.RepoURL, in.RepoURL):
+		// The stored credential was entered for that repository. On another
+		// host, whoever edits the source (an editor who never saw the token)
+		// could have it sent to a server of their own; on the same host, a
+		// token usually reaches more repos than this one (org-wide read), so
+		// the editor could have a private repo they cannot read applied to a
+		// cluster they can. Another repository needs the credential typed
+		// again; branch and path stay editable (same repository, same scope).
+		return Source{}, fmt.Errorf("%w: changing the repository requires entering the credential again", ErrInvalidSource)
 	}
 	knownHosts := strings.TrimSpace(in.SSHKnownHosts)
 	if in.AuthType == AuthSSH {
@@ -393,6 +396,26 @@ func repoHost(raw string) string {
 		return "ssh://" + strings.ToLower(raw[:i])
 	}
 	return ""
+}
+
+// sameRepo: same scheme + host and same repository path, ignoring a trailing
+// "/" or ".git" (github.com/o/r and github.com/o/r.git are the same repo).
+// The path is case-sensitive: some git servers are.
+func sameRepo(a, b string) bool {
+	return sameRepoHost(a, b) && repoPath(a) == repoPath(b)
+}
+
+func repoPath(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if strings.Contains(raw, "://") {
+		if u, err := url.Parse(raw); err == nil {
+			raw = u.Path
+		}
+	} else if i := strings.Index(raw, ":"); i > 0 {
+		raw = raw[i+1:]
+	}
+	raw = strings.TrimSuffix(strings.Trim(raw, "/"), ".git")
+	return strings.Trim(raw, "/")
 }
 
 // sameRepoHost: an unparseable URL never counts as the same host, so the

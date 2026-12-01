@@ -331,3 +331,25 @@ func TestSameRepoHost(t *testing.T) {
 		}
 	}
 }
+
+// The stored credential is only reused for the very same repository: a token
+// usually reaches other repos of the same host that the editor cannot read.
+func TestSameRepo(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"https://git.example/o/r.git", "https://git.example/o/r", true},
+		{"https://git.example/o/r.git", "https://GIT.example/o/r.git/", true},
+		{"git@git.example:o/r.git", "ssh://git@git.example/o/r", true},
+		{"https://git.example/o/r.git", "https://git.example/o/secret.git", false},
+		{"https://git.example/o/r.git", "https://git.example/O/R.git", false},
+		{"https://git.example/o/r.git", "https://evil.example/o/r.git", false},
+		{"git@git.example:o/r.git", "git@git.example:o/other.git", false},
+	}
+	for _, c := range cases {
+		if got := sameRepo(c.a, c.b); got != c.want {
+			t.Errorf("sameRepo(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}

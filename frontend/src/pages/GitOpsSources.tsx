@@ -390,6 +390,22 @@ function repoOrigin(raw: string): string {
   return colon > 0 ? `ssh://${host.slice(0, colon)}`.toLowerCase() : ''
 }
 
+/** Repository path without a trailing "/" or ".git"; mirrors repoPath in the backend. */
+function repoPath(raw: string): string {
+  let v = raw.trim()
+  if (v.includes('://')) {
+    try {
+      v = new URL(v).pathname
+    } catch {
+      return ''
+    }
+  } else {
+    const colon = v.indexOf(':')
+    if (colon > 0) v = v.slice(colon + 1)
+  }
+  return v.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '').replace(/^\/+|\/+$/g, '')
+}
+
 type SourceFormPayload = gitopsApi.CreateGitSourcePayload & { clearToken?: boolean }
 
 /**
@@ -429,13 +445,14 @@ function SourceForm({
     kustomize: source?.kustomize ?? false,
     clearToken: false,
   }))
-  // What is already stored and still usable: switching the auth type drops
-  // the old credential, and the server only reuses it against the same
-  // scheme + host (so it cannot be sent to another server), so in both cases
-  // it is required again.
-  const sameAuth = editing && source.authType === form.authType && repoOrigin(source.repoUrl) !== '' && repoOrigin(source.repoUrl) === repoOrigin(form.repoUrl)
-  const storedToken = sameAuth && source.hasToken
-  const storedHostKey = sameAuth && source.hasHostKey
+  // What is already stored and still usable. Switching the auth type drops
+  // the old credential; the server only reuses the credential for the very
+  // same repository (a token usually reaches other repos too) and
+  // known_hosts for the same scheme + host. Otherwise they are required again.
+  const sameAuth = editing && source.authType === form.authType
+  const sameHost = sameAuth && repoOrigin(source.repoUrl) !== '' && repoOrigin(source.repoUrl) === repoOrigin(form.repoUrl)
+  const storedToken = sameHost && repoPath(source.repoUrl) === repoPath(form.repoUrl) && source.hasToken
+  const storedHostKey = sameHost && source.hasHostKey
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
