@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/Masterminds/semver/v3"
 	"sort"
 	"strings"
 	"time"
@@ -156,6 +157,9 @@ type FluxInstall struct {
 	Components []string `json:"components"`
 	// UpgradeAvailable: Bayplan installed an older release.
 	UpgradeAvailable bool `json:"upgradeAvailable"`
+	// Newer: a newer Bayplan installed a newer release than this one ships;
+	// this one must not touch it (its CRDs would go backwards).
+	Newer bool `json:"newer"`
 }
 
 // FluxInstallState reads the Flux install from the cache: the flux-system
@@ -179,7 +183,8 @@ func (m *Manager) FluxInstallState(id int64) (FluxInstall, error) {
 	if len(out.Controllers) > 0 {
 		out.Installed = true
 	}
-	out.UpgradeAvailable = out.Version != "" && out.Version != FluxVersion && !out.Bootstrapped
+	out.UpgradeAvailable = out.Version != "" && !out.Bootstrapped && FluxVersionOlder(out.Version, FluxVersion)
+	out.Newer = out.Version != "" && FluxVersionOlder(FluxVersion, out.Version)
 	return out, nil
 }
 
@@ -269,6 +274,23 @@ func (m *Manager) CheckFluxInstallAccess(ctx context.Context, id int64, actingUs
 // Flux (a scoped cluster); the manifest can be applied with kubectl instead.
 var ErrFluxNoAccess = errors.New("k8s: not allowed to install Flux")
 
+// FluxVersionOlder says whether release a is older than b ("v2.7.5"). An
+// unparsable version is never older, so nothing is applied over it. Pure.
+func FluxVersionOlder(a, b string) bool {
+	va, err := semver.NewVersion(a)
+	if err != nil {
+		return false
+	}
+	vb, err := semver.NewVersion(b)
+	if err != nil {
+		return false
+	}
+	return va.LessThan(vb)
+}
+
+// ErrFluxNotOurs: Flux was installed by other means; Bayplan only shows it.
+var ErrFluxNotOurs = errors.New("k8s: Flux was installed by other means; remove it the same way")
+
 // ErrFluxBootstrapped: Flux manages itself from git; the panel leaves it be.
 var ErrFluxBootstrapped = errors.New("k8s: Flux manages itself from a git repository (bootstrap); change it there")
 
@@ -304,6 +326,12 @@ func (m *Manager) UninstallFlux(ctx context.Context, id int64, actingUser, actin
 	}
 	if st.Bootstrapped {
 		return res, ErrFluxBootstrapped
+	}
+	// Only the Flux Bayplan installed: removing one a platform team installed
+	// (its chart, `flux install`) would delete every Flux CRD, and with them
+	// all of that team's Kustomizations and HelmReleases.
+	if st.Installed && st.Version == "" {
+		return res, ErrFluxNotOurs
 	}
 	conn, err := m.getConn(id)
 	if err != nil {

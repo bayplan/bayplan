@@ -107,6 +107,8 @@ export interface FluxInstallState {
   bundled: string
   components: string[]
   upgradeAvailable: boolean
+  /** A newer Bayplan installed a newer release: this one leaves it alone. */
+  newer: boolean
 }
 
 export interface FluxUninstallResult {

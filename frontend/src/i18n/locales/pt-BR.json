@@ -1536,7 +1536,9 @@
     "uninstallRemoves": "Os controladores, todos os objetos do Flux (Kustomizations, HelmReleases, fontes…) e os CRDs do Flux são excluídos.",
     "uninstallNamespace": "O namespace flux-system é excluído com tudo o que contém.",
     "uninstallConfirm": "Digite flux-system para confirmar",
-    "uninstalled": "Flux removido: {{controllers}} controladores, {{objects}} objetos do Flux e {{crds}} CRDs."
+    "uninstalled": "Flux removido: {{controllers}} controladores, {{objects}} objetos do Flux e {{crds}} CRDs.",
+    "newer": "Mais novo que o {{version}} deste Bayplan",
+    "otherHint": "Instalado por outros meios: atualize ou remova da mesma forma."
   },
   "fluxForm": {
     "add": "Adicionar",

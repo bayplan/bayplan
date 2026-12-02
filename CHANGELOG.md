@@ -6,6 +6,25 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Flux forms: credentials inside a Flux source URL (`https://user:token@…`) are masked when an
+  object is read into the form, which any cluster role can do; they were returned in clear.
+- Flux forms: saving credentials only replaces a Secret Bayplan created for that same source; an
+  existing Secret with that name (another team's, or the bootstrap source's) is refused instead
+  of overwritten.
+
+### Fixed
+
+- Uninstalling Flux from the panel is refused for a Flux installed by other means (its chart,
+  `flux install`): it would have deleted every Flux CRD and the objects of whoever installed it.
+  Such a Flux is only shown.
+- An older Bayplan no longer offers to "upgrade" a newer Flux installed by a newer Bayplan back
+  to its own release.
+- GitOps: a paused source no longer syncs when its webhook fires.
+- GitOps: if deleting a source fails after its resources were deleted, the source keeps its
+  schedule instead of stopping until the next restart.
+
 ## [0.2.0] - 2026-12-02
 
 ### Upgrading

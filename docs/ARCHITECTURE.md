@@ -1161,7 +1161,10 @@ silently reverted it at the next reconciliation.
   does by default) and annotates the Namespace with `bayplan.io/flux-version`. That annotation is
   what tells an install Bayplan made (it may upgrade or remove it) from one made by other means
   (only shown). A Namespace carrying `kustomize.toolkit.fluxcd.io/name` is bootstrapped (Flux
-  manages itself from git) and is left to its repository (409). `POST .../flux/install` (cluster
+  manages itself from git) and is left to its repository (409). A Flux installed by other means
+  (no annotation) is neither upgraded nor uninstalled (409, `ErrFluxNotOurs`): removing it would
+  delete every Flux CRD and with them another team's objects. Versions are compared as semver
+  (`FluxVersionOlder`): an older Bayplan never "upgrades" a newer release back (`newer`, 409). `POST .../flux/install` (cluster
   admin) first asks the cluster with SelfSubjectAccessReviews, as the acting identity, whether it
   may create CRDs and bind cluster-admin (`CheckFluxInstallAccess`): in scoped mode it refuses
   before anything is applied, and the UI offers the manifest to apply with kubectl; in
@@ -1181,7 +1184,11 @@ silently reverted it at the next reconciliation.
   YAML). The object is built in the version the cluster serves and written with server-side
   apply, so fields the form does not know stay. Credentials go to a Secret
   (`FluxCredentialsSecret`: basic auth, or a dockerconfigjson for an OCIRepository) labelled
-  `bayplan.io/flux-credentials-for: <Kind>.<name>`, which a source delete may take along.
+  `bayplan.io/flux-credentials-for: <Kind>.<name>`, which a source delete may take along. Only a
+  Secret carrying that label for the same source is ever replaced: any other existing Secret with
+  that name (someone's credentials, the bootstrap source's) is refused, since the Flux guard only
+  sees the Flux object. The spec endpoint masks credentials in a source URL (it is a cluster
+  read); saving the masked URL back is refused, so they move to the credentials fields.
   **Writes need cluster-admin**: a Kustomization or HelmRelease applies anything as the Flux
   controllers, which are cluster-admin, so `POST .../flux/objects`, `PUT` and `DELETE
   .../flux/{resource}/{ns}/{name}` (cluster admins) also ask the cluster with a

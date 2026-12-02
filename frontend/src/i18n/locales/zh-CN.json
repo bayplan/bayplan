@@ -1536,7 +1536,9 @@
     "uninstallRemoves": "删除控制器、所有 Flux 对象（Kustomization、HelmRelease、源等）以及 Flux 的 CRD。",
     "uninstallNamespace": "删除 flux-system 命名空间及其中的所有内容。",
     "uninstallConfirm": "输入 flux-system 以确认",
-    "uninstalled": "已移除 Flux：{{controllers}} 个控制器、{{objects}} 个 Flux 对象和 {{crds}} 个 CRD。"
+    "uninstalled": "已移除 Flux：{{controllers}} 个控制器、{{objects}} 个 Flux 对象和 {{crds}} 个 CRD。",
+    "newer": "比此 Bayplan 的 {{version}} 更新",
+    "otherHint": "通过其他方式安装：请用同样的方式升级或移除。"
   },
   "fluxForm": {
     "add": "添加",

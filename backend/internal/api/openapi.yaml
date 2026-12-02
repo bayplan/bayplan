@@ -4335,7 +4335,7 @@ paths:
       summary: Uninstall Flux
       description: Global admin, or admin on cluster {id}. Like `flux uninstall`, what Flux deployed stays - deletes
         the controllers and waits for them to stop, removes the finalizers of every Flux object, deletes the Flux CRDs
-        and the flux-system namespace. A bootstrapped Flux answers 409. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token.
+        and the flux-system namespace. A bootstrapped Flux, or one installed by other means, answers 409. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token.
       responses:
         '200':
           description: Counts of controllers, Flux objects and CRDs removed

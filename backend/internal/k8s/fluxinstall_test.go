@@ -85,3 +85,22 @@ func TestFluxControllers(t *testing.T) {
 		t.Errorf("source-controller = %+v", got[2])
 	}
 }
+
+func TestFluxVersionOlder(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"v2.6.0", "v2.7.5", true},
+		{"v2.7.5", "v2.7.5", false},
+		{"v2.8.0", "v2.7.5", false},
+		{"v2.7.10", "v2.7.5", false},
+		{"garbage", "v2.7.5", false},
+		{"v2.7.5", "garbage", false},
+	}
+	for _, c := range cases {
+		if got := FluxVersionOlder(c.a, c.b); got != c.want {
+			t.Errorf("FluxVersionOlder(%s, %s) = %v", c.a, c.b, got)
+		}
+	}
+}

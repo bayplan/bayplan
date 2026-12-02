@@ -111,6 +111,10 @@ func (r *Reconciler) DeleteWithResources(ctx context.Context, id int64, actingUs
 		return s, res, ErrDeleteIncomplete
 	}
 	if _, err := r.pool.Exec(ctx, `DELETE FROM gitops_sources WHERE id = $1`, id); err != nil {
+		// The source is still there: give it back its schedule.
+		if s.Enabled {
+			r.startLoop(s)
+		}
 		return s, res, fmt.Errorf("gitops: failed to delete source: %w", err)
 	}
 	return s, res, nil

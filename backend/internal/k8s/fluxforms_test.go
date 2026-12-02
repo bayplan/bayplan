@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 func TestValidateFluxSpec(t *testing.T) {
@@ -110,5 +112,20 @@ func TestFluxCredentialsSecret(t *testing.T) {
 	}
 	if _, err := FluxCredentialsSecret(git, FluxCredentials{Username: "u"}); !errors.Is(err, ErrInvalidFluxSpec) {
 		t.Errorf("missing password: %v", err)
+	}
+}
+
+// The form is a cluster read: credentials in a source URL never reach it.
+func TestFluxSpecFromObjectMasksURLCredentials(t *testing.T) {
+	for kind, url := range map[string]string{"GitRepository": "https://bot:ghp_secret@github.com/org/repo.git", "HelmRepository": "https://u:p@charts.example.com", "OCIRepository": "oci://u:p@ghcr.io/org/web"} {
+		u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "x/v1", "kind": kind, "metadata": map[string]any{"name": "a", "namespace": "b"}, "spec": map[string]any{"url": url}}}
+		got := FluxSpecFromObject(u).URL
+		if strings.Contains(got, "ghp_secret") || strings.Contains(got, ":p@") {
+			t.Errorf("%s: url not masked: %s", kind, got)
+		}
+	}
+	ssh := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "x/v1", "kind": "GitRepository", "metadata": map[string]any{"name": "a", "namespace": "b"}, "spec": map[string]any{"url": "ssh://git@github.com/org/repo"}}}
+	if got := FluxSpecFromObject(ssh).URL; got != "ssh://git@github.com/org/repo" {
+		t.Errorf("ssh user should stay: %s", got)
 	}
 }
