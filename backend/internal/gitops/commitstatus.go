@@ -228,7 +228,12 @@ func (r *Reconciler) reportCommitStatus(ctx context.Context, s Source, res SyncR
 		return
 	}
 	success := syncErr == nil
-	sent := res.Commit + ":" + map[bool]string{true: "success", false: "failure"}[success]
+	statusCtx := statusContext(s.ClusterID, s.Name)
+	// The context is part of the key: when it changes (an upgrade that renamed
+	// it, or a renamed source) the commit already deployed is reported again
+	// under the new context, so a branch rule requiring it does not wait for
+	// the next push.
+	sent := statusCtx + "@" + res.Commit + ":" + map[bool]string{true: "success", false: "failure"}[success]
 	if sent == s.commitStatusSent {
 		return
 	}
@@ -236,7 +241,7 @@ func (r *Reconciler) reportCommitStatus(ctx context.Context, s Source, res SyncR
 	st := commitStatus{
 		SHA:         res.Commit,
 		Success:     success,
-		Context:     statusContext(s.ClusterID, s.Name),
+		Context:     statusCtx,
 		Description: statusDescription(success, len(res.Applied), cluster),
 	}
 	if base := r.publicURL(ctx); base != "" {
