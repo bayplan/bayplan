@@ -4,6 +4,66 @@ entries:
   - annotations:
       artifacthub.io/category: monitoring-logging
       artifacthub.io/changes: |
+        - kind: security
+          description: "Flux forms: credentials inside a source URL are masked when an object is read into the form (any cluster role could read them)."
+        - kind: security
+          description: "Flux forms: saving credentials only replaces a Secret Bayplan created for that same source, never another existing one."
+        - kind: fixed
+          description: "Uninstalling Flux is refused for a Flux installed by other means (it would delete every Flux CRD and its owner's objects)."
+        - kind: fixed
+          description: "An older Bayplan no longer offers to downgrade a newer Flux to its own release."
+        - kind: fixed
+          description: "GitOps: a paused source no longer syncs on webhooks; a failed source delete keeps its schedule."
+        - kind: changed
+          description: "GitOps commit status context is now bayplan/cluster-<id>/<source>, stable across cluster renames."
+        - kind: fixed
+          description: "Listings no longer query the database on every call when the GitOps settings were never saved."
+      artifacthub.io/containsSecurityUpdates: "true"
+      artifacthub.io/images: |
+        - name: bayplan
+          image: ghcr.io/bayplan/bayplan:0.2.1
+        - name: bayplan-agent
+          image: ghcr.io/bayplan/bayplan-agent:0.2.1
+        - name: postgres
+          image: docker.io/library/postgres:18.7-alpine3.24
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Website
+          url: https://bayplan.io
+        - name: Deployment guide
+          url: https://github.com/bayplan/bayplan/blob/main/deploy/README.md
+        - name: Changelog
+          url: https://github.com/bayplan/bayplan/blob/main/CHANGELOG.md
+        - name: Report a vulnerability
+          url: https://github.com/bayplan/bayplan/security/advisories/new
+      artifacthub.io/prerelease: "false"
+    apiVersion: v2
+    appVersion: 0.2.1
+    created: "2026-12-02T11:08:38.143036313Z"
+    description: Lightweight, self-hosted multi-cluster Kubernetes management. One
+      binary (Go + React) plus Postgres.
+    digest: 11ee6a5710e0008176efdd1cddaced765a3afbadbcf6fe82b7df73359e85fc09
+    home: https://github.com/bayplan/bayplan
+    icon: https://raw.githubusercontent.com/bayplan/bayplan/main/docs/brand/bayplan-icon.svg
+    keywords:
+    - kubernetes
+    - multi-cluster
+    - dashboard
+    - helm
+    - gitops
+    maintainers:
+    - name: The Bayplan Authors
+      url: https://github.com/bayplan
+    name: bayplan
+    sources:
+    - https://github.com/bayplan/bayplan
+    type: application
+    urls:
+    - https://github.com/bayplan/bayplan/releases/download/v0.2.1/bayplan-0.2.1.tgz
+    version: 0.2.1
+  - annotations:
+      artifacthub.io/category: monitoring-logging
+      artifacthub.io/changes: |
         - kind: added
           description: "Flux: install, upgrade and uninstall Flux v2.7.5 from the Flux view, and create, edit and delete GitRepositories, OCIRepositories, HelmRepositories, Kustomizations and HelmReleases from forms (cluster-admin identity required)."
         - kind: added
@@ -324,4 +384,4 @@ entries:
     urls:
     - https://github.com/bayplan/bayplan/releases/download/v0.1.0/bayplan-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-02T09:44:59.720296882Z"
+generated: "2026-12-02T11:08:38.1419155Z"
