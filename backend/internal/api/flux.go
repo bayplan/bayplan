@@ -359,7 +359,26 @@ func (h *ResourceHandler) FluxObjectSpec(w http.ResponseWriter, r *http.Request)
 	if h.writeErr(w, err) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"spec": k8s.FluxSpecFromObject(obj), "origin": origin})
+	a, ok := h.resolveActor(w, r, id)
+	if !ok {
+		return
+	}
+	spec := k8s.FluxSpecFromObject(obj)
+	// A HelmRelease's values are where the chart's passwords come from: the
+	// same rule as a Helm release's values (api/helm.go GetRelease). Only a
+	// cluster admin (not capped by a read-only token) sees them, never for the
+	// panel's own namespace, and reading them is audited as secret.read.
+	if spec.Values != "" {
+		switch {
+		case ns == h.K8s.ProtectedNamespace(id):
+			spec.Values = "# values of the panel itself: not shown"
+		case a.group != k8s.GroupAdmins:
+			spec.Values = "# values are only shown to cluster admins"
+		default:
+			h.auditAction(r, a, "secret.read", id, ns, "helmrelease/"+name, nil, map[string]any{"via": "flux.spec"})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"spec": spec, "origin": origin})
 }
 
 type fluxObjectBody struct {
