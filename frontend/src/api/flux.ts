@@ -57,6 +57,8 @@ export interface FluxResource {
   path?: string
   chart?: string
   interval?: string
+  /** Kustomization: deleting it deletes what it applied. */
+  prune?: boolean
   lastHandledReconcileAt?: string
   origin?: Origin
   createdAt: string
@@ -125,6 +127,67 @@ export function installFlux(clusterId: number) {
 /** Like `flux uninstall`: what Flux deployed stays in the cluster. */
 export function uninstallFlux(clusterId: number) {
   return api.delete<FluxUninstallResult>(`/clusters/${clusterId}/flux/install`).then((r) => r.data)
+}
+
+export type FluxFormKind = 'GitRepository' | 'OCIRepository' | 'HelmRepository' | 'Kustomization' | 'HelmRelease'
+
+/** A Flux object as the form edits it (backend k8s.FluxObjectSpec). */
+export interface FluxObjectSpec {
+  kind: FluxFormKind
+  namespace: string
+  name: string
+  interval: string
+  url?: string
+  /** GitRepository: branch | tag | semver | commit. OCIRepository: tag | semver | digest. */
+  refType?: string
+  ref?: string
+  secretName?: string
+  /** HelmRepository: default | oci. */
+  repoType?: string
+  sourceKind?: string
+  sourceName?: string
+  sourceNamespace?: string
+  targetNamespace?: string
+  path?: string
+  prune?: boolean
+  wait?: boolean
+  chart?: string
+  version?: string
+  releaseName?: string
+  values?: string
+}
+
+export interface FluxCredentials {
+  username: string
+  password: string
+}
+
+export const FLUX_RESOURCE_OF: Record<FluxFormKind, FluxResourceKind> = {
+  GitRepository: 'gitrepositories',
+  OCIRepository: 'ocirepositories',
+  HelmRepository: 'helmrepositories',
+  Kustomization: 'kustomizations',
+  HelmRelease: 'helmreleases',
+}
+
+export function getFluxObjectSpec(clusterId: number, r: Pick<FluxResource, 'resource' | 'namespace' | 'name'>) {
+  return api.get<{ spec: FluxObjectSpec; origin?: Origin }>(`/clusters/${clusterId}/flux/${r.resource}/${r.namespace}/${r.name}/spec`).then((res) => res.data)
+}
+
+/** Requires the admin's identity to be cluster-admin in the cluster (403 otherwise). */
+export function createFluxObject(clusterId: number, spec: FluxObjectSpec, credentials?: FluxCredentials) {
+  return api.post(`/clusters/${clusterId}/flux/objects`, { spec, credentials })
+}
+
+export function updateFluxObject(clusterId: number, spec: FluxObjectSpec, credentials?: FluxCredentials, fluxOverride?: boolean) {
+  return api.put(`/clusters/${clusterId}/flux/${FLUX_RESOURCE_OF[spec.kind]}/${spec.namespace}/${spec.name}`, { spec, credentials }, { params: overrideParams(fluxOverride) })
+}
+
+/** keep: suspend first, so Flux neither prunes nor uninstalls what it deployed. */
+export function deleteFluxObject(clusterId: number, r: Pick<FluxResource, 'resource' | 'namespace' | 'name'>, opts: { keep: boolean; deleteSecret: boolean; fluxOverride?: boolean }) {
+  return api.delete(`/clusters/${clusterId}/flux/${r.resource}/${r.namespace}/${r.name}`, {
+    params: { keep: opts.keep || undefined, deleteSecret: opts.deleteSecret || undefined, ...overrideParams(opts.fluxOverride) },
+  })
 }
 
 export function fluxManifestUrl(clusterId: number) {

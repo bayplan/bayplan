@@ -1173,6 +1173,24 @@ silently reverted it at the next reconciliation.
   its controller delete what it applied), deletes those CRDs and the Namespace. `fluxLoop` keeps
   running for the life of the connection: it restarts the informers when the served kinds change
   (an upgrade) and stops them when Flux is gone, each `fluxState` having its own stop channel.
+- **Flux object forms** (`k8s/fluxforms.go`, `components/FluxObjectModal.tsx`): GitRepository,
+  OCIRepository, HelmRepository, Kustomization and HelmRelease are created and edited from a form
+  (`FluxObjectSpec`; `BuildFluxObject` and `FluxSpecFromObject` are pure and round-trip,
+  `ValidateFluxSpec` says in words what the CRD schema would reject: URL scheme per kind, no
+  userinfo in the URL, full commit hashes, durations, source kinds each object accepts, values
+  YAML). The object is built in the version the cluster serves and written with server-side
+  apply, so fields the form does not know stay. Credentials go to a Secret
+  (`FluxCredentialsSecret`: basic auth, or a dockerconfigjson for an OCIRepository) labelled
+  `bayplan.io/flux-credentials-for: <Kind>.<name>`, which a source delete may take along.
+  **Writes need cluster-admin**: a Kustomization or HelmRelease applies anything as the Flux
+  controllers, which are cluster-admin, so `POST .../flux/objects`, `PUT` and `DELETE
+  .../flux/{resource}/{ns}/{name}` (cluster admins) also ask the cluster with a
+  SelfSubjectAccessReview whether the acting identity holds `*/*` (`CheckClusterAdmin`). A
+  scoped panel admin thus cannot reach cluster-admin through Flux, and no RBAC rule was added for
+  it. An object that another Flux object applies (bootstrap's own) goes through the Flux guard
+  like any managed object. Deleting with `keep=true` suspends a Kustomization or HelmRelease first:
+  the controllers then let it go without pruning or uninstalling (their documented behaviour for
+  suspended objects).
 - **Left room for, not built**: "modified outside Git" from `managedFields` (a manager other than
   kustomize-controller, helm-controller or kube-controller-manager on a GitOps object) would be one
   more field of `Origin`; a per-cluster "outside GitOps" report (Helm without Flux plus manual) is

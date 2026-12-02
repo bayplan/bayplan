@@ -323,6 +323,8 @@ type FluxResource struct {
 	Path                  string `json:"path,omitempty"`
 	Chart                 string `json:"chart,omitempty"`
 	Interval              string `json:"interval,omitempty"`
+	// Prune: a Kustomization deletes what it applied when it is deleted.
+	Prune bool `json:"prune,omitempty"`
 	// LastHandledReconcileAt echoes the last "reconcile now" the controller
 	// picked up: the UI compares it with what it requested.
 	LastHandledReconcileAt string `json:"lastHandledReconcileAt,omitempty"`
@@ -444,6 +446,7 @@ func SummarizeFlux(k fluxKind, u *unstructured.Unstructured) FluxResource {
 	case k.Resource == "kustomizations":
 		r.Source = ref("spec", "sourceRef")
 		r.Path = str("spec", "path")
+		r.Prune, _, _ = unstructured.NestedBool(u.Object, "spec", "prune")
 		r.LastAppliedRevision = str("status", "lastAppliedRevision")
 		r.LastAttemptedRevision = str("status", "lastAttemptedRevision")
 	case k.Resource == "helmreleases":
