@@ -18,7 +18,10 @@ LABEL org.opencontainers.image.title="Bayplan agent" \
 # apk upgrade: pick up security fixes published in the Alpine repositories
 # after the base image was built (e.g. openssl) without waiting for a new
 # alpine tag.
-RUN apk upgrade --no-cache && apk add --no-cache ca-certificates && addgroup -S -g 10001 agent && adduser -S -u 10001 -G agent agent
+# APK_REFRESH (CI passes the date) invalidates this layer at least daily, so
+# the build cache does not keep the first upgrade forever.
+ARG APK_REFRESH=
+RUN echo "packages as of ${APK_REFRESH:-build}" >/dev/null && apk upgrade --no-cache && apk add --no-cache ca-certificates && addgroup -S -g 10001 agent && adduser -S -u 10001 -G agent agent
 COPY --from=build /out/bayplan-agent /usr/local/bin/bayplan-agent
 # Numeric: the manifest sets runAsNonRoot, and the kubelet refuses to start an
 # image whose USER is a name ("cannot verify user is non-root").
