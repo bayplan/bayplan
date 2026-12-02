@@ -2,8 +2,8 @@ apiVersion: v2
 name: bayplan
 description: Lightweight, self-hosted multi-cluster Kubernetes management. One binary (Go + React) plus Postgres.
 type: application
-version: 0.1.4
-appVersion: "0.1.4"
+version: 0.2.0
+appVersion: "0.2.0"
 keywords: [kubernetes, multi-cluster, dashboard, helm, gitops]
 home: https://github.com/bayplan/bayplan
 sources:
@@ -22,24 +22,30 @@ annotations:
   artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
     - name: bayplan
-      image: ghcr.io/bayplan/bayplan:0.1.4
+      image: ghcr.io/bayplan/bayplan:0.2.0
     - name: bayplan-agent
-      image: ghcr.io/bayplan/bayplan-agent:0.1.4
+      image: ghcr.io/bayplan/bayplan-agent:0.2.0
     - name: postgres
       image: docker.io/library/postgres:18.7-alpine3.24
   artifacthub.io/changes: |
-    - kind: security
-      description: "Server image: Alpine packages upgraded at build time, which brings libxml2 2.13.9-r5 (CVE-2026-11979, CVE-2026-86138, CVE-2026-86139, CVE-2026-86140, CVE-2026-86142, CVE-2026-86143)."
-    - kind: security
-      description: "Agent image: Alpine packages upgraded at build time, which brings openssl 3.5.9-r2 (CVE-2026-124709)."
-    - kind: security
-      description: "Bundled kubectl v1.37.3."
+    - kind: added
+      description: "Flux: install, upgrade and uninstall Flux v2.7.5 from the Flux view, and create, edit and delete GitRepositories, OCIRepositories, HelmRepositories, Kustomizations and HelmReleases from forms (cluster-admin identity required)."
+    - kind: added
+      description: "Flux-aware panel: the origin of every object, a Flux view with reconcile and suspend/resume, and writes that Flux would revert refused for editors (admins can override, audited)."
+    - kind: added
+      description: "GitOps: sync history, drift check (\"Check for changes\"), manual sync mode, pinning a tag or a commit, commit status in the git host, and editing a source in place."
+    - kind: added
+      description: "GitOps: deleting a source can also delete what it applied, with the prune rules."
+    - kind: added
+      description: "Notifications for failing GitOps sources and Flux objects."
     - kind: changed
-      description: "Backend and agent: Go dependencies updated (client-go 0.37.3, goose 3.30.2, AWS SDK)."
-    - kind: changed
-      description: "Frontend: npm dependencies updated (vite 8.4, react-router-dom 7.18.7, TanStack Query, lucide-react and others)."
-    - kind: changed
-      description: "PostgreSQL 18.7 (chart, Compose and Quadlet)."
+      description: "GitOps prune only deletes what the source applied (server-side inventory and tracking annotation) and keeps Namespaces, PVCs and PVs unless marked bayplan.io/prune: enabled."
+    - kind: fixed
+      description: "GitOps: manifests are applied in dependency order and a custom resource can come with its CRD; a broken YAML file no longer lets the prune delete its objects."
+    - kind: security
+      description: "Images: Alpine packages refreshed at least daily at build time, which brings openssl 3.5.10-r0 (CVE-2026-107494)."
+    - kind: security
+      description: "YAML editor: only a cluster admin can set the GitOps source label or tracking annotation."
   artifacthub.io/links: |
     - name: Website
       url: https://bayplan.io

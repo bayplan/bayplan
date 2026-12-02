@@ -138,6 +138,14 @@ air-gapped installs, backups and upgrades:
   personal token ("what is failing in shop?", "restart the api deployment"). Every tool goes
   through the same API with your permissions and is audited as yours; a read-only token only
   gets the read tools, and manifests are applied only after a dry-run.
+- **Lightweight GitOps** for clusters without Flux: point a repository path at a cluster and
+  Bayplan keeps it applied (plain manifests or Kustomize) from a branch, a tag or a pinned commit,
+  on an interval, on demand or from a GitHub, GitLab, Gitea or Bitbucket webhook. "Check for
+  changes" shows what a sync would create, change or prune without applying anything, and a
+  manual mode only applies when someone presses sync. Every sync is kept in a history, its result
+  can be shown next to the commit in the git host, and a failing source can be notified. Prune
+  only deletes what the source itself applied, never Namespaces, PVCs or PVs unless marked, and
+  deleting a source can take what it deployed along.
 - **Origin of every object**: Flux (with its Kustomization or HelmRelease, the applied revision
   and the path in the repository), Helm outside Flux, Bayplan's own GitOps, or manual/system.
   Flux ownership is confirmed with the Kustomization's inventory (a label copied by hand shows as
@@ -320,8 +328,9 @@ another — then use `http://localhost:5173` (Vite proxies `/api` and `/ws` to t
 
 #### Trying the Flux integration
 
-A cluster with Flux (for example kind + `flux install`, or `flux bootstrap` against a test
-repository) registered in `make dev` with the current RBAC of `deploy/rbac/serviceaccount.yaml`
+A cluster with Flux (for example kind + `flux install`, `flux bootstrap` against a test
+repository, or Flux installed from the panel's Flux view with an admin that is cluster-admin in
+the cluster) registered in `make dev` with the current RBAC of `deploy/rbac/serviceaccount.yaml`
 applied is enough. On connecting, the panel detects the Flux CRDs and a **Flux** entry appears in
 the sidebar. To check the guard: as an `editor` user, open a Deployment that carries the
 `kustomize.toolkit.fluxcd.io/name`/`namespace` labels and try to scale it (409 with the message);

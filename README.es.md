@@ -144,6 +144,14 @@ instalaciones sin conexión a internet, copias de seguridad y actualizaciones:
   Cada herramienta pasa por la misma API con tus permisos y se audita como tuya; un token de
   solo lectura solo recibe las herramientas de lectura, y los manifiestos se aplican solo tras
   un dry-run.
+- **GitOps ligero** para clústeres sin Flux: apunta la ruta de un repositorio a un clúster y
+  Bayplan la mantiene aplicada (manifiestos sueltos o Kustomize) desde una rama, una etiqueta o un
+  commit fijo, cada cierto tiempo, bajo demanda o desde un webhook de GitHub, GitLab, Gitea o
+  Bitbucket. "Comprobar cambios" muestra qué crearía, cambiaría o borraría un sync sin aplicar
+  nada, y el modo manual solo aplica cuando alguien pulsa sincronizar. Cada sync queda en un
+  historial, su resultado puede verse junto al commit en el servidor git y una fuente que falla
+  puede notificarse. El prune solo borra lo que aplicó la propia fuente, nunca Namespaces, PVC ni
+  PV salvo que estén marcados, y al borrar una fuente se puede borrar también lo que desplegó.
 - **Origen de cada objeto**: Flux (con su Kustomization o HelmRelease, la revisión aplicada y
   la ruta en el repositorio), Helm fuera de Flux, GitOps propio de Bayplan o manual/sistema. Que
   lo gestiona Flux se confirma con el inventario de la Kustomization (una etiqueta copiada a mano
@@ -159,7 +167,14 @@ instalaciones sin conexión a internet, copias de seguridad y actualizaciones:
   terminal siguen igual. Una vista **Flux** por clúster (solo si existen sus CRD) muestra
   Kustomizations, orígenes y HelmReleases con su estado Ready, revisión aplicada e intentada y
   suspensión, con "reconciliar ahora" y suspender/reanudar para admins. El GitOps propio de
-  Bayplan no aplica lo que gestiona Flux y avisa si el clúster ya lo corre.
+  Bayplan no aplica lo que gestiona Flux y avisa si el clúster ya lo corre. Los admins del clúster
+  pueden **instalar Flux** desde esa vista (la versión oficial que trae Bayplan, con los
+  controladores source, kustomize, helm y notification), actualizarlo cuando Bayplan traiga una
+  más nueva y desinstalarlo igual que `flux uninstall`, sin tocar lo que Flux desplegó. Si su
+  identidad es cluster-admin, también pueden crear, editar y borrar GitRepositories,
+  OCIRepositories, HelmRepositories, Kustomizations y HelmReleases con formularios, con las
+  credenciales del repositorio guardadas en un Secret, y borrar una Kustomization o un
+  HelmRelease conservando lo que desplegó.
 - **Topología** por clúster: Ingress → Service → carga de trabajo → pods → volúmenes, en vivo,
   con lo que está roto resaltado y toda la cadena de dependencias de cualquier objeto.
 - **Shell web de kubectl** por clúster (solo admin): kubectl real en el servidor con tu
@@ -322,8 +337,9 @@ y después usa `http://localhost:5173` (Vite redirige `/api` y `/ws` al backend 
 
 #### Probar la integración con Flux
 
-Basta un clúster con Flux (p. ej. kind + `flux install`, o `flux bootstrap` contra un repo de
-pruebas) registrado en `make dev` con el RBAC actual de `deploy/rbac/serviceaccount.yaml`
+Basta un clúster con Flux (p. ej. kind + `flux install`, `flux bootstrap` contra un repo de
+pruebas, o Flux instalado desde la vista Flux del panel con un admin que sea cluster-admin en el
+clúster) registrado en `make dev` con el RBAC actual de `deploy/rbac/serviceaccount.yaml`
 aplicado. Al conectar, el panel detecta los CRD de Flux y aparece la entrada **Flux** en la barra
 lateral. Para comprobar la protección: entra como un usuario `editor` en un Deployment que tenga
 las etiquetas `kustomize.toolkit.fluxcd.io/name`/`namespace` e intenta escalarlo (409 con el
