@@ -156,7 +156,10 @@ air-gapped installs, backups and upgrades:
   when the cluster already runs Flux. Cluster admins can **install Flux** from that view (the
   official release Bayplan ships, with the source, kustomize, helm and notification
   controllers), upgrade it when Bayplan brings a newer one, and uninstall it the way
-  `flux uninstall` does, leaving what Flux deployed in place.
+  `flux uninstall` does, leaving what Flux deployed in place. Where their identity is cluster-admin,
+  they can also create, edit and delete GitRepositories, OCIRepositories, HelmRepositories,
+  Kustomizations and HelmReleases from forms, with the repository credentials stored as a Secret,
+  and delete a Kustomization or HelmRelease while keeping what it deployed.
 - **Topology** per cluster: Ingress → Service → workload → pods → volumes, live, with what is
   broken highlighted and the whole dependency path of any object.
 - **Web kubectl shell** per cluster (admin only): real kubectl on the server with your

@@ -331,7 +331,9 @@ server's half of the panel's limits; they only match requests made with the `bay
   one policy out.
 - For the same reason, **installing Flux** from the panel (Flux view) needs cluster-admin mode:
   Flux brings CRDs and binds cluster-admin to its controllers. In scoped mode the panel says so
-  before applying anything and offers the manifest to apply with `kubectl apply -f`.
+  before applying anything and offers the manifest to apply with `kubectl apply -f`. Creating,
+  editing or deleting Flux objects from the panel needs cluster-admin mode too: a Kustomization
+  or HelmRelease applies anything as the Flux controllers.
 
 The agent manifest and the chart (local cluster) include them; in a **direct** cluster apply
 them next to the RBAC. The panel applies the first rule itself before writing, so it still holds

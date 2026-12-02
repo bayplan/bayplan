@@ -4356,6 +4356,177 @@ paths:
         required: true
         schema:
           type: integer
+  /api/clusters/{id}/flux/objects:
+    post:
+      tags:
+      - Flux
+      summary: Create a Flux object from the form
+      description: 'Global admin, or admin on cluster {id}, whose identity must also be cluster-admin in the cluster (SelfSubjectAccessReview): a Kustomization or HelmRelease applies anything as the Flux controllers. Body {spec, credentials?}; spec is kind (GitRepository, OCIRepository, HelmRepository,
+        Kustomization, HelmRelease), namespace, name, interval and the fields of that kind. credentials {username,
+        password} creates or replaces the source''s Secret (spec.secretName; a dockerconfigjson for an OCIRepository).
+        Server-side apply as the acting identity; audited flux.create. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token.'
+      responses:
+        '200':
+          description: OK
+        '400':
+          description: Invalid spec (the body says which field)
+        '401':
+          description: No session
+        '403':
+          description: Forbidden, or the identity is not cluster-admin in the cluster
+        '409':
+          description: An object with that name already exists
+        '502':
+          description: Cluster API server error, verbatim
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/clusters/{id}/flux/{resource}/{namespace}/{name}:
+    put:
+      tags:
+      - Flux
+      summary: Update a Flux object from the form
+      description: 'Global admin, or admin on cluster {id}, whose identity must also be cluster-admin in the cluster (SelfSubjectAccessReview): a Kustomization or HelmRelease applies anything as the Flux controllers. Same body as the create; the spec must name the object in the path. Fields the form does
+        not manage are left as they are (server-side apply). An object applied by another Flux object is guarded like
+        any Flux-managed object (?fluxOverride=true where the policy allows). Audited flux.update. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token.'
+      responses:
+        '200':
+          description: OK
+        '400':
+          description: Invalid spec (the body says which field)
+        '401':
+          description: No session
+        '403':
+          description: Forbidden, or the identity is not cluster-admin in the cluster
+        '409':
+          description: Managed by Flux (code flux_managed)
+        '502':
+          description: Cluster API server error, verbatim
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [kustomizations, gitrepositories, ocirepositories, helmrepositories, helmreleases]
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      tags:
+      - Flux
+      summary: Delete a Flux object
+      description: 'Global admin, or admin on cluster {id}, whose identity must also be cluster-admin in the cluster (SelfSubjectAccessReview): a Kustomization or HelmRelease applies anything as the Flux controllers. keep=true suspends a Kustomization or HelmRelease first, so Flux neither prunes what it
+        applied nor uninstalls its release. deleteSecret=true also deletes the credentials Secret Bayplan created for
+        a source (labelled bayplan.io/flux-credentials-for). Audited flux.delete. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token.'
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          description: Invalid spec (the body says which field)
+        '401':
+          description: No session
+        '403':
+          description: Forbidden, or the identity is not cluster-admin in the cluster
+        '409':
+          description: Managed by Flux (code flux_managed)
+        '502':
+          description: Cluster API server error, verbatim
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [kustomizations, gitrepositories, ocirepositories, helmrepositories, helmreleases]
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: keep
+        in: query
+        schema:
+          type: boolean
+      - name: deleteSecret
+        in: query
+        schema:
+          type: boolean
+  /api/clusters/{id}/flux/{resource}/{namespace}/{name}/spec:
+    get:
+      tags:
+      - Flux
+      summary: A Flux object as the form edits it
+      description: Readonly role or higher on cluster {id}. From the informer cache, with its origin (set when another
+        Flux object applies it).
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '404':
+          description: Not found, or Flux is not installed
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [kustomizations, gitrepositories, ocirepositories, helmrepositories, helmreleases]
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
   /api/clusters/{id}/flux/install/manifest:
     get:
       tags:

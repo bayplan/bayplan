@@ -321,3 +321,184 @@ func (h *ResourceHandler) UninstallFlux(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, http.StatusOK, res)
 }
+
+// --- Flux object forms ---
+
+// fluxFormErr maps the form errors; the rest goes through writeErr.
+func (h *ResourceHandler) fluxFormErr(w http.ResponseWriter, err error) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, k8s.ErrInvalidFluxSpec):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, k8s.ErrFluxObjectExists):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, k8s.ErrFluxNotClusterAdmin):
+		http.Error(w, err.Error(), http.StatusForbidden)
+	default:
+		return h.writeErr(w, err)
+	}
+	return true
+}
+
+// FluxObjectSpec reads a Flux object into the form, with its origin (the UI
+// warns when another Flux object applies it).
+// GET /api/clusters/{id}/flux/{resource}/{namespace}/{name}/spec.
+func (h *ResourceHandler) FluxObjectSpec(w http.ResponseWriter, r *http.Request) {
+	id, err := parseClusterID(r)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	resource, ns, name := r.PathValue("resource"), r.PathValue("namespace"), r.PathValue("name")
+	if !k8s.IsFluxResource(resource) {
+		http.Error(w, "not a Flux resource", http.StatusNotFound)
+		return
+	}
+	obj, origin, err := h.K8s.FluxObject(id, resource, ns, name)
+	if h.writeErr(w, err) {
+		return
+	}
+	a, ok := h.resolveActor(w, r, id)
+	if !ok {
+		return
+	}
+	spec := k8s.FluxSpecFromObject(obj)
+	// A HelmRelease's values are where the chart's passwords come from: the
+	// same rule as a Helm release's values (api/helm.go GetRelease). Only a
+	// cluster admin (not capped by a read-only token) sees them, never for the
+	// panel's own namespace, and reading them is audited as secret.read.
+	if spec.Values != "" {
+		switch {
+		case ns == h.K8s.ProtectedNamespace(id):
+			spec.Values = "# values of the panel itself: not shown"
+		case a.group != k8s.GroupAdmins:
+			spec.Values = "# values are only shown to cluster admins"
+		default:
+			h.auditAction(r, a, "secret.read", id, ns, "helmrelease/"+name, nil, map[string]any{"via": "flux.spec"})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"spec": spec, "origin": origin})
+}
+
+type fluxObjectBody struct {
+	Spec        k8s.FluxObjectSpec   `json:"spec"`
+	Credentials *k8s.FluxCredentials `json:"credentials,omitempty"`
+}
+
+// CreateFluxObject: POST /api/clusters/{id}/flux/objects {spec, credentials?}.
+func (h *ResourceHandler) CreateFluxObject(w http.ResponseWriter, r *http.Request) {
+	h.writeFluxObject(w, r, true)
+}
+
+// UpdateFluxObject: PUT /api/clusters/{id}/flux/{resource}/{namespace}/{name}
+// {spec, credentials?}. The path names the object; the spec must match it.
+func (h *ResourceHandler) UpdateFluxObject(w http.ResponseWriter, r *http.Request) {
+	h.writeFluxObject(w, r, false)
+}
+
+// writeFluxObject applies a form as the acting cluster admin. Managing Flux
+// objects requires the identity to be cluster-admin in the cluster: a
+// Kustomization or HelmRelease applies anything as Flux's controllers. An
+// object another Flux object applies is guarded like any Flux-managed object.
+func (h *ResourceHandler) writeFluxObject(w http.ResponseWriter, r *http.Request, create bool) {
+	id, err := parseClusterID(r)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	var body fluxObjectBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	s := body.Spec
+	resource, ok := k8s.FluxResourceOf(s.Kind)
+	if !ok {
+		http.Error(w, "unknown Flux kind", http.StatusBadRequest)
+		return
+	}
+	if !create && (r.PathValue("resource") != resource || r.PathValue("namespace") != s.Namespace || r.PathValue("name") != s.Name) {
+		http.Error(w, "the spec does not match the object in the path", http.StatusBadRequest)
+		return
+	}
+	if err := k8s.ValidateFluxSpec(s); h.fluxFormErr(w, err) {
+		return
+	}
+	a, ok := h.resolveActor(w, r, id)
+	if !ok {
+		return
+	}
+	action := "flux.create"
+	override := false
+	if !create {
+		action = "flux.update"
+		_, origin, err := h.K8s.FluxObject(id, resource, s.Namespace, s.Name)
+		if h.writeErr(w, err) {
+			return
+		}
+		log := func(act string, err error, detail map[string]any) {
+			h.auditAction(r, a, act, id, s.Namespace, s.Name, err, detail)
+		}
+		if override, ok = fluxGuard(w, r, log, action, managedOne(s.Kind+"/"+s.Name, s.Namespace, origin)); !ok {
+			return
+		}
+	}
+	if err := h.K8s.CheckClusterAdmin(r.Context(), id, a.username, a.group); err != nil {
+		h.auditAction(r, a, action, id, s.Namespace, s.Name, err, map[string]any{"kind": s.Kind})
+		h.fluxFormErr(w, err)
+		return
+	}
+	results, err := h.K8s.ApplyFluxObject(r.Context(), id, s, body.Credentials, create, a.username, a.group)
+	detail := withOverride(map[string]any{"kind": s.Kind, "credentials": body.Credentials != nil}, override)
+	h.auditAction(r, a, action, id, s.Namespace, s.Name, err, detail)
+	if h.fluxFormErr(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"applied": results})
+}
+
+// DeleteFluxObject: DELETE /api/clusters/{id}/flux/{resource}/{namespace}/{name}
+// ?keep=true suspends a Kustomization/HelmRelease first so Flux neither prunes
+// what it applied nor uninstalls its release; ?deleteSecret=true also deletes
+// the credentials Secret Bayplan created for a source.
+func (h *ResourceHandler) DeleteFluxObject(w http.ResponseWriter, r *http.Request) {
+	id, err := parseClusterID(r)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	resource, ns, name := r.PathValue("resource"), r.PathValue("namespace"), r.PathValue("name")
+	if !k8s.IsFluxResource(resource) {
+		http.Error(w, "not a Flux resource", http.StatusNotFound)
+		return
+	}
+	keep, deleteSecret := r.URL.Query().Get("keep") == "true", r.URL.Query().Get("deleteSecret") == "true"
+	a, ok := h.resolveActor(w, r, id)
+	if !ok {
+		return
+	}
+	obj, origin, err := h.K8s.FluxObject(id, resource, ns, name)
+	if h.writeErr(w, err) {
+		return
+	}
+	log := func(act string, err error, detail map[string]any) {
+		h.auditAction(r, a, act, id, ns, name, err, detail)
+	}
+	override, ok := fluxGuard(w, r, log, "flux.delete", managedOne(obj.GetKind()+"/"+name, ns, origin))
+	if !ok {
+		return
+	}
+	detail := withOverride(map[string]any{"kind": resource, "keep": keep, "deleteSecret": deleteSecret}, override)
+	if err := h.K8s.CheckClusterAdmin(r.Context(), id, a.username, a.group); err != nil {
+		h.auditAction(r, a, "flux.delete", id, ns, name, err, detail)
+		h.fluxFormErr(w, err)
+		return
+	}
+	err = h.K8s.DeleteFluxObject(r.Context(), id, resource, ns, name, keep, deleteSecret, a.username, a.group)
+	h.auditAction(r, a, "flux.delete", id, ns, name, err, detail)
+	if h.fluxFormErr(w, err) {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

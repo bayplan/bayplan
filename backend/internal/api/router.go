@@ -305,6 +305,10 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("GET /api/clusters/{id}/flux/install/manifest", requireClusterExec(resourceHandler.FluxInstallManifest))
 	mux.Handle("POST /api/clusters/{id}/flux/install", requireClusterAdminMutation(resourceHandler.InstallFlux))
 	mux.Handle("DELETE /api/clusters/{id}/flux/install", requireClusterAdminMutation(resourceHandler.UninstallFlux))
+	mux.Handle("GET /api/clusters/{id}/flux/{resource}/{namespace}/{name}/spec", requireClusterRead(resourceHandler.FluxObjectSpec))
+	mux.Handle("POST /api/clusters/{id}/flux/objects", requireClusterAdminMutation(resourceHandler.CreateFluxObject))
+	mux.Handle("PUT /api/clusters/{id}/flux/{resource}/{namespace}/{name}", requireClusterAdminMutation(resourceHandler.UpdateFluxObject))
+	mux.Handle("DELETE /api/clusters/{id}/flux/{resource}/{namespace}/{name}", requireClusterAdminMutation(resourceHandler.DeleteFluxObject))
 	mux.Handle("POST /api/clusters/{id}/flux/{resource}/{namespace}/{name}/reconcile", requireClusterAdminMutation(resourceHandler.FluxReconcile))
 	mux.Handle("POST /api/clusters/{id}/flux/{resource}/{namespace}/{name}/suspend", requireClusterAdminMutation(resourceHandler.FluxSuspend))
 

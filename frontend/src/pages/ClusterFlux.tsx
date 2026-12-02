@@ -2,14 +2,15 @@ import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pause, Play, RefreshCw, X } from 'lucide-react'
+import { Pencil, Pause, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import * as fluxApi from '../api/flux'
 import { listClusters } from '../api/clusters'
 import { SearchInput } from '../components/SearchInput'
 import { OriginBadge } from '../components/OriginBadge'
 import { FluxInstallPanel } from '../components/FluxInstallPanel'
+import { FluxDeleteModal, FluxObjectModal } from '../components/FluxObjectModal'
 import { shortRevision } from '../lib/origin'
-import { Age, Alert, Badge, Button, DataTable, MenuItem, PageHeader, RowActions, Spinner, Toolbar, Tooltip, type DataTableColumn } from '../components/ui'
+import { Age, Alert, Badge, Button, DataTable, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, PageHeader, RowActions, Spinner, Toolbar, Tooltip, type DataTableColumn } from '../components/ui'
 import { useUrlState } from '../hooks/useUrlState'
 import { apiErrorText } from '../lib/errors'
 import { fluxReadyTone } from '../lib/status'
@@ -39,6 +40,8 @@ export function ClusterFlux() {
   const [filters, setFilters] = useUrlState(['q'] as const)
   const query = filters.q.trim().toLowerCase()
   const [actionError, setActionError] = useState<string | null>(null)
+  const [form, setForm] = useState<{ kind: fluxApi.FluxFormKind; existing?: fluxApi.FluxResource } | null>(null)
+  const [deleting, setDeleting] = useState<fluxApi.FluxResource | null>(null)
 
   const fluxQuery = useQuery({
     queryKey: ['flux', clusterId],
@@ -192,6 +195,15 @@ export function ClusterFlux() {
             {r.suspended ? <Play className={ICON} aria-hidden="true" /> : <Pause className={ICON} aria-hidden="true" />}
             {r.suspended ? t('flux.resume') : t('flux.suspend')}
           </MenuItem>
+          <MenuSeparator />
+          <MenuItem onSelect={() => setForm({ kind: r.kind as fluxApi.FluxFormKind, existing: r })}>
+            <Pencil className={ICON} aria-hidden="true" />
+            {t('fluxForm.edit')}
+          </MenuItem>
+          <MenuItem danger onSelect={() => setDeleting(r)}>
+            <Trash2 className={ICON} aria-hidden="true" />
+            {t('clusterAdmin.delete')}
+          </MenuItem>
         </RowActions>
       )
     : undefined
@@ -255,11 +267,52 @@ export function ClusterFlux() {
                 {t('common.clearFilters')}
               </Button>
             )}
+            {isAdmin && (
+              <Menu>
+                <MenuTrigger asChild>
+                  <Button size="sm" variant="primary" className="ml-auto">
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t('fluxForm.add')}
+                  </Button>
+                </MenuTrigger>
+                <MenuContent>
+                  {(['GitRepository', 'OCIRepository', 'HelmRepository', 'Kustomization', 'HelmRelease'] as const).map((k) => (
+                    <MenuItem key={k} onSelect={() => setForm({ kind: k })}>
+                      {k}
+                    </MenuItem>
+                  ))}
+                </MenuContent>
+              </Menu>
+            )}
           </Toolbar>
           {section(t('flux.kustomizations'), kustomizations, kustomizationColumns, t('flux.emptyKustomizations'))}
           {section(t('flux.helmReleases'), helmReleases, helmColumns, t('flux.emptyHelmReleases'))}
           {section(t('flux.sources'), sources, sourceColumns, t('flux.emptySources'))}
         </div>
+      )}
+      {form && (
+        <FluxObjectModal
+          clusterId={clusterId}
+          kind={form.kind}
+          existing={form.existing}
+          sources={data?.sources ?? []}
+          onClose={() => setForm(null)}
+          onSaved={() => {
+            setForm(null)
+            invalidate()
+          }}
+        />
+      )}
+      {deleting && (
+        <FluxDeleteModal
+          clusterId={clusterId}
+          resource={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null)
+            invalidate()
+          }}
+        />
       )}
     </div>
   )

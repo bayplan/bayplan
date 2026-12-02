@@ -22,6 +22,11 @@ All published versions are listed here. The format follows
   applies when someone presses sync.
 - GitOps sources can follow a tag or a commit instead of a branch: every sync applies the same
   content, and rolling back is pointing at the previous tag or commit.
+- Flux forms: create, edit and delete GitRepositories, OCIRepositories, HelmRepositories,
+  Kustomizations and HelmReleases from the Flux view, with credentials stored as a Secret.
+  Deleting a Kustomization or HelmRelease can keep what it deployed. Writing Flux objects requires
+  the admin's identity to be cluster-admin in the cluster, since Flux applies them as
+  cluster-admin.
 - Install Flux from the Flux view (cluster admins): the official Flux v2.7.5 release with the
   source, kustomize, helm and notification controllers, applied with the admin's identity after
   checking the cluster allows it (otherwise the manifest can be downloaded). A Flux installed by
