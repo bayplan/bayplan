@@ -1136,7 +1136,7 @@ silently reverted it at the next reconciliation.
   namespaces with Ready/reason/message, last applied and last attempted revision (they differ
   while a revision keeps failing), suspend, source and path/chart. They are CRDs, so they use a
   **dynamic** informer factory, and they may not exist: `fluxLoop` asks discovery at connection
-  time (and every 5 minutes until it finds them) and only then starts the informers, with the
+  time (and every 5 minutes after, or at once when kicked by `KickFlux`) and only then starts the informers, with the
   served version picked per kind, each group's preferred version first (`pickFluxGVRs`, pure: an
   OCIRepository is `v1` on Flux 2.6+ and `v1beta2` before). A cluster without Flux never watches
   a resource it does not serve. The informers drop `managedFields` (`SetTransform`) and record
@@ -1154,6 +1154,25 @@ silently reverted it at the next reconciliation.
   verbs are in the agent's allowlist (`rbacTable`). An agent built before this change rejects
   the whole RBAC pass and, being older than the allowlist-rejection upgrade above, does not
   update itself: those clusters need the agent manifest reapplied once (`deploy/README.md`).
+- **Installing Flux** (`k8s/fluxinstall.go`, `components/FluxInstallPanel.tsx`): the official
+  `install.yaml` of the pinned release (`FluxVersion`) is embedded untouched, pinned by checksum
+  like metrics-server's (`TestFluxManifestPinned`), and `FluxInstallManifest` (pure) keeps
+  `FluxComponents` (source, kustomize, helm, notification: image automation out, as `flux install`
+  does by default) and annotates the Namespace with `bayplan.io/flux-version`. That annotation is
+  what tells an install Bayplan made (it may upgrade or remove it) from one made by other means
+  (only shown). A Namespace carrying `kustomize.toolkit.fluxcd.io/name` is bootstrapped (Flux
+  manages itself from git) and is left to its repository (409). `POST .../flux/install` (cluster
+  admin) first asks the cluster with SelfSubjectAccessReviews, as the acting identity, whether it
+  may create CRDs and bind cluster-admin (`CheckFluxInstallAccess`): in scoped mode it refuses
+  before anything is applied, and the UI offers the manifest to apply with kubectl; in
+  cluster-admin mode or through an agent with it, it applies. There is no dry run (the namespaced
+  objects cannot be rehearsed before their Namespace exists, and re-applying is harmless).
+  `DELETE .../flux/install` does what `flux uninstall` does, so nothing Flux deployed goes with
+  it: deletes the controllers and waits for their pods to stop, strips the finalizers of every
+  object of every `*.toolkit.fluxcd.io` CRD (a Kustomization deleted with its finalizer would have
+  its controller delete what it applied), deletes those CRDs and the Namespace. `fluxLoop` keeps
+  running for the life of the connection: it restarts the informers when the served kinds change
+  (an upgrade) and stops them when Flux is gone, each `fluxState` having its own stop channel.
 - **Left room for, not built**: "modified outside Git" from `managedFields` (a manager other than
   kustomize-controller, helm-controller or kube-controller-manager on a GitOps object) would be one
   more field of `Origin`; a per-cluster "outside GitOps" report (Helm without Flux plus manual) is

@@ -465,9 +465,10 @@ export function Layout() {
                 </NavSection>
                 {/* Both are GitOps engines: Bayplan's own lightweight one and Flux. */}
                 <NavSection id="gitops" label={t('nav.sectionGitops')} {...sectionProps}>
-                  {/* Only where Flux runs (the backend detects its CRDs), and first:
-                      there it is the deployment engine. */}
-                  {activeCluster.status.flux && <NavItem to={clusterHref('flux')} icon={Workflow} label={t('flux.title')} sidebar={sidebar} />}
+                  {/* Where Flux runs (the backend detects its CRDs), and first:
+                      there it is the deployment engine. Cluster admins also see
+                      it without Flux: the view is where they can install it. */}
+                  {(activeCluster.status.flux || activeCluster.role === 'admin') && <NavItem to={clusterHref('flux')} icon={Workflow} label={t('flux.title')} sidebar={sidebar} />}
                   <NavItem to={clusterHref('gitops')} icon={GitBranch} label={t('gitops.title')} sidebar={sidebar} />
                 </NavSection>
                 <NavSection id="workloads" label={t('nav.sectionWorkloads')} {...sectionProps}>

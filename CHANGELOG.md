@@ -22,6 +22,11 @@ All published versions are listed here. The format follows
   applies when someone presses sync.
 - GitOps sources can follow a tag or a commit instead of a branch: every sync applies the same
   content, and rolling back is pointing at the previous tag or commit.
+- Install Flux from the Flux view (cluster admins): the official Flux v2.7.5 release with the
+  source, kustomize, helm and notification controllers, applied with the admin's identity after
+  checking the cluster allows it (otherwise the manifest can be downloaded). A Flux installed by
+  Bayplan can be upgraded when a newer Bayplan ships a newer release, and uninstalled the way
+  `flux uninstall` does, keeping what Flux deployed. A bootstrapped Flux is left to its repository.
 - Deleting a GitOps source can also delete what it applied, with the prune rules (never objects
   marked `bayplan.io/prune: disabled`, nor Namespaces, PVCs or PVs unless marked `enabled`); the
   confirmation lists what will be deleted and kept.

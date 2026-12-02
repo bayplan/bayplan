@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { GitBranch, Pause, Play, RefreshCw, X } from 'lucide-react'
+import { Pause, Play, RefreshCw, X } from 'lucide-react'
 import * as fluxApi from '../api/flux'
 import { listClusters } from '../api/clusters'
 import { SearchInput } from '../components/SearchInput'
 import { OriginBadge } from '../components/OriginBadge'
+import { FluxInstallPanel } from '../components/FluxInstallPanel'
 import { shortRevision } from '../lib/origin'
-import { Age, Alert, Badge, Button, Card, DataTable, EmptyState, MenuItem, PageHeader, RowActions, Spinner, Toolbar, Tooltip, type DataTableColumn } from '../components/ui'
+import { Age, Alert, Badge, Button, DataTable, MenuItem, PageHeader, RowActions, Spinner, Toolbar, Tooltip, type DataTableColumn } from '../components/ui'
 import { useUrlState } from '../hooks/useUrlState'
 import { apiErrorText } from '../lib/errors'
 import { fluxReadyTone } from '../lib/status'
@@ -75,7 +76,9 @@ export function ClusterFlux() {
       helmReleases: (data?.helmReleases ?? []).filter(matches),
     }
   }, [data, query])
-  const unsynced = Object.entries(data?.kinds ?? {}).filter(([, st]) => st && !st.synced)
+  // Only kinds whose watch failed: right after Flux is installed the informers
+  // are simply still syncing, which is not an RBAC problem.
+  const unsynced = Object.entries(data?.kinds ?? {}).filter(([, st]) => st && !st.synced && st.error)
 
   const nameColumn: DataTableColumn<fluxApi.FluxResource> = {
     key: 'name',
@@ -227,13 +230,10 @@ export function ClusterFlux() {
 
       {fluxQuery.isPending && <Spinner />}
       {fluxQuery.isError && <Alert tone="danger">{apiErrorText(fluxQuery.error, t('common.error'))}</Alert>}
-      {data && !data.installed && (
-        <Card className="p-5">
-          <EmptyState icon={GitBranch} title={t('flux.notInstalled')} description={t('flux.notInstalledHint')} />
-        </Card>
-      )}
+      {data && !data.installed && <FluxInstallPanel clusterId={clusterId} isAdmin={isAdmin} />}
       {data?.installed && (
         <div className="space-y-6">
+          <FluxInstallPanel clusterId={clusterId} isAdmin={isAdmin} compact />
           {unsynced.length > 0 && (
             <Alert tone="warning">
               <p>{t('flux.kindsUnavailable')}</p>

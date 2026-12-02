@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -207,4 +208,116 @@ func auditFn(r *http.Request, h *HelmHandler, a helmActor, namespace, name strin
 	return func(action string, err error, detail map[string]any) {
 		h.audit(r, a, action, namespace, name, err, detail)
 	}
+}
+
+// --- Installing Flux ---
+
+// FluxInstallState: GET /api/clusters/{id}/flux/install. What is installed
+// (controllers, the release Bayplan installed, whether it is bootstrapped)
+// and the release this Bayplan installs.
+func (h *ResourceHandler) FluxInstallState(w http.ResponseWriter, r *http.Request) {
+	id, err := parseClusterID(r)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	out, err := h.K8s.FluxInstallState(id)
+	if h.handleClusterErr(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// FluxInstallManifest serves what InstallFlux applies, to apply it with
+// kubectl when the panel may not. GET /api/clusters/{id}/flux/install/manifest.
+func (h *ResourceHandler) FluxInstallManifest(w http.ResponseWriter, r *http.Request) {
+	y, err := k8s.FluxInstallManifestYAML()
+	if err != nil {
+		h.Logger.Error("flux: manifest", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/yaml")
+	w.Header().Set("Content-Disposition", `attachment; filename="flux-`+k8s.FluxVersion+`.yaml"`)
+	_, _ = w.Write([]byte(y))
+}
+
+// InstallFlux installs or upgrades Flux (the pinned release, FluxComponents)
+// with the acting cluster admin's identity: the cluster's RBAC decides, and a
+// 403 from it comes back as 502 so the UI offers the manifest instead. There
+// is no dry run: the namespaced objects cannot be rehearsed before their
+// Namespace exists, and applying the release again is harmless. A Flux
+// installed by other means is not touched (409), nor a bootstrapped one.
+// POST /api/clusters/{id}/flux/install.
+func (h *ResourceHandler) InstallFlux(w http.ResponseWriter, r *http.Request) {
+	id, err := parseClusterID(r)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	st, err := h.K8s.FluxInstallState(id)
+	if h.handleClusterErr(w, err) {
+		return
+	}
+	switch {
+	case st.Bootstrapped:
+		http.Error(w, k8s.ErrFluxBootstrapped.Error(), http.StatusConflict)
+		return
+	case st.Installed && st.Version == "":
+		http.Error(w, "Flux was installed by other means; upgrade it the same way", http.StatusConflict)
+		return
+	case st.Installed && !st.UpgradeAvailable:
+		http.Error(w, "Flux "+st.Version+" is already installed", http.StatusConflict)
+		return
+	}
+	objs, err := k8s.FluxInstallManifest()
+	if err != nil {
+		h.Logger.Error("flux: manifest", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	a, ok := h.resolveActor(w, r, id)
+	if !ok {
+		return
+	}
+	if err := h.K8s.CheckFluxInstallAccess(r.Context(), id, a.username, a.group); err != nil {
+		h.writeErr(w, err)
+		return
+	}
+	action, from := "flux.install", ""
+	if st.Installed {
+		action, from = "flux.upgrade", st.Version
+	}
+	// Detached from the request: a closed tab must not leave half a release.
+	results, err := h.K8s.Apply(context.WithoutCancel(r.Context()), id, objs, k8s.FluxNamespace, a.username, a.group, false)
+	h.auditAction(r, a, action, id, k8s.FluxNamespace, "flux", err, map[string]any{"version": k8s.FluxVersion, "from": from, "components": k8s.FluxComponents})
+	if h.writeErr(w, err) {
+		return
+	}
+	h.K8s.KickFlux(id)
+	writeJSON(w, http.StatusOK, map[string]any{"applied": results, "version": k8s.FluxVersion})
+}
+
+// UninstallFlux removes Flux like `flux uninstall`: what Flux deployed stays
+// (finalizers are removed before the CRDs go). DELETE /api/clusters/{id}/flux/install.
+func (h *ResourceHandler) UninstallFlux(w http.ResponseWriter, r *http.Request) {
+	id, err := parseClusterID(r)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	a, ok := h.resolveActor(w, r, id)
+	if !ok {
+		return
+	}
+	res, err := h.K8s.UninstallFlux(context.WithoutCancel(r.Context()), id, a.username, a.group)
+	h.auditAction(r, a, "flux.uninstall", id, k8s.FluxNamespace, "flux", err, map[string]any{"controllers": res.Controllers, "customResources": res.CustomResources, "crds": res.CRDs})
+	if errors.Is(err, k8s.ErrFluxBootstrapped) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	if h.writeErr(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }

@@ -87,6 +87,50 @@ export function suspendFlux(clusterId: number, r: Pick<FluxResource, 'resource' 
   return api.post(`/clusters/${clusterId}/flux/${r.resource}/${r.namespace}/${r.name}/suspend`, { suspend })
 }
 
+export interface FluxController {
+  name: string
+  image: string
+  ready: number
+  desired: number
+}
+
+/** GET /flux/install: what runs, and what this Bayplan installs. */
+export interface FluxInstallState {
+  installed: boolean
+  /** The release Bayplan installed; empty when Flux was installed by other means. */
+  version?: string
+  /** Flux manages itself from git: Bayplan neither upgrades nor removes it. */
+  bootstrapped: boolean
+  controllers: FluxController[]
+  bundled: string
+  components: string[]
+  upgradeAvailable: boolean
+}
+
+export interface FluxUninstallResult {
+  controllers: number
+  customResources: number
+  crds: number
+}
+
+export function getFluxInstall(clusterId: number) {
+  return api.get<FluxInstallState>(`/clusters/${clusterId}/flux/install`).then((r) => r.data)
+}
+
+/** Installs, or upgrades a Flux that Bayplan installed, as the acting cluster admin. */
+export function installFlux(clusterId: number) {
+  return api.post<{ version: string }>(`/clusters/${clusterId}/flux/install`).then((r) => r.data)
+}
+
+/** Like `flux uninstall`: what Flux deployed stays in the cluster. */
+export function uninstallFlux(clusterId: number) {
+  return api.delete<FluxUninstallResult>(`/clusters/${clusterId}/flux/install`).then((r) => r.data)
+}
+
+export function fluxManifestUrl(clusterId: number) {
+  return `/api/clusters/${clusterId}/flux/install/manifest`
+}
+
 /** Body of the 409 the backend answers to a write on a Flux-managed object. */
 export interface FluxRefusal {
   /** The backend's text, in English: the UI builds its own from the fields below. */

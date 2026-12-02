@@ -90,6 +90,8 @@ type clusterConn struct {
 	// then, and until its informers sync, the absence of Flux problems means
 	// nothing (see FluxIssuesKnown).
 	fluxChecked atomic.Bool
+	// fluxKick wakes the Flux discovery loop (buffer 1, see KickFlux).
+	fluxKick chan struct{}
 
 	statusMu      sync.RWMutex
 	synced        bool
@@ -324,6 +326,7 @@ func (m *Manager) Connect(c ClusterConfig) error {
 		clientset:   clientset,
 		factory:     factory,
 		stopCh:      make(chan struct{}),
+		fluxKick:    make(chan struct{}, 1),
 		required: []cache.SharedIndexInformer{
 			podInformer.Informer(), deploymentInformer.Informer(), statefulSetInformer.Informer(),
 			daemonSetInformer.Informer(), replicaSetInformer.Informer(), serviceInformer.Informer(),

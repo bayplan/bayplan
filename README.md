@@ -153,7 +153,10 @@ air-gapped installs, backups and upgrades:
   view per cluster (only when its CRDs exist) lists Kustomizations, sources and HelmReleases with
   their Ready status, applied and attempted revision and suspension, with "reconcile now" and
   suspend/resume for admins. Bayplan's own GitOps refuses to apply what Flux manages and warns
-  when the cluster already runs Flux.
+  when the cluster already runs Flux. Cluster admins can **install Flux** from that view (the
+  official release Bayplan ships, with the source, kustomize, helm and notification
+  controllers), upgrade it when Bayplan brings a newer one, and uninstall it the way
+  `flux uninstall` does, leaving what Flux deployed in place.
 - **Topology** per cluster: Ingress → Service → workload → pods → volumes, live, with what is
   broken highlighted and the whole dependency path of any object.
 - **Web kubectl shell** per cluster (admin only): real kubectl on the server with your
