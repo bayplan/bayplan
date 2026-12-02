@@ -294,6 +294,9 @@ func FluxVersionOlder(a, b string) bool {
 // ErrFluxNotOurs: Flux was installed by other means; Bayplan only shows it.
 var ErrFluxNotOurs = errors.New("k8s: Flux was installed by other means; remove it the same way")
 
+// ErrFluxNotInstalled: there is no Flux to uninstall.
+var ErrFluxNotInstalled = errors.New("k8s: Flux is not installed")
+
 // ErrFluxNewer: Flux was installed by a newer Bayplan than this one.
 var ErrFluxNewer = errors.New("k8s: Flux was installed by a newer Bayplan; upgrade Bayplan to change it")
 
@@ -332,6 +335,11 @@ func (m *Manager) UninstallFlux(ctx context.Context, id int64, actingUser, actin
 	}
 	if st.Bootstrapped {
 		return res, ErrFluxBootstrapped
+	}
+	// Nothing to remove: no controllers and no namespace left by a Bayplan
+	// install (one that is left, annotated, still gets cleaned up).
+	if !st.Installed && st.Version == "" {
+		return res, ErrFluxNotInstalled
 	}
 	// Only the Flux Bayplan installed: removing one a platform team installed
 	// (its chart, `flux install`) would delete every Flux CRD, and with them

@@ -535,6 +535,7 @@ func (m *Manager) ApplyFluxObject(ctx context.Context, id int64, s FluxObjectSpe
 		}
 	}
 	objs := []*unstructured.Unstructured{}
+	secretCreated := false
 	if creds != nil {
 		secret, err := FluxCredentialsSecret(s, *creds)
 		if err != nil {
@@ -564,7 +565,7 @@ func (m *Manager) ApplyFluxObject(ctx context.Context, id int64, s FluxObjectSpe
 			if err != nil {
 				return nil, fmt.Errorf("k8s: failed to create the secret %s/%s: %w", s.Namespace, s.SecretName, err)
 			}
-			existing = created
+			existing, secretCreated = created, true
 		case err != nil:
 			return nil, fmt.Errorf("k8s: failed to read the secret %s/%s: %w", s.Namespace, s.SecretName, err)
 		case existing.Labels[FluxCredentialsLabel] != s.Kind+"."+s.Name:
@@ -577,7 +578,17 @@ func (m *Manager) ApplyFluxObject(ctx context.Context, id int64, s FluxObjectSpe
 		objs = append(objs, secret)
 	}
 	objs = append(objs, obj)
-	return m.Apply(ctx, id, objs, s.Namespace, actingUser, actingGroup, false)
+	results, err := m.Apply(ctx, id, objs, s.Namespace, actingUser, actingGroup, false)
+	// The Secret was created just above, so the apply sees it as existing:
+	// report what really happened (the result and the audit say "created").
+	if secretCreated {
+		for i := range results {
+			if results[i].Kind == "Secret" && results[i].Name == s.SecretName {
+				results[i].Operation = "created"
+			}
+		}
+	}
+	return results, err
 }
 
 // ErrFluxObjectExists: a create found an object with that name.
