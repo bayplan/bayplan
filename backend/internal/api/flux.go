@@ -315,7 +315,7 @@ func (h *ResourceHandler) UninstallFlux(w http.ResponseWriter, r *http.Request) 
 	}
 	res, err := h.K8s.UninstallFlux(context.WithoutCancel(r.Context()), id, a.username, a.group)
 	h.auditAction(r, a, "flux.uninstall", id, k8s.FluxNamespace, "flux", err, map[string]any{"controllers": res.Controllers, "customResources": res.CustomResources, "crds": res.CRDs})
-	if errors.Is(err, k8s.ErrFluxBootstrapped) || errors.Is(err, k8s.ErrFluxNotOurs) || errors.Is(err, k8s.ErrFluxNewer) {
+	if errors.Is(err, k8s.ErrFluxBootstrapped) || errors.Is(err, k8s.ErrFluxNotOurs) || errors.Is(err, k8s.ErrFluxNewer) || errors.Is(err, k8s.ErrFluxNotInstalled) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
