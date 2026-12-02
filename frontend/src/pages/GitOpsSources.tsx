@@ -147,8 +147,10 @@ export function GitOpsSources() {
       cellClassName: 'font-mono text-xs text-fg-muted',
       render: (s) => (
         <div className="min-w-0">
-          <div className="truncate">{s.repoUrl}</div>
-          <div className="flex items-center gap-1">
+          {/* break-all, not truncate: in an auto-layout table a nowrap URL sets
+              the column's minimum width and pushes the actions out of view. */}
+          <div className="break-all">{s.repoUrl}</div>
+          <div className="flex flex-wrap items-center gap-x-1">
             <RefIcon type={s.refType} />
             {s.refType === 'commit' ? s.branch.slice(0, 8) : s.branch}
             {s.path !== '.' && ` · /${s.path}`}
@@ -391,7 +393,10 @@ export function GitOpsSources() {
         )}
       </Toolbar>
 
-      <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
+      {/* Side by side only from 2xl, with a fixed-width form: the table has
+          seven columns and, next to a 2fr form, lost its last ones (interval,
+          actions) to the clip below ~1600px. */}
+      <div className="grid gap-8 2xl:grid-cols-[minmax(0,1fr)_28rem]">
         <div className="min-w-0">
           <DataTable
             columns={columns}
