@@ -6,6 +6,16 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-02
+
+Fixes from a code review of 0.2.0. Upgrade from 0.2.0 if you use the Flux forms, Flux install
+or GitOps commit statuses.
+
+### Upgrading
+
+- GitOps commit status: the context changes from `bayplan/<cluster name>/<source>` to
+  `bayplan/cluster-<id>/<source>`. Update branch protection rules that require the old one.
+
 ### Security
 
 - Flux forms: credentials inside a Flux source URL (`https://user:token@…`) are masked when an
@@ -24,8 +34,7 @@ All published versions are listed here. The format follows
 - GitOps: a paused source no longer syncs when its webhook fires.
 - GitOps commit status: the status context is now `bayplan/cluster-<id>/<source>` instead of the
   cluster's display name, so renaming a cluster no longer leaves a stale status next to the new
-  one. Branch protection rules that require the old `bayplan/<cluster name>/<source>` context
-  must be updated to the new one.
+  one.
 - Listings and Flux checks no longer query the database on every call when the GitOps settings
   were never saved, and that read is bounded in time.
 - GitOps: if deleting a source fails after its resources were deleted, the source keeps its
