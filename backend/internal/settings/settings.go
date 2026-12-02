@@ -262,7 +262,11 @@ type Store struct {
 	// every Get: some are read on hot paths (the object origin on every
 	// listing). Set clears it; this instance is the only writer of its cache.
 	missing map[string]bool
-	subs    []func(key string)
+	// gen is bumped by every Set and Load. Get reads the DB without the lock
+	// and only stores what it read if gen did not move meanwhile, so a slow
+	// read never overwrites (or marks missing) a value saved during it.
+	gen  uint64
+	subs []func(key string)
 }
 
 func New(pool *pgxpool.Pool, keyring *crypto.Keyring) *Store {
@@ -292,6 +296,7 @@ func (s *Store) Load(ctx context.Context) error {
 	s.mu.Lock()
 	s.cache = cache
 	s.missing = make(map[string]bool)
+	s.gen++
 	s.mu.Unlock()
 	return nil
 }
@@ -311,8 +316,9 @@ func (s *Store) Get(ctx context.Context, key string, out any) error {
 	s.mu.RLock()
 	raw, ok := s.cache[key]
 	missing := s.missing[key]
+	gen := s.gen
 	s.mu.RUnlock()
-	if missing {
+	if !ok && missing {
 		return nil
 	}
 	if !ok {
@@ -320,7 +326,9 @@ func (s *Store) Get(ctx context.Context, key string, out any) error {
 		err := s.pool.QueryRow(ctx, `SELECT value FROM settings WHERE key = $1`, key).Scan(&value)
 		if errors.Is(err, pgx.ErrNoRows) {
 			s.mu.Lock()
-			s.missing[key] = true
+			if s.gen == gen {
+				s.missing[key] = true
+			}
 			s.mu.Unlock()
 			return nil
 		}
@@ -329,7 +337,12 @@ func (s *Store) Get(ctx context.Context, key string, out any) error {
 		}
 		raw = json.RawMessage(value)
 		s.mu.Lock()
-		s.cache[key] = raw
+		if s.gen == gen {
+			s.cache[key] = raw
+		} else if cur, ok := s.cache[key]; ok {
+			// A Set landed during the read: its value is the newer one.
+			raw = cur
+		}
 		s.mu.Unlock()
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
@@ -356,6 +369,7 @@ func (s *Store) Set(ctx context.Context, key string, v any, actor string) error 
 	s.mu.Lock()
 	s.cache[key] = json.RawMessage(raw)
 	delete(s.missing, key)
+	s.gen++
 	subs := append([]func(string){}, s.subs...)
 	s.mu.Unlock()
 	for _, fn := range subs {

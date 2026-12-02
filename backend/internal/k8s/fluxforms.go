@@ -12,9 +12,11 @@ import (
 	"time"
 
 	authorizationv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/dynamic"
@@ -126,6 +128,12 @@ func ValidateFluxSpec(s FluxObjectSpec) error {
 		u, err := url.Parse(s.URL)
 		if err != nil || u.Host == "" {
 			return invalid("url %q is not a valid URL", s.URL)
+		}
+		// The edit form gets the URL with its credentials masked: saving it
+		// back as is would replace the real URL with the mask (an SSH user
+		// alone passes the check below, so this needs its own refusal).
+		if strings.Contains(s.URL, "***@") {
+			return invalid("url still has the *** mask of its credentials; remove them and use the credentials fields (a Secret)")
 		}
 		// ssh://git@host is the SSH user, not a credential.
 		_, hasPassword := u.User.Password()
@@ -539,14 +547,33 @@ func (m *Manager) ApplyFluxObject(ctx context.Context, id int64, s FluxObjectSpe
 		if err != nil {
 			return nil, err
 		}
+		taken := invalid("the Secret %s already exists and Bayplan did not create it for this source: choose another name, or reference it without new credentials", s.SecretName)
 		existing, err := client.CoreV1().Secrets(s.Namespace).Get(ctx, s.SecretName, metav1.GetOptions{})
 		switch {
 		case apierrors.IsNotFound(err):
+			// Create-only: a Secret someone else creates after the Get makes
+			// this fail instead of being overwritten.
+			var cs corev1.Secret
+			if err := runtime.DefaultUnstructuredConverter.FromUnstructured(secret.Object, &cs); err != nil {
+				return nil, fmt.Errorf("k8s: failed to build the secret: %w", err)
+			}
+			created, err := client.CoreV1().Secrets(s.Namespace).Create(ctx, &cs, metav1.CreateOptions{FieldManager: fieldManager})
+			if apierrors.IsAlreadyExists(err) {
+				return nil, taken
+			}
+			if err != nil {
+				return nil, fmt.Errorf("k8s: failed to create the secret %s/%s: %w", s.Namespace, s.SecretName, err)
+			}
+			existing = created
 		case err != nil:
 			return nil, fmt.Errorf("k8s: failed to read the secret %s/%s: %w", s.Namespace, s.SecretName, err)
 		case existing.Labels[FluxCredentialsLabel] != s.Kind+"."+s.Name:
-			return nil, invalid("the Secret %s already exists and Bayplan did not create it for this source: choose another name, or reference it without new credentials", s.SecretName)
+			return nil, taken
 		}
+		// The apply carries the resourceVersion that was checked: if the
+		// Secret changed (relabelled, replaced) since, it fails with a
+		// conflict instead of overwriting it.
+		secret.SetResourceVersion(existing.ResourceVersion)
 		objs = append(objs, secret)
 	}
 	objs = append(objs, obj)

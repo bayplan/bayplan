@@ -122,7 +122,8 @@ type Source struct {
 	// inventoryInitialized: the inventory was seeded (sources created before
 	// it existed seed it once from last_applied).
 	inventoryInitialized bool
-	// commitStatusSent is "<commit>:<state>" of the last report that worked.
+	// commitStatusSent is "<context>@<commit>:<state>" of the last report that
+	// worked (before 0.2.0 it was "<commit>:<state>", which never matches now).
 	commitStatusSent string
 }
 
@@ -523,6 +524,10 @@ func (r *Reconciler) Delete(ctx context.Context, id int64) (Source, error) {
 	}
 	r.stopLoop(id)
 	if _, err := r.pool.Exec(ctx, `DELETE FROM gitops_sources WHERE id = $1`, id); err != nil {
+		// The source is still there: give it back its schedule.
+		if s.Enabled {
+			r.startLoop(s)
+		}
 		return Source{}, fmt.Errorf("gitops: failed to delete source: %w", err)
 	}
 	return s, nil
@@ -725,6 +730,12 @@ func (r *Reconciler) syncAndRecord(ctx context.Context, id int64, trigger string
 	s, err := r.Get(ctx, id)
 	if err != nil {
 		return SyncResult{}, err
+	}
+	// A paused source only syncs on an explicit request. Without this, a
+	// webhook or schedule queued (pending) before the pause would still deploy
+	// when the running sync ends.
+	if !s.Enabled && trigger != "manual" {
+		return SyncResult{Skipped: true}, nil
 	}
 	started := time.Now()
 	res, err := r.syncOnce(ctx, s)

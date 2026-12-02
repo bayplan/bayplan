@@ -7,11 +7,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/Masterminds/semver/v3"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/Masterminds/semver/v3"
 	appsv1 "k8s.io/api/apps/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -183,8 +183,11 @@ func (m *Manager) FluxInstallState(id int64) (FluxInstall, error) {
 	if len(out.Controllers) > 0 {
 		out.Installed = true
 	}
-	out.UpgradeAvailable = out.Version != "" && !out.Bootstrapped && FluxVersionOlder(out.Version, FluxVersion)
-	out.Newer = out.Version != "" && FluxVersionOlder(FluxVersion, out.Version)
+	// Only for a running Flux: a leftover flux-system Namespace (an uninstall
+	// whose last step failed) keeps its annotation and must not block a fresh
+	// install.
+	out.UpgradeAvailable = out.Installed && out.Version != "" && !out.Bootstrapped && FluxVersionOlder(out.Version, FluxVersion)
+	out.Newer = out.Installed && out.Version != "" && FluxVersionOlder(FluxVersion, out.Version)
 	return out, nil
 }
 
@@ -291,6 +294,9 @@ func FluxVersionOlder(a, b string) bool {
 // ErrFluxNotOurs: Flux was installed by other means; Bayplan only shows it.
 var ErrFluxNotOurs = errors.New("k8s: Flux was installed by other means; remove it the same way")
 
+// ErrFluxNewer: Flux was installed by a newer Bayplan than this one.
+var ErrFluxNewer = errors.New("k8s: Flux was installed by a newer Bayplan; upgrade Bayplan to change it")
+
 // ErrFluxBootstrapped: Flux manages itself from git; the panel leaves it be.
 var ErrFluxBootstrapped = errors.New("k8s: Flux manages itself from a git repository (bootstrap); change it there")
 
@@ -332,6 +338,12 @@ func (m *Manager) UninstallFlux(ctx context.Context, id int64, actingUser, actin
 	// all of that team's Kustomizations and HelmReleases.
 	if st.Installed && st.Version == "" {
 		return res, ErrFluxNotOurs
+	}
+	// A Flux installed by a newer Bayplan may have controllers and objects
+	// this release does not know: removing it with this manifest would leave
+	// them running while every Flux CRD goes.
+	if st.Newer {
+		return res, ErrFluxNewer
 	}
 	conn, err := m.getConn(id)
 	if err != nil {

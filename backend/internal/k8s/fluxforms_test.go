@@ -32,6 +32,7 @@ func TestValidateFluxSpec(t *testing.T) {
 		"interval":      {Kind: "HelmRepository", Namespace: "a", Name: "b", Interval: "5", URL: "https://x.io"},
 		"too short":     {Kind: "HelmRepository", Namespace: "a", Name: "b", Interval: "1s", URL: "https://x.io"},
 		"userinfo":      {Kind: "GitRepository", Namespace: "a", Name: "b", Interval: "1m", URL: "https://u:p@x.io/r.git", RefType: "branch", Ref: "main"},
+		"masked ssh":    {Kind: "GitRepository", Namespace: "a", Name: "b", Interval: "1m", URL: "ssh://***@x.io/r.git", RefType: "branch", Ref: "main"},
 		"git scheme":    {Kind: "GitRepository", Namespace: "a", Name: "b", Interval: "1m", URL: "oci://x.io/r", RefType: "branch", Ref: "main"},
 		"short commit":  {Kind: "GitRepository", Namespace: "a", Name: "b", Interval: "1m", URL: "https://x.io/r.git", RefType: "commit", Ref: "abc123"},
 		"oci digest":    {Kind: "OCIRepository", Namespace: "a", Name: "b", Interval: "1m", URL: "oci://x.io/r", RefType: "digest", Ref: "abc"},
