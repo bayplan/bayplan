@@ -22,6 +22,12 @@ All published versions are listed here. The format follows
 - An older Bayplan no longer offers to "upgrade" a newer Flux installed by a newer Bayplan back
   to its own release.
 - GitOps: a paused source no longer syncs when its webhook fires.
+- GitOps commit status: the status context is now `bayplan/cluster-<id>/<source>` instead of the
+  cluster's display name, so renaming a cluster no longer leaves a stale status next to the new
+  one. Branch protection rules that require the old `bayplan/<cluster name>/<source>` context
+  must be updated to the new one.
+- Listings and Flux checks no longer query the database on every call when the GitOps settings
+  were never saved, and that read is bounded in time.
 - GitOps: if deleting a source fails after its resources were deleted, the source keeps its
   schedule instead of stopping until the next restart.
 

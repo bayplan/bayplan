@@ -211,6 +211,14 @@ func statusDescription(success bool, applied int, cluster string) string {
 	return d
 }
 
+// statusContext names a source's status on the git host. It uses the cluster
+// id, not its display name: renaming a cluster must not start a second status
+// next to a stale one (which a branch protection rule may still require).
+// The description still names the cluster. Pure.
+func statusContext(clusterID int64, source string) string {
+	return fmt.Sprintf("bayplan/cluster-%d/%s", clusterID, source)
+}
+
 // reportCommitStatus posts the result of a sync when the source asks for it
 // and it is not already reported (same commit and result as the last report:
 // a periodic sync of an unchanged repo does not post again). The outcome is
@@ -228,7 +236,7 @@ func (r *Reconciler) reportCommitStatus(ctx context.Context, s Source, res SyncR
 	st := commitStatus{
 		SHA:         res.Commit,
 		Success:     success,
-		Context:     "bayplan/" + cluster + "/" + s.Name,
+		Context:     statusContext(s.ClusterID, s.Name),
 		Description: statusDescription(success, len(res.Applied), cluster),
 	}
 	if base := r.publicURL(ctx); base != "" {

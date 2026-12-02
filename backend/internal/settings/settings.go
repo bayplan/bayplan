@@ -257,11 +257,16 @@ type Store struct {
 
 	mu    sync.RWMutex
 	cache map[string]json.RawMessage
-	subs  []func(key string)
+	// missing caches the sections known not to exist, so a section nobody
+	// has saved yet (a fresh install) is not looked up in the database on
+	// every Get: some are read on hot paths (the object origin on every
+	// listing). Set clears it; this instance is the only writer of its cache.
+	missing map[string]bool
+	subs    []func(key string)
 }
 
 func New(pool *pgxpool.Pool, keyring *crypto.Keyring) *Store {
-	return &Store{pool: pool, keyring: keyring, cache: make(map[string]json.RawMessage)}
+	return &Store{pool: pool, keyring: keyring, cache: make(map[string]json.RawMessage), missing: make(map[string]bool)}
 }
 
 // Load preloads every section. It is called once at startup so that the first
@@ -286,6 +291,7 @@ func (s *Store) Load(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	s.cache = cache
+	s.missing = make(map[string]bool)
 	s.mu.Unlock()
 	return nil
 }
@@ -304,11 +310,18 @@ func (s *Store) Subscribe(fn func(key string)) {
 func (s *Store) Get(ctx context.Context, key string, out any) error {
 	s.mu.RLock()
 	raw, ok := s.cache[key]
+	missing := s.missing[key]
 	s.mu.RUnlock()
+	if missing {
+		return nil
+	}
 	if !ok {
 		var value []byte
 		err := s.pool.QueryRow(ctx, `SELECT value FROM settings WHERE key = $1`, key).Scan(&value)
 		if errors.Is(err, pgx.ErrNoRows) {
+			s.mu.Lock()
+			s.missing[key] = true
+			s.mu.Unlock()
 			return nil
 		}
 		if err != nil {
@@ -342,6 +355,7 @@ func (s *Store) Set(ctx context.Context, key string, v any, actor string) error 
 	}
 	s.mu.Lock()
 	s.cache[key] = json.RawMessage(raw)
+	delete(s.missing, key)
 	subs := append([]func(string){}, s.subs...)
 	s.mu.Unlock()
 	for _, fn := range subs {
