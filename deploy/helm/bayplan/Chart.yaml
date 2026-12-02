@@ -2,8 +2,8 @@ apiVersion: v2
 name: bayplan
 description: Lightweight, self-hosted multi-cluster Kubernetes management. One binary (Go + React) plus Postgres.
 type: application
-version: 0.2.1
-appVersion: "0.2.1"
+version: 0.2.0
+appVersion: "0.2.0"
 keywords: [kubernetes, multi-cluster, dashboard, helm, gitops]
 home: https://github.com/bayplan/bayplan
 sources:
@@ -22,26 +22,32 @@ annotations:
   artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
     - name: bayplan
-      image: ghcr.io/bayplan/bayplan:0.2.1
+      image: ghcr.io/bayplan/bayplan:0.2.0
     - name: bayplan-agent
-      image: ghcr.io/bayplan/bayplan-agent:0.2.1
+      image: ghcr.io/bayplan/bayplan-agent:0.2.0
     - name: postgres
       image: docker.io/library/postgres:18.7-alpine3.24
   artifacthub.io/changes: |
-    - kind: security
-      description: "Flux forms: credentials inside a source URL are masked when an object is read into the form (any cluster role could read them)."
-    - kind: security
-      description: "Flux forms: saving credentials only replaces a Secret Bayplan created for that same source, never another existing one."
-    - kind: fixed
-      description: "Uninstalling Flux is refused for a Flux installed by other means (it would delete every Flux CRD and its owner's objects)."
-    - kind: fixed
-      description: "An older Bayplan no longer offers to downgrade a newer Flux to its own release."
-    - kind: fixed
-      description: "GitOps: a paused source no longer syncs on webhooks; a failed source delete keeps its schedule."
+    - kind: added
+      description: "Flux: install, upgrade and uninstall Flux v2.7.5 from the Flux view, and create, edit and delete GitRepositories, OCIRepositories, HelmRepositories, Kustomizations and HelmReleases from forms (cluster-admin identity required)."
+    - kind: added
+      description: "Flux-aware panel: the origin of every object, a Flux view with reconcile and suspend/resume, and writes that Flux would revert refused for editors (admins can override, audited)."
+    - kind: added
+      description: "GitOps: sync history, drift check (\"Check for changes\"), manual sync mode, pinning a tag or a commit, commit status in the git host, and editing a source in place."
+    - kind: added
+      description: "GitOps: deleting a source can also delete what it applied, with the prune rules."
+    - kind: added
+      description: "Notifications for failing GitOps sources and Flux objects."
     - kind: changed
-      description: "GitOps commit status context is now bayplan/cluster-<id>/<source>, stable across cluster renames."
+      description: "GitOps prune only deletes what the source applied (server-side inventory and tracking annotation) and keeps Namespaces, PVCs and PVs unless marked bayplan.io/prune: enabled."
     - kind: fixed
-      description: "Listings no longer query the database on every call when the GitOps settings were never saved."
+      description: "GitOps: manifests are applied in dependency order and a custom resource can come with its CRD; a broken YAML file no longer lets the prune delete its objects."
+    - kind: fixed
+      description: "GitOps: a paused source no longer syncs on webhooks or a queued sync; a failed source delete keeps its schedule."
+    - kind: security
+      description: "Images: Alpine packages refreshed at least daily at build time, which brings openssl 3.5.10-r0 (CVE-2026-107494)."
+    - kind: security
+      description: "YAML editor: only a cluster admin can set the GitOps source label or tracking annotation."
   artifacthub.io/links: |
     - name: Website
       url: https://bayplan.io
