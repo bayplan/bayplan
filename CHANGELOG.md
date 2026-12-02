@@ -6,6 +6,18 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
+### Upgrading
+
+- Clusters with Flux: reapply `deploy/rbac/serviceaccount.yaml` in direct clusters, and the agent
+  manifest once in agent clusters (an older agent rejects the new Flux rules before updating
+  itself). See "Clusters with Flux" in `deploy/README.md`.
+- GitOps prune: objects removed from a repository before upgrading are no longer pruned (they lack
+  the tracking annotation) and must be deleted by hand. Namespaces, PVCs and PVs are only pruned
+  with `bayplan.io/prune: enabled`.
+- Image tags: `0.2` follows the 0.2.x patches; `0.1` stays on 0.1.4.
+
 ### Added
 
 - Notifications for GitOps: a Bayplan GitOps source whose sync fails (`GitOpsSyncFailed`, kind
@@ -52,8 +64,6 @@ All published versions are listed here. The format follows
 - Flux view per cluster (when its CRDs exist): Kustomizations, sources and HelmReleases with
   status and revisions, with "reconcile now" and suspend/resume for admins.
 - Bayplan's own GitOps refuses to apply objects Flux manages, and warns when the cluster runs Flux.
-
-
 - GitOps: edit a source in place (repository, branch, path, namespace, interval, credential,
   Kustomize and prune) keeping its webhook URL, token and managed objects. Editing a source
   with prune, or enabling it, requires cluster admin.
@@ -74,6 +84,8 @@ All published versions are listed here. The format follows
 
 ### Security
 
+- Images: the Alpine packages layer is refreshed at least daily in the builds, which brings
+  openssl 3.5.10-r0 (CVE-2026-107494).
 - YAML editor: only a cluster admin can set the `bayplan.io/gitops-source` label or the
   `bayplan.io/gitops-tracking` annotation; an editor could otherwise mark someone else's object
   for deletion by a prune source.
@@ -93,6 +105,8 @@ All published versions are listed here. The format follows
   Deployment listed before its Namespace no longer fails on every sync.
 - YAML editor and GitOps: a custom resource can be applied in the same batch as its CRD; the
   apply waits for the CRD to be served, and a dry run reports it as pending the CRD.
+- GitOps sources page: the table no longer loses its interval and actions columns next to the
+  "Add source" form on screens narrower than about 1600px.
 
 ## [0.1.4] - 2026-12-01
 
