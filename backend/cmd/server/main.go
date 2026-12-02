@@ -177,7 +177,11 @@ func run() error {
 	// once.
 	k8sManager.SetOriginConfig(func(clusterID int64) k8s.OriginConfig {
 		var g settings.GitOps
-		if err := settingsStore.Get(context.Background(), settings.KeyGitOps, &g); err != nil {
+		// Bounded: this runs on every listing; a slow database must not
+		// hang the reads (the store caches the section, present or not).
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := settingsStore.Get(ctx, settings.KeyGitOps, &g); err != nil {
 			// Fail closed: the default namespaces, but nobody may force a write
 			// (a configured "nobody" must not loosen on a read error).
 			logger.Warn("settings: failed reading gitops, using defaults with no override", "error", err)

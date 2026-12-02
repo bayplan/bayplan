@@ -155,3 +155,9 @@ func TestSendCommitStatusOK(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStatusContextIsStable(t *testing.T) {
+	if got := statusContext(7, "app"); got != "bayplan/cluster-7/app" {
+		t.Errorf("context = %q", got)
+	}
+}

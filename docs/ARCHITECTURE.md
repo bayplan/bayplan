@@ -992,7 +992,7 @@ that says nothing (a ping, another event) syncs, as before.
 **Commit status** (`commit_status`, migration `0035`; off by default): a source can report each
 sync's result on the commit in the git host (GitHub incl. Enterprise, GitLab, Gitea/Forgejo,
 Bitbucket Cloud) with its own HTTPS token, which then needs permission to write commit statuses.
-The context is `bayplan/<cluster>/<source>` and the link the panel's public URL. The API host is
+The context is `bayplan/cluster-<id>/<source>` (the id, not the display name, so a renamed cluster keeps its status; `statusContext`) and the link the panel's public URL. The API host is
 always the repository's host, except `api.github.com` / `api.bitbucket.org` for github.com /
 bitbucket.org, and redirects are not followed, so the token never reaches another server
 whatever provider an editor picks. The description never carries the error text (the repository
