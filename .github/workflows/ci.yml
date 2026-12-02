@@ -194,10 +194,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The day's date refreshes the Alpine packages layer (APK_REFRESH in the
+      # Containerfiles): security fixes reach the images within a day.
+      - id: today
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: deploy/Containerfile
+          build-args: APK_REFRESH=${{ steps.today.outputs.date }}
           load: true
           tags: bayplan:scan
           cache-from: type=gha,scope=server
@@ -206,6 +211,7 @@ jobs:
         with:
           context: .
           file: deploy/Containerfile.agent
+          build-args: APK_REFRESH=${{ steps.today.outputs.date }}
           load: true
           tags: bayplan-agent:scan
           cache-from: type=gha,scope=agent
@@ -259,6 +265,9 @@ jobs:
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Same date as image-scan, so the published layer is the one scanned.
+      - id: today
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -292,7 +301,9 @@ jobs:
           push: true
           provenance: mode=max
           sbom: true
-          build-args: VERSION=${{ steps.meta.outputs.version }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            APK_REFRESH=${{ steps.today.outputs.date }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
       - id: meta-agent
@@ -317,7 +328,9 @@ jobs:
           push: true
           provenance: mode=max
           sbom: true
-          build-args: VERSION=${{ steps.meta-agent.outputs.version }}
+          build-args: |
+            VERSION=${{ steps.meta-agent.outputs.version }}
+            APK_REFRESH=${{ steps.today.outputs.date }}
           tags: ${{ steps.meta-agent.outputs.tags }}
           labels: ${{ steps.meta-agent.outputs.labels }}
       # Signed by digest, not by tag: a tag can be moved, the digest cannot.

@@ -70,8 +70,11 @@ LABEL org.opencontainers.image.title="Bayplan" \
 # Bayplan's own database, which with 18 can dump any server up to 18.
 # apk upgrade: pick up security fixes published in the Alpine repositories
 # after the base image was built (e.g. libxml2, pulled in by postgresql18)
-# without waiting for a new alpine tag.
-RUN apk upgrade --no-cache && \
+# without waiting for a new alpine tag. APK_REFRESH (CI passes the date)
+# invalidates this layer at least daily: with the build cache, an unchanged
+# base image would otherwise reuse the first upgrade forever.
+ARG APK_REFRESH=
+RUN echo "packages as of ${APK_REFRESH:-build}" >/dev/null && apk upgrade --no-cache && \
     apk add --no-cache ca-certificates postgresql18 && \
     addgroup -S -g 10001 bayplan && adduser -S -u 10001 -G bayplan bayplan && \
     mkdir -p /data && chown 10001:10001 /data && chmod 0700 /data
