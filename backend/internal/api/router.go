@@ -301,6 +301,10 @@ func NewRouter(d Deps) http.Handler {
 	// go impersonated like every write. Writes to objects Flux manages are
 	// guarded in the handlers above (api/flux.go).
 	mux.Handle("GET /api/clusters/{id}/flux", requireClusterRead(resourceHandler.Flux))
+	mux.Handle("GET /api/clusters/{id}/flux/install", requireClusterRead(resourceHandler.FluxInstallState))
+	mux.Handle("GET /api/clusters/{id}/flux/install/manifest", requireClusterExec(resourceHandler.FluxInstallManifest))
+	mux.Handle("POST /api/clusters/{id}/flux/install", requireClusterAdminMutation(resourceHandler.InstallFlux))
+	mux.Handle("DELETE /api/clusters/{id}/flux/install", requireClusterAdminMutation(resourceHandler.UninstallFlux))
 	mux.Handle("POST /api/clusters/{id}/flux/{resource}/{namespace}/{name}/reconcile", requireClusterAdminMutation(resourceHandler.FluxReconcile))
 	mux.Handle("POST /api/clusters/{id}/flux/{resource}/{namespace}/{name}/suspend", requireClusterAdminMutation(resourceHandler.FluxSuspend))
 

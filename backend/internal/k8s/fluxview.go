@@ -29,8 +29,8 @@ import (
 // lists or watches a resource it does not serve, so it never accumulates 404
 // errors and the UI simply does not show the view.
 
-// fluxDiscoveryInterval is how often a cluster without Flux is checked again:
-// installing Flux after the panel connected must show up without reconnecting.
+// fluxDiscoveryInterval is how often a cluster is checked again for Flux:
+// installing or removing Flux by hand must show up without reconnecting.
 const fluxDiscoveryInterval = 5 * time.Minute
 
 // Flux reconcile/suspend annotation and field, as the flux CLI writes them.
@@ -69,6 +69,9 @@ func fluxKindFor(resource string) (fluxKind, bool) {
 type fluxState struct {
 	gvrs      map[string]schema.GroupVersionResource
 	informers map[string]cache.SharedIndexInformer
+	// stop ends these informers alone: Flux can be uninstalled (or upgraded
+	// with new kinds) while the connection stays up.
+	stop chan struct{}
 
 	errMu  sync.RWMutex
 	errors map[string]string
@@ -159,26 +162,42 @@ func discoverFlux(conn *clusterConn) (map[string]schema.GroupVersionResource, er
 	return pickFluxGVRs(gvs), nil
 }
 
-// fluxLoop detects Flux in the background and starts its informers once. It
-// ends when the connection is closed or when Flux has been found.
+// fluxLoop keeps the Flux informers in step with what the cluster serves:
+// it starts them when discovery finds Flux, restarts them when the set of
+// kinds changes (an upgrade) and stops them when Flux is gone (an uninstall).
+// It checks every fluxDiscoveryInterval, or at once when kicked (KickFlux,
+// after Bayplan installs or removes Flux). It ends with the connection.
 func (m *Manager) fluxLoop(conn *clusterConn) {
-	try := func() bool {
+	defer func() {
+		if st := conn.flux.Swap(nil); st != nil {
+			close(st.stop)
+		}
+	}()
+	check := func() {
 		gvrs, err := discoverFlux(conn)
 		if err != nil {
 			m.logger.Debug("k8s: flux discovery failed", "cluster", conn.displayName, "error", err)
-			return false
+			return
 		}
 		defer conn.fluxChecked.Store(true)
+		cur := conn.flux.Load()
+		if cur != nil && sameGVRs(cur.gvrs, gvrs) {
+			return
+		}
+		if cur != nil {
+			conn.flux.Store(nil)
+			close(cur.stop)
+		}
 		if len(gvrs) == 0 {
-			return false
+			if cur != nil {
+				m.logger.Info("k8s: flux removed", "cluster", conn.displayName)
+			}
+			return
 		}
 		m.startFluxInformers(conn, gvrs)
 		m.logger.Info("k8s: flux detected", "cluster", conn.displayName, "kinds", len(gvrs))
-		return true
 	}
-	if try() {
-		return
-	}
+	check()
 	ticker := time.NewTicker(fluxDiscoveryInterval)
 	defer ticker.Stop()
 	for {
@@ -186,11 +205,36 @@ func (m *Manager) fluxLoop(conn *clusterConn) {
 		case <-conn.stopCh:
 			return
 		case <-ticker.C:
-			if try() {
-				return
-			}
+			check()
+		case <-conn.fluxKick:
+			check()
 		}
 	}
+}
+
+// KickFlux asks the cluster's Flux discovery to run now instead of at the
+// next interval. Non-blocking: a pending kick is enough.
+func (m *Manager) KickFlux(id int64) {
+	conn, err := m.getConn(id)
+	if err != nil {
+		return
+	}
+	select {
+	case conn.fluxKick <- struct{}{}:
+	default:
+	}
+}
+
+func sameGVRs(a, b map[string]schema.GroupVersionResource) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
 }
 
 func (m *Manager) startFluxInformers(conn *clusterConn, gvrs map[string]schema.GroupVersionResource) {
@@ -202,7 +246,7 @@ func (m *Manager) startFluxInformers(conn *clusterConn, gvrs map[string]schema.G
 		return
 	}
 	factory := dynamicinformer.NewDynamicSharedInformerFactory(dyn, resyncPeriod)
-	st := &fluxState{gvrs: gvrs, informers: map[string]cache.SharedIndexInformer{}, errors: map[string]string{}}
+	st := &fluxState{gvrs: gvrs, informers: map[string]cache.SharedIndexInformer{}, errors: map[string]string{}, stop: make(chan struct{})}
 	for res, gvr := range gvrs {
 		res := res
 		inf := factory.ForResource(gvr).Informer()
@@ -222,7 +266,7 @@ func (m *Manager) startFluxInformers(conn *clusterConn, gvrs map[string]schema.G
 		st.informers[res] = inf
 	}
 	conn.flux.Store(st)
-	factory.Start(conn.stopCh)
+	factory.Start(st.stop)
 }
 
 // FluxIssuesKnown says whether the Flux problems of a cluster can be trusted:
