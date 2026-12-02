@@ -1618,6 +1618,12 @@ func (r *Reconciler) Poll(ctx context.Context, id int64, trigger string) {
 	if err != nil {
 		return
 	}
+	// A paused source neither syncs nor checks on its own: pausing is how an
+	// operator stops deployments (e.g. during an incident), and a webhook
+	// must not get around it. A manual sync still works (Sync).
+	if !s.Enabled {
+		return
+	}
 	if s.SyncMode == SyncModeManual {
 		_, _ = r.Check(ctx, id)
 		return

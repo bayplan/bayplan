@@ -1536,7 +1536,9 @@
     "uninstallRemoves": "コントローラー、すべての Flux オブジェクト（Kustomization、HelmRelease、ソースなど）、Flux の CRD を削除します。",
     "uninstallNamespace": "flux-system namespace を中身ごと削除します。",
     "uninstallConfirm": "確認のため flux-system と入力してください",
-    "uninstalled": "Flux を削除しました: コントローラー {{controllers}} 個、Flux オブジェクト {{objects}} 個、CRD {{crds}} 個。"
+    "uninstalled": "Flux を削除しました: コントローラー {{controllers}} 個、Flux オブジェクト {{objects}} 個、CRD {{crds}} 個。",
+    "newer": "この Bayplan の {{version}} より新しい",
+    "otherHint": "別の方法でインストールされています。同じ方法で更新・削除してください。"
   },
   "fluxForm": {
     "add": "追加",

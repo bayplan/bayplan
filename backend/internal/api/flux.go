@@ -266,6 +266,9 @@ func (h *ResourceHandler) InstallFlux(w http.ResponseWriter, r *http.Request) {
 	case st.Installed && st.Version == "":
 		http.Error(w, "Flux was installed by other means; upgrade it the same way", http.StatusConflict)
 		return
+	case st.Newer:
+		http.Error(w, "Flux "+st.Version+" is newer than the "+k8s.FluxVersion+" this Bayplan installs; leave it or upgrade Bayplan", http.StatusConflict)
+		return
 	case st.Installed && !st.UpgradeAvailable:
 		http.Error(w, "Flux "+st.Version+" is already installed", http.StatusConflict)
 		return
@@ -312,7 +315,7 @@ func (h *ResourceHandler) UninstallFlux(w http.ResponseWriter, r *http.Request) 
 	}
 	res, err := h.K8s.UninstallFlux(context.WithoutCancel(r.Context()), id, a.username, a.group)
 	h.auditAction(r, a, "flux.uninstall", id, k8s.FluxNamespace, "flux", err, map[string]any{"controllers": res.Controllers, "customResources": res.CustomResources, "crds": res.CRDs})
-	if errors.Is(err, k8s.ErrFluxBootstrapped) {
+	if errors.Is(err, k8s.ErrFluxBootstrapped) || errors.Is(err, k8s.ErrFluxNotOurs) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}

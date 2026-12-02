@@ -320,7 +320,10 @@ func BuildFluxObject(s FluxObjectSpec, apiVersion string) (*unstructured.Unstruc
 	}}, nil
 }
 
-// FluxSpecFromObject reads an object back into the form. Pure.
+// FluxSpecFromObject reads an object back into the form. Pure. Credentials
+// in a source URL are masked like in the Flux view: the form is a cluster
+// read. Saving a masked URL back is refused (userinfo), so they are moved to
+// the credentials fields instead.
 func FluxSpecFromObject(u *unstructured.Unstructured) FluxObjectSpec {
 	str := func(fields ...string) string {
 		v, _, _ := unstructured.NestedString(u.Object, fields...)
@@ -342,20 +345,20 @@ func FluxSpecFromObject(u *unstructured.Unstructured) FluxObjectSpec {
 	}
 	switch s.Kind {
 	case "GitRepository":
-		s.URL = str("spec", "url")
+		s.URL = redactURLCredentials(str("spec", "url"))
 		// Flux's own precedence: commit, then semver, tag, branch.
 		refOf("commit", "semver", "tag", "branch")
 		if s.RefType == "" {
 			s.RefType, s.Ref = "branch", "master"
 		}
 	case "OCIRepository":
-		s.URL = str("spec", "url")
+		s.URL = redactURLCredentials(str("spec", "url"))
 		refOf("digest", "semver", "tag")
 		if s.RefType == "" {
 			s.RefType, s.Ref = "tag", "latest"
 		}
 	case "HelmRepository":
-		s.URL = str("spec", "url")
+		s.URL = redactURLCredentials(str("spec", "url"))
 		s.RepoType = str("spec", "type")
 		if s.RepoType == "" {
 			s.RepoType = "default"
@@ -508,7 +511,7 @@ func (m *Manager) ApplyFluxObject(ctx context.Context, id int64, s FluxObjectSpe
 	if !ok {
 		return nil, invalid("unknown kind %q", s.Kind)
 	}
-	_, apiVersion, err := m.fluxGVR(id, resource)
+	conn, apiVersion, err := m.fluxGVR(id, resource)
 	if err != nil {
 		return nil, err
 	}
@@ -528,6 +531,21 @@ func (m *Manager) ApplyFluxObject(ctx context.Context, id int64, s FluxObjectSpe
 		secret, err := FluxCredentialsSecret(s, *creds)
 		if err != nil {
 			return nil, err
+		}
+		// Only a Secret Bayplan created for this very source is replaced:
+		// another one may be someone else's credentials, or the bootstrap
+		// source's that Flux manages, and the Flux guard never sees it.
+		client, err := conn.actionClientset(actingUser, actingGroup)
+		if err != nil {
+			return nil, err
+		}
+		existing, err := client.CoreV1().Secrets(s.Namespace).Get(ctx, s.SecretName, metav1.GetOptions{})
+		switch {
+		case apierrors.IsNotFound(err):
+		case err != nil:
+			return nil, fmt.Errorf("k8s: failed to read the secret %s/%s: %w", s.Namespace, s.SecretName, err)
+		case existing.Labels[FluxCredentialsLabel] != s.Kind+"."+s.Name:
+			return nil, invalid("the Secret %s already exists and Bayplan did not create it for this source: choose another name, or reference it without new credentials", s.SecretName)
 		}
 		objs = append(objs, secret)
 	}

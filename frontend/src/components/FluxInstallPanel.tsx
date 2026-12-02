@@ -68,7 +68,10 @@ export function FluxInstallPanel({ clusterId, isAdmin, compact }: { clusterId: n
             </span>
           ))}
         </span>
-        {isAdmin && !st.bootstrapped && (
+        {st.newer && <Badge tone="neutral">{t('fluxInstall.newer', { version: st.bundled })}</Badge>}
+        {/* Only the Flux Bayplan installed (it carries its version): one
+            installed by other means is shown, not removed from here. */}
+        {isAdmin && !st.bootstrapped && st.version && !st.newer && (
           <span className="ml-auto flex gap-2">
             {st.upgradeAvailable && (
               <Button size="sm" variant="primary" onClick={() => setModal('upgrade')}>
@@ -83,6 +86,7 @@ export function FluxInstallPanel({ clusterId, isAdmin, compact }: { clusterId: n
         )}
       </div>
       {st.bootstrapped && <p className="mt-1 text-xs text-fg-muted">{t('fluxInstall.bootstrappedHint')}</p>}
+      {!st.bootstrapped && !st.version && <p className="mt-1 text-xs text-fg-muted">{t('fluxInstall.otherHint')}</p>}
       {modal === 'upgrade' && <InstallModal clusterId={clusterId} state={st} mode="upgrade" onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'uninstall' && <UninstallModal clusterId={clusterId} onClose={() => setModal(null)} onDone={refresh} />}
     </Card>

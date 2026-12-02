@@ -1536,7 +1536,9 @@
     "uninstallRemoves": "S'esborren els controladors, tots els objectes de Flux (Kustomizations, HelmReleases, fonts…) i les seves CRDs.",
     "uninstallNamespace": "S'esborra el namespace flux-system amb tot el que contingui.",
     "uninstallConfirm": "Escriu flux-system per confirmar",
-    "uninstalled": "Flux tret: {{controllers}} controladors, {{objects}} objectes de Flux i {{crds}} CRDs."
+    "uninstalled": "Flux tret: {{controllers}} controladors, {{objects}} objectes de Flux i {{crds}} CRDs.",
+    "newer": "Més nou que el {{version}} d'aquest Bayplan",
+    "otherHint": "Instal·lat per altres mitjans: actualitza'l o treu-lo de la mateixa manera."
   },
   "fluxForm": {
     "add": "Afegir",

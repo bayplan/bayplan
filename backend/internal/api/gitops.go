@@ -564,6 +564,10 @@ func (h *GitOpsHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 	// change); one pinned to a tag syncs when that tag is pushed (moved). A
 	// body that does not say syncs, as before.
 	if src, err := h.Rec.Get(r.Context(), sid); err == nil {
+		if !src.Enabled {
+			writeJSON(w, http.StatusAccepted, map[string]string{"ignored": "the source is paused"})
+			return
+		}
 		full := gitops.FullRef(src.RefType, src.Branch)
 		if full == "" {
 			writeJSON(w, http.StatusAccepted, map[string]string{"ignored": "the source is pinned to commit " + src.Branch})
