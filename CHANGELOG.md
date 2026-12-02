@@ -6,40 +6,6 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.2.1] - 2026-12-02
-
-Fixes from a code review of 0.2.0. Upgrade from 0.2.0 if you use the Flux forms, Flux install
-or GitOps commit statuses.
-
-### Upgrading
-
-- GitOps commit status: the context changes from `bayplan/<cluster name>/<source>` to
-  `bayplan/cluster-<id>/<source>`. Update branch protection rules that require the old one.
-
-### Security
-
-- Flux forms: credentials inside a Flux source URL (`https://user:token@…`) are masked when an
-  object is read into the form, which any cluster role can do; they were returned in clear.
-- Flux forms: saving credentials only replaces a Secret Bayplan created for that same source; an
-  existing Secret with that name (another team's, or the bootstrap source's) is refused instead
-  of overwritten.
-
-### Fixed
-
-- Uninstalling Flux from the panel is refused for a Flux installed by other means (its chart,
-  `flux install`): it would have deleted every Flux CRD and the objects of whoever installed it.
-  Such a Flux is only shown.
-- An older Bayplan no longer offers to "upgrade" a newer Flux installed by a newer Bayplan back
-  to its own release.
-- GitOps: a paused source no longer syncs when its webhook fires.
-- GitOps commit status: the status context is now `bayplan/cluster-<id>/<source>` instead of the
-  cluster's display name, so renaming a cluster no longer leaves a stale status next to the new
-  one.
-- Listings and Flux checks no longer query the database on every call when the GitOps settings
-  were never saved, and that read is bounded in time.
-- GitOps: if deleting a source fails after its resources were deleted, the source keeps its
-  schedule instead of stopping until the next restart.
-
 ## [0.2.0] - 2026-12-02
 
 ### Upgrading
@@ -60,7 +26,8 @@ or GitOps commit statuses.
   "needs attention".
 - GitOps webhooks ignore pushes to other branches and tags instead of cloning for nothing.
 - GitOps commit status: a source can show each sync's result next to the commit in GitHub,
-  GitLab, Gitea/Forgejo or Bitbucket Cloud, using its HTTPS token.
+  GitLab, Gitea/Forgejo or Bitbucket Cloud, using its HTTPS token, under the context
+  `bayplan/cluster-<id>/<source>` (stable across cluster renames).
 - GitOps drift: "Check for changes" compares the cluster with the branch without applying
   anything (server-side dry run) and lists what a sync would create, change (with the fields) or
   prune; sources show "Out of sync". The sync history shows which fields each sync changed.
@@ -139,6 +106,12 @@ or GitOps commit statuses.
   Deployment listed before its Namespace no longer fails on every sync.
 - YAML editor and GitOps: a custom resource can be applied in the same batch as its CRD; the
   apply waits for the CRD to be served, and a dry run reports it as pending the CRD.
+- GitOps: a paused source no longer syncs when its webhook fires, nor runs a sync that was queued
+  before it was paused.
+- GitOps: if deleting a source fails, the source keeps its schedule instead of stopping until the
+  next restart.
+- Settings: a section saved while it was being read for the first time is no longer replaced by
+  the old value (or ignored) until a restart.
 - GitOps sources page: the table no longer loses its interval and actions columns next to the
   "Add source" form on screens narrower than about 1600px.
 
