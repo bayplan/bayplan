@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/middleware"
+	"github.com/bayplan/bayplan/internal/rbac"
 )
 
 // FleetHandler serves the fleet view: the status of ALL the clusters the user
@@ -35,45 +37,44 @@ func (h *FleetHandler) Attention(w http.ResponseWriter, r *http.Request) {
 	}
 	role, _ := middleware.RoleFromContext(r.Context())
 
-	// Same query as ClusterHandler.List: a global role sees all, and without a
-	// global role only those held through a 'cluster'-scoped assignment. Only
-	// enabled clusters: a disabled one has no informer and would always show as
-	// "not connected", which would be permanent noise.
-	query := `SELECT id, display_name FROM clusters WHERE enabled ORDER BY display_name`
-	args := []any{}
-	if role == "" {
-		query = `SELECT c.id, c.display_name
-		         FROM clusters c
-		         JOIN role_assignments ra ON ra.scope_type = 'cluster' AND ra.scope_ref = c.id::text
-		         WHERE ra.user_id = $1 AND c.enabled
-		         ORDER BY c.display_name`
-		args = []any{sess.UserID}
-	}
-
-	rows, err := h.DB.Query(r.Context(), query, args...)
+	clusters, err := visibleClusters(r.Context(), h.DB, sess.UserID, role)
 	if err != nil {
 		h.Logger.Error("fleet.attention: failed to query clusters", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
 
+	writeJSON(w, http.StatusOK, h.K8s.FleetAttention(clusters, time.Now()))
+}
+
+// visibleClusters returns id -> name of the ENABLED clusters a user can see.
+// Same rule as ClusterHandler.List: a global role sees all, and without a
+// global role only those held through a 'cluster'-scoped assignment. Only
+// enabled clusters: a disabled one has no informer and would always show as
+// "not connected", which would be permanent noise.
+func visibleClusters(ctx context.Context, db *pgxpool.Pool, userID int64, globalRole rbac.Role) (map[int64]string, error) {
+	query := `SELECT id, display_name FROM clusters WHERE enabled`
+	args := []any{}
+	if globalRole == "" {
+		query = `SELECT c.id, c.display_name
+		         FROM clusters c
+		         JOIN role_assignments ra ON ra.scope_type = 'cluster' AND ra.scope_ref = c.id::text
+		         WHERE ra.user_id = $1 AND c.enabled`
+		args = []any{userID}
+	}
+	rows, err := db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	clusters := map[int64]string{}
 	for rows.Next() {
 		var id int64
 		var name string
 		if err := rows.Scan(&id, &name); err != nil {
-			h.Logger.Error("fleet.attention: failed to read row", "error", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
+			return nil, err
 		}
 		clusters[id] = name
 	}
-	if err := rows.Err(); err != nil {
-		h.Logger.Error("fleet.attention: failed to iterate clusters", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-
-	writeJSON(w, http.StatusOK, h.K8s.FleetAttention(clusters, time.Now()))
+	return clusters, rows.Err()
 }

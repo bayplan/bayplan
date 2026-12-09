@@ -3,12 +3,17 @@ import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FileCode, Gauge, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { FileCode, Gauge, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
 import * as resources from '../api/resources'
 import { listClusters } from '../api/clusters'
 import { YamlEditor } from '../components/YamlEditor'
 import { NamespaceQuotaModal } from '../components/NamespaceQuotaModal'
 import { SearchInput } from '../components/SearchInput'
+import { TagChips } from '../components/TagChips'
+import { TagFilterInput } from '../components/TagFilterInput'
+import { listObjectTags, setObjectTags } from '../api/tags'
+import { TagEditor } from '../components/TagEditor'
+import { matchesSelector, objectKey, objectTagIndex, parseSelector } from '../lib/tags'
 import { Age, Alert, Badge, Button, DataTable, MenuItem, PageHeader, RowActions, Toolbar, useConfirm, type BadgeTone, type DataTableColumn } from '../components/ui'
 import { useUrlState } from '../hooks/useUrlState'
 import { splitNamespaces } from '../lib/namespaces'
@@ -246,15 +251,18 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
   const canWrite = isAdmin || currentCluster?.role === 'editor'
   const [actionError, setActionError] = useState<string | null>(null)
 
-  const [filters, setFilters] = useUrlState(['ns', 'q'] as const)
+  const [filters, setFilters] = useUrlState(['ns', 'q', 'tag'] as const)
   const namespaces = splitNamespaces(filters.ns)
   const query = filters.q.trim().toLowerCase()
+  const tagTerms = useMemo(() => parseSelector(filters.tag), [filters.tag])
+  const listFiltered = query !== '' || tagTerms.length > 0
 
   // Only "New resource": the YAML of an existing resource is its detail page.
   const [yamlTarget, setYamlTarget] = useState<{ namespace?: string } | null>(null)
   // Namespace quota form: only on the quotas and LimitRanges tabs.
   const quotaKind = kind === 'resourcequotas' || kind === 'limitranges'
   const [quotaTarget, setQuotaTarget] = useState<{ namespace?: string } | null>(null)
+  const [tagTarget, setTagTarget] = useState<BaseRow | null>(null)
   const quotasQuery = useQuery({ queryKey: ['resourcequotas', clusterId, ''], queryFn: () => resources.listKind<resources.ResourceQuotaSummary>(clusterId, 'resourcequotas', []), enabled: validCluster && quotaTarget !== null, retry: false })
   const limitRangesQuery = useQuery({ queryKey: ['limitranges', clusterId, ''], queryFn: () => resources.listKind<resources.LimitRangeSummary>(clusterId, 'limitranges', []), enabled: validCluster && quotaTarget !== null, retry: false })
   const namespacesQuery = useQuery({ queryKey: ['namespaces', clusterId], queryFn: () => resources.listNamespaces(clusterId), enabled: validCluster && quotaTarget !== null })
@@ -277,11 +285,27 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
     retry: false,
   })
 
+  // Bayplan tags of this kind's objects, joined here (see ClusterView).
+  const objectTagsQuery = useQuery({
+    queryKey: ['object-tags', clusterId, kind],
+    queryFn: () => listObjectTags(clusterId, kind),
+    enabled: validCluster,
+    refetchInterval: POLL_INTERVAL_MS,
+  })
+  const tagIndex = useMemo(() => objectTagIndex(objectTagsQuery.data), [objectTagsQuery.data])
+  const addTagFilter = (sel: string) => {
+    const cur = filters.tag.split(',').map((x) => x.trim()).filter(Boolean)
+    if (!cur.includes(sel)) setFilters({ tag: [...cur, sel].join(',') })
+  }
+
   const filtered = useMemo(() => {
     const items = listQuery.data ?? []
-    if (!query) return items
-    return items.filter((r) => r.name.toLowerCase().includes(query) || (r.namespace ?? '').toLowerCase().includes(query))
-  }, [listQuery.data, query])
+    return items.filter(
+      (r) =>
+        (!query || r.name.toLowerCase().includes(query) || (r.namespace ?? '').toLowerCase().includes(query)) &&
+        (tagTerms.length === 0 || matchesSelector(tagIndex.get(objectKey(kind, r.namespace, r.name)), tagTerms)),
+    )
+  }, [listQuery.data, query, tagTerms, tagIndex, kind])
 
   const detailHref = (r: BaseRow, view?: string) => detailPath(clusterId, kind, r, view)
 
@@ -297,6 +321,7 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
               {r.name}
             </Link>
             {r.origin && <OriginBadge origin={r.origin} clusterId={clusterId} compact />}
+            <TagChips tags={tagIndex.get(objectKey(kind, r.namespace, r.name))} onSelect={addTagFilter} max={4} />
           </span>
         ),
         sortValue: (r) => r.name,
@@ -315,7 +340,9 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
       sortValue: (r) => -new Date(r.createdAt).getTime(),
     })
     return cols
-  }, [kind, clusterScoped, clusterId, t])
+    // addTagFilter only reads the URL state, which tagIndex changes alongside.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, clusterScoped, clusterId, t, tagIndex, filters.tag])
 
   const rowActions = (r: BaseRow) => (
     <RowActions>
@@ -329,6 +356,12 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
         <FileCode className={ICON} aria-hidden="true" />
         {t('cluster.viewYaml')}
       </MenuItem>
+      {canWrite && (
+        <MenuItem onSelect={() => setTagTarget(r)}>
+          <Tags className={ICON} aria-hidden="true" />
+          {t('tags.edit')}
+        </MenuItem>
+      )}
       {isAdmin && (
         <MenuItem
           danger
@@ -367,6 +400,18 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
         />
       )}
 
+      {tagTarget && (
+        <TagEditor
+          title={t('tags.editTitle', { name: tagTarget.name })}
+          initial={tagIndex.get(objectKey(kind, tagTarget.namespace, tagTarget.name)) ?? []}
+          save={(tags) => setObjectTags(clusterId, kind, tagTarget.namespace ?? '', tagTarget.name, tags)}
+          onClose={() => setTagTarget(null)}
+          onSaved={() => {
+            void queryClient.invalidateQueries({ queryKey: ['object-tags', clusterId] })
+            void queryClient.invalidateQueries({ queryKey: ['tagKeys'] })
+          }}
+        />
+      )}
       {quotaTarget && (
         <NamespaceQuotaModal
           clusterId={clusterId}
@@ -413,8 +458,9 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
 
       <Toolbar>
         <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} placeholder={t('common.searchPlaceholder')} />
-        {query !== '' && (
-          <Button size="sm" variant="ghost" onClick={() => setFilters({ q: '' })}>
+        <TagFilterInput value={filters.tag} onChange={(v) => setFilters({ tag: v })} />
+        {listFiltered && (
+          <Button size="sm" variant="ghost" onClick={() => setFilters({ q: '', tag: '' })}>
             <X className="h-3.5 w-3.5" aria-hidden="true" />
             {t('common.clearFilters')}
           </Button>
@@ -432,7 +478,7 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
           data={filtered}
           rowKey={(r) => `${r.namespace ?? ''}/${r.name}`}
           rowHref={(r) => detailHref(r)}
-          filtered={query !== ''}
+          filtered={listFiltered}
           isLoading={listQuery.isPending}
           error={listQuery.isError ? apiErrorText(listQuery.error, t('common.error')) : undefined}
           actions={rowActions}

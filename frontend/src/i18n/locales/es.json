@@ -1347,7 +1347,8 @@
     "backToList": "Volver a la lista",
     "noEvents": "Sin eventos recientes para este recurso.",
     "yes": "Sí",
-    "no": "No"
+    "no": "No",
+    "controlledBy": "Controlado por"
   },
   "topology": {
     "title": "Topología",
@@ -1604,5 +1605,42 @@
     "deleteSourceIntro": "Las Kustomizations y HelmReleases que usan este origen dejan de actualizarse.",
     "deleteSecret": "Borrar también su Secret de credenciales",
     "deleteSecretHint": "Solo si lo creó Bayplan para este origen."
+  },
+  "tags": {
+    "title": "Etiquetas",
+    "searchTitle": "Búsqueda por etiqueta",
+    "searchHelp": "Clústeres y objetos cuyas etiquetas de Bayplan coinciden, en todos los clústeres que puedes ver.",
+    "searchEmpty": "Escribe un selector de etiquetas para buscar",
+    "filterPlaceholder": "Etiquetas: env=prod",
+    "filterLabel": "Filtrar por etiqueta",
+    "filterHelp": "Términos separados por comas que deben cumplirse todos: clave, clave=valor, clave!=valor o !clave.",
+    "search": "Buscar",
+    "allKinds": "Todos los tipos",
+    "clustersOnly": "Solo clústeres",
+    "kind": "Tipo",
+    "cluster": "Clúster",
+    "clusters_one": "{{count}} clúster",
+    "clusters_other": "{{count}} clústeres",
+    "objects_one": "{{count}} objeto",
+    "objects_other": "{{count}} objetos",
+    "truncated": "Se muestran los {{count}} primeros: acota el selector para ver el resto.",
+    "missing": "Ya no está en el clúster; sus etiquetas se borrarán a los 7 días si no vuelve.",
+    "edit": "Etiquetas",
+    "editTitle": "Etiquetas de {{name}}",
+    "editorHelp": "Las etiquetas se guardan en Bayplan, no en el objeto: no cambian el clúster ni lo que aplica GitOps.",
+    "add": "Añadir etiqueta",
+    "addHint": "clave o clave=valor; Intro para añadir. Si la clave ya existe, toma el valor nuevo.",
+    "none": "Sin etiquetas",
+    "remove": "Quitar {{tag}}",
+    "save": "Guardar",
+    "saveError": "No se pudieron guardar las etiquetas",
+    "invalid": "Etiqueta no válida: letras, números, '-', '_' y '.', hasta 63 caracteres, como clave o clave=valor.",
+    "tooMany": "Como máximo {{max}} etiquetas.",
+    "paletteSearch": "Buscar etiqueta «{{tag}}»",
+    "inheritedFrom": "de {{kind}} {{name}}",
+    "editOnOwner": "Etiquetas (en su workload)",
+    "paletteInUse": "Etiquetas en uso",
+    "paletteHint": "Escribe # para buscar por etiqueta (p. ej. #env=prod)",
+    "paletteNoTags": "Ninguna etiqueta en uso coincide"
   }
 }

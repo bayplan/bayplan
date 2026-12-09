@@ -1347,7 +1347,8 @@
     "backToList": "一覧に戻る",
     "noEvents": "このリソースの最近のイベントはありません。",
     "yes": "はい",
-    "no": "いいえ"
+    "no": "いいえ",
+    "controlledBy": "管理元"
   },
   "topology": {
     "title": "トポロジー",
@@ -1604,5 +1605,42 @@
     "deleteSourceIntro": "このソースを使う Kustomization と HelmRelease は更新されなくなります。",
     "deleteSecret": "認証情報の Secret も削除",
     "deleteSecretHint": "Bayplan がこのソース用に作成した場合のみ。"
+  },
+  "tags": {
+    "title": "タグ",
+    "searchTitle": "タグ検索",
+    "searchHelp": "表示できるすべてのクラスターで、Bayplan タグが一致するクラスターとオブジェクト。",
+    "searchEmpty": "タグセレクターを入力して検索",
+    "filterPlaceholder": "タグ: env=prod",
+    "filterLabel": "タグで絞り込み",
+    "filterHelp": "カンマ区切りの条件(すべて満たす必要あり): key、key=value、key!=value、!key。",
+    "search": "検索",
+    "allKinds": "すべての種類",
+    "clustersOnly": "クラスターのみ",
+    "kind": "種類",
+    "cluster": "クラスター",
+    "clusters_one": "{{count}} 個のクラスター",
+    "clusters_other": "{{count}} 個のクラスター",
+    "objects_one": "{{count}} 個のオブジェクト",
+    "objects_other": "{{count}} 個のオブジェクト",
+    "truncated": "最初の {{count}} 件を表示しています。残りを見るにはセレクターを絞り込んでください。",
+    "missing": "クラスターに存在しません。戻らなければ 7 日後にタグは削除されます。",
+    "edit": "タグ",
+    "editTitle": "{{name}} のタグ",
+    "editorHelp": "タグはオブジェクトではなく Bayplan に保存されます。クラスターや GitOps の適用内容は変わりません。",
+    "add": "タグを追加",
+    "addHint": "key または key=value。Enter で追加。既存のキーは新しい値になります。",
+    "none": "タグなし",
+    "remove": "{{tag}} を削除",
+    "save": "保存",
+    "saveError": "タグを保存できませんでした",
+    "invalid": "無効なタグ: 英数字、'-'、'_'、'.'、最大 63 文字、key または key=value の形式。",
+    "tooMany": "タグは最大 {{max}} 個です。",
+    "paletteSearch": "タグ「{{tag}}」を検索",
+    "inheritedFrom": "{{kind}} {{name}} から",
+    "editOnOwner": "タグ (ワークロード側)",
+    "paletteInUse": "使用中のタグ",
+    "paletteHint": "# を入力してタグで検索 (例: #env=prod)",
+    "paletteNoTags": "一致する使用中のタグはありません"
   }
 }

@@ -207,6 +207,10 @@ instalaciones sin conexión a internet, copias de seguridad y actualizaciones:
   consumo real) y los últimos eventos Warning. Además, una **vista de flota** con los problemas
   de todos los clústeres a la vez. Un clúster inalcanzable siempre se distingue de un clúster
   vacío.
+- **Etiquetas**: etiqueta clústeres y objetos con `clave` o `clave=valor`, guardadas en Bayplan
+  (no se escribe nada en el clúster, así que GitOps no ve drift). Filtra por etiqueta en todas las
+  listas y busca en todos tus clústeres (`env=prod,critico`), también desde la API y, en solo
+  lectura, desde MCP.
 - Métricas de Prometheus en `/metrics`.
 - **Auditoría**: `audit_log` de solo inserción (inmutable a nivel de trigger, incluido
   `TRUNCATE`), particionado por mes con retención configurable. Registra las acciones con éxito,

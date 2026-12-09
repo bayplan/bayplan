@@ -1347,7 +1347,8 @@
     "backToList": "Voltar à lista",
     "noEvents": "Nenhum evento recente para este recurso.",
     "yes": "Sim",
-    "no": "Não"
+    "no": "Não",
+    "controlledBy": "Controlado por"
   },
   "topology": {
     "title": "Topologia",
@@ -1604,5 +1605,42 @@
     "deleteSourceIntro": "As Kustomizations e HelmReleases que usam esta fonte deixam de ser atualizadas.",
     "deleteSecret": "Excluir também o Secret de credenciais",
     "deleteSecretHint": "Apenas se o Bayplan o criou para esta fonte."
+  },
+  "tags": {
+    "title": "Tags",
+    "searchTitle": "Busca por tag",
+    "searchHelp": "Clusters e objetos cujas tags do Bayplan correspondem, em todos os clusters que você pode ver.",
+    "searchEmpty": "Digite um seletor de tags para buscar",
+    "filterPlaceholder": "Tags: env=prod",
+    "filterLabel": "Filtrar por tag",
+    "filterHelp": "Termos separados por vírgulas que devem valer todos: chave, chave=valor, chave!=valor ou !chave.",
+    "search": "Buscar",
+    "allKinds": "Todos os tipos",
+    "clustersOnly": "Somente clusters",
+    "kind": "Tipo",
+    "cluster": "Cluster",
+    "clusters_one": "{{count}} cluster",
+    "clusters_other": "{{count}} clusters",
+    "objects_one": "{{count}} objeto",
+    "objects_other": "{{count}} objetos",
+    "truncated": "Mostrando os {{count}} primeiros: restrinja o seletor para ver o restante.",
+    "missing": "Não está mais no cluster; suas tags serão removidas após 7 dias se ele não voltar.",
+    "edit": "Tags",
+    "editTitle": "Tags de {{name}}",
+    "editorHelp": "As tags ficam no Bayplan, não no objeto: não alteram o cluster nem o que o GitOps aplica.",
+    "add": "Adicionar tag",
+    "addHint": "chave ou chave=valor; Enter para adicionar. Uma chave já existente recebe o novo valor.",
+    "none": "Sem tags",
+    "remove": "Remover {{tag}}",
+    "save": "Salvar",
+    "saveError": "Não foi possível salvar as tags",
+    "invalid": "Tag inválida: letras, dígitos, '-', '_' e '.', até 63 caracteres, como chave ou chave=valor.",
+    "tooMany": "No máximo {{max}} tags.",
+    "paletteSearch": "Buscar tag “{{tag}}”",
+    "inheritedFrom": "de {{kind}} {{name}}",
+    "editOnOwner": "Tags (no seu workload)",
+    "paletteInUse": "Tags em uso",
+    "paletteHint": "Digite # para buscar por tag (ex.: #env=prod)",
+    "paletteNoTags": "Nenhuma tag em uso corresponde"
   }
 }

@@ -198,6 +198,9 @@ air-gapped installs, backups and upgrades:
   requests against allocatable — without `metrics-server`, this is not real consumption) and
   the latest Warning events. Plus a **fleet view** with the problems of every cluster at once.
   An unreachable cluster is always distinguished from an empty cluster.
+- **Tags**: label clusters and objects with `key` or `key=value` tags, kept in Bayplan (nothing is
+  written to the cluster, so GitOps sees no drift). Filter by tag in every list and search across
+  all your clusters (`env=prod,critical`), also from the API and, read-only, from MCP.
 - Prometheus metrics at `/metrics`.
 - **Audit**: append-only `audit_log` (immutable at trigger level, including `TRUNCATE`),
   partitioned by month with configurable retention. It records successful actions, **denied

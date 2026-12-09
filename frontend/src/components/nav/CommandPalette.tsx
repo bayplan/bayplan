@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search } from 'lucide-react'
 import type { Cluster } from '../../api/clusters'
 import type {
@@ -13,6 +13,8 @@ import type {
 } from '../../api/resources'
 import { Modal } from '../ui'
 import { useAuth } from '../../hooks/useAuth'
+import { tagText } from '../../lib/tags'
+import { listTagKeys } from '../../api/tags'
 
 // Cap on results per group. Without it, typing "a" in a cluster with hundreds
 // of pods fills the palette and it stops serving its purpose: picking fast. When
@@ -53,12 +55,39 @@ export function CommandPalette({ onClose, activeClusterId, isGlobalAdmin }: Comm
   const [highlighted, setHighlighted] = useState(0)
 
   const term = query.trim().toLowerCase()
+  // Tag mode: "#env=prod" or "tag:env=prod" searches by tag only, with the
+  // search first (Enter goes straight to it) and the tags in use as
+  // suggestions to complete the last term of the selector.
+  const tagMatch = /^\s*(#|tag:)(.*)$/i.exec(query)
+  const tagMode = tagMatch !== null
+  const tagQuery = tagMatch ? tagMatch[2].trim() : ''
+  const tagKeys = useQuery({ queryKey: ['tagKeys'], queryFn: listTagKeys, staleTime: 60_000, enabled: tagMode })
 
   const groups = useMemo(() => {
+    if (tagMode) {
+      const toSearch = (sel: string) => `/tags?tag=${encodeURIComponent(sel)}`
+      const search: Item[] = tagQuery ? [{ key: 'tag-search', label: t('tags.paletteSearch', { tag: tagQuery }), to: toSearch(tagQuery) }] : []
+      const cut = tagQuery.lastIndexOf(',')
+      const head = cut >= 0 ? tagQuery.slice(0, cut + 1) : ''
+      const last = (cut >= 0 ? tagQuery.slice(cut + 1) : tagQuery).trim().toLowerCase()
+      const used = new Set(head.split(',').map((x) => x.trim()).filter(Boolean))
+      const candidates = Object.entries(tagKeys.data ?? {}).flatMap(([k, values]) => [k, ...values.map((v) => `${k}=${v}`)])
+      const suggestions: Item[] = candidates
+        .filter((c) => !used.has(c) && c.toLowerCase().includes(last) && c.toLowerCase() !== last)
+        .map((c) => ({ key: `tag-${c}`, label: head + c, to: toSearch(head + c) }))
+      // A half-typed term ("te") would search for a tag nobody has: then the
+      // suggestions go first, so Enter picks the closest one.
+      const complete = last === '' || last.startsWith('!') || last.includes('!=') || candidates.some((c) => c.toLowerCase() === last)
+      const searchGroup = { label: t('tags.searchTitle'), items: search }
+      const suggestGroup = { label: t('tags.paletteInUse'), items: suggestions }
+      return (complete ? [searchGroup, suggestGroup] : [suggestGroup, searchGroup]).filter((g) => g.items.length > 0)
+    }
+
     const matches = (text: string) => text.toLowerCase().includes(term)
 
     const navItems: Item[] = [
       { key: 'nav-dashboard', label: t('nav.dashboard'), to: '/' },
+      { key: 'nav-tags', label: t('tags.searchTitle'), to: '/tags' },
       ...(isLocal ? [{ key: 'nav-password', label: t('changePassword.title'), to: '/change-password' }] : []),
       ...(isGlobalAdmin
         ? [
@@ -68,8 +97,9 @@ export function CommandPalette({ onClose, activeClusterId, isGlobalAdmin }: Comm
         : []),
     ].filter((i) => matches(i.label))
 
+    // A cluster is found by its name or by one of its tags.
     const clusters = (queryClient.getQueryData<Cluster[]>(['clusters']) ?? [])
-      .filter((c) => matches(c.displayName))
+      .filter((c) => matches(c.displayName) || (term !== '' && (c.tags ?? []).some((tg) => matches(tagText(tg)))))
       .map((c) => ({
         key: `cluster-${c.id}`,
         label: c.displayName,
@@ -126,13 +156,19 @@ export function CommandPalette({ onClose, activeClusterId, isGlobalAdmin }: Comm
       collect<NodeSummary>('nodes', 'nodes')
     }
 
+    // The tag search goes to the server across every cluster: offered as an
+    // action with the term, not as results the cache does not have.
+    const tagItems: Item[] =
+      term === '' ? [] : [{ key: 'tag-search', label: t('tags.paletteSearch', { tag: query.trim() }), to: `/tags?tag=${encodeURIComponent(query.trim())}` }]
+
     return [
       { label: t('palette.groupNav'), items: navItems },
       { label: t('palette.groupClusters'), items: clusters },
       { label: t('palette.groupNamespaces'), items: namespaces },
       { label: t('palette.groupResources'), items: resources },
+      { label: t('tags.title'), items: tagItems },
     ].filter((g) => g.items.length > 0)
-  }, [term, activeClusterId, isGlobalAdmin, isLocal, queryClient, t])
+  }, [term, query, tagMode, tagQuery, tagKeys.data, activeClusterId, isGlobalAdmin, isLocal, queryClient, t])
 
   // Flat list in the same order it is painted, so arrows and Enter match what
   // is seen (each group cut to MAX_PER_GROUP).
@@ -174,7 +210,7 @@ export function CommandPalette({ onClose, activeClusterId, isGlobalAdmin }: Comm
 
       <div className="max-h-80 overflow-y-auto py-1">
         {flat.length === 0 && (
-          <p className="px-3 py-6 text-center text-sm text-fg-muted">{t('palette.empty')}</p>
+          <p className="px-3 py-6 text-center text-sm text-fg-muted">{tagMode ? t('tags.paletteNoTags') : t('palette.empty')}</p>
         )}
         {groups.map((group) => {
           const shown = group.items.slice(0, MAX_PER_GROUP)
@@ -211,6 +247,9 @@ export function CommandPalette({ onClose, activeClusterId, isGlobalAdmin }: Comm
           )
         })}
       </div>
+      {!tagMode && (
+        <p className="border-t border-border px-3 py-1.5 text-xs text-fg-muted">{t('tags.paletteHint')}</p>
+      )}
     </Modal>
   )
 }
