@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -296,7 +297,10 @@ func (h *TagsHandler) Search(w http.ResponseWriter, r *http.Request) {
 }
 
 // Keys: GET /api/tags/keys returns {key: [values]} in use on the clusters the
-// user can see, for autocompletion and the filter suggestions.
+// user can see, for autocompletion and the filter suggestions. ?cluster=id
+// narrows to one of them and ?excludeNamespace leaves a namespace out: the
+// in-panel assistant asks per cluster its gate allows, without the panel's
+// own namespace (mcp list_tags).
 func (h *TagsHandler) Keys(w http.ResponseWriter, r *http.Request) {
 	sess, ok := middleware.SessionFromContext(r.Context())
 	if !ok {
@@ -314,7 +318,19 @@ func (h *TagsHandler) Keys(w http.ResponseWriter, r *http.Request) {
 	for id := range visible {
 		ids = append(ids, id)
 	}
-	kv, err := tags.KeyValues(r.Context(), h.DB, ids)
+	if c := r.URL.Query().Get("cluster"); c != "" {
+		id, err := strconv.ParseInt(c, 10, 64)
+		if err != nil {
+			http.Error(w, "invalid cluster", http.StatusBadRequest)
+			return
+		}
+		// Not visible reads as nothing in use: no hint the cluster exists.
+		ids = ids[:0]
+		if _, ok := visible[id]; ok {
+			ids = append(ids, id)
+		}
+	}
+	kv, err := tags.KeyValues(r.Context(), h.DB, ids, r.URL.Query().Get("excludeNamespace"))
 	if err != nil {
 		h.Logger.Error("tags.keys: failed to read keys", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)

@@ -422,11 +422,14 @@ func (s *Server) toolset() []tool {
 			description: "Tag keys in use on the clusters you can see and on their objects, with their values (a plain tag has none). Use them in find_by_tag.",
 			schema:      object(nil, map[string]any{}),
 			run: func(c *call, _ map[string]any) (string, error) {
-				body, err := c.get("/api/tags/keys", nil)
-				if err != nil {
-					return "", err
+				if c.gate == nil {
+					body, err := c.get("/api/tags/keys", nil)
+					if err != nil {
+						return "", err
+					}
+					return string(body), nil
 				}
-				return string(body), nil
+				return c.gatedTagKeys()
 			},
 		},
 		{
@@ -845,6 +848,58 @@ func (c *call) gateFleet(body []byte) (string, error) {
 		kept = append(kept, cl)
 	}
 	return compactJSON(kept)
+}
+
+// gatedTagKeys is list_tags under a gate: the keys of the clusters the gate
+// allows, each without its hidden namespace, merged. Same parity as
+// gateTagSearch: the assistant must not learn tags it could not search.
+func (c *call) gatedTagKeys() (string, error) {
+	body, err := c.get("/api/clusters", nil)
+	if err != nil {
+		return "", err
+	}
+	var clusters []struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal(body, &clusters); err != nil {
+		return "", err
+	}
+	merged := map[string]map[string]bool{}
+	for _, cl := range clusters {
+		if c.gate.Allow(cl.ID, "") != nil {
+			continue
+		}
+		q := url.Values{"cluster": {strconv.FormatInt(cl.ID, 10)}}
+		if hidden := c.hidden(cl.ID); hidden != "" {
+			q.Set("excludeNamespace", hidden)
+		}
+		body, err := c.get("/api/tags/keys", q)
+		if err != nil {
+			return "", err
+		}
+		var kv map[string][]string
+		if err := json.Unmarshal(body, &kv); err != nil {
+			return "", err
+		}
+		for k, values := range kv {
+			if merged[k] == nil {
+				merged[k] = map[string]bool{}
+			}
+			for _, v := range values {
+				merged[k][v] = true
+			}
+		}
+	}
+	out := map[string][]string{}
+	for k, set := range merged {
+		values := make([]string, 0, len(set))
+		for v := range set {
+			values = append(values, v)
+		}
+		sort.Strings(values)
+		out[k] = values
+	}
+	return compactJSON(out)
 }
 
 // gateTagSearch drops from a tag search what the gate does not allow: clusters

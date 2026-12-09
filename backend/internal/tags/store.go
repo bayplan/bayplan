@@ -199,11 +199,13 @@ func deleteObject(ctx context.Context, q Querier, ref ObjectRef) error {
 
 // KeyValues returns every key in use on the given clusters and their objects
 // with its distinct values (a plain tag contributes no value), for
-// autocompletion.
-func KeyValues(ctx context.Context, q Querier, clusterIDs []int64) (map[string][]string, error) {
+// autocompletion. excludeNamespace ("" = none) leaves out the objects in that
+// namespace and the Namespace object itself (the AI assistant's hidden one).
+func KeyValues(ctx context.Context, q Querier, clusterIDs []int64, excludeNamespace string) (map[string][]string, error) {
 	rows, err := q.Query(ctx, `SELECT key, value FROM cluster_tags WHERE cluster_id = ANY($1)
 		UNION SELECT key, value FROM object_tags WHERE cluster_id = ANY($1)
-		ORDER BY 1, 2`, clusterIDs)
+			AND ($2 = '' OR (namespace <> $2 AND NOT (kind = 'namespaces' AND name = $2)))
+		ORDER BY 1, 2`, clusterIDs, excludeNamespace)
 	if err != nil {
 		return nil, fmt.Errorf("tags: failed to list keys: %w", err)
 	}

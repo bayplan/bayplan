@@ -720,7 +720,8 @@ stays with RBAC, and **a tag must never become a permission scope**.
 - MCP gets **read-only** tools (`find_by_tag`, `list_tags`); no write tool on purpose: a model
   steered by text from the cluster could retag in bulk, and tags gain nothing from it. Tag values
   are user-written data: the tool description says so, and the assistant's gate filters the search
-  result like the fleet (`gateTagSearch`).
+  result like the fleet (`gateTagSearch`), and `list_tags` asks `/api/tags/keys` per allowed cluster
+  without its hidden namespace (`gatedTagKeys`): a tool must not reveal what its sibling filters.
 
 ### kubectl web shell (`internal/kubectl`, `ws/kubectl.go`)
 

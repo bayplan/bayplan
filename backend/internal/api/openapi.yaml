@@ -959,6 +959,19 @@ paths:
       security:
       - cookieAuth: []
       - bearerAuth: []
+      parameters:
+      - name: cluster
+        in: query
+        required: false
+        description: Only this cluster (empty answer if the user cannot see it)
+        schema:
+          type: integer
+      - name: excludeNamespace
+        in: query
+        required: false
+        description: Leave out the objects of this namespace and the Namespace itself
+        schema:
+          type: string
   /api/clusters/{id}/tags:
     put:
       tags:
