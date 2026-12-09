@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select } from '../components/ui'
 import { ApiTokensCard } from '../components/ApiTokensCard'
@@ -14,6 +14,12 @@ export function Profile() {
   const { t } = useTranslation()
   const { user, updateProfile } = useAuth()
   const { preferences, update, saving } = usePreferences()
+  // The router does not scroll to a #hash on its own: the user menu links
+  // straight to the API tokens card.
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [hash])
 
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
@@ -163,7 +169,8 @@ export function Profile() {
           <p className="mt-4 text-xs text-fg-muted">{t('profile.preferencesHint')}</p>
         </Card>
 
-        <div className="md:col-span-2">
+        {/* Target of the user menu's "API tokens" (/profile#api-tokens). */}
+        <div id="api-tokens" className="scroll-mt-4 md:col-span-2">
           <ApiTokensCard />
         </div>
       </div>

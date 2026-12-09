@@ -1604,5 +1604,21 @@
     "deleteSourceIntro": "Les Kustomizations i HelmReleases que fan servir aquest origen deixen d'actualitzar-se.",
     "deleteSecret": "Esborrar també el seu Secret de credencials",
     "deleteSecretHint": "Només si el va crear Bayplan per a aquest origen."
+  },
+  "userMenu": {
+    "account": "Compte",
+    "help": "Ajuda",
+    "shortcuts": "Dreceres de teclat",
+    "sourceLocal": "Compte local",
+    "sourceSso": "Compte SSO",
+    "role": {
+      "admin": "Admin",
+      "editor": "Editor",
+      "readonly": "Només lectura",
+      "perCluster": "Rols per clúster"
+    },
+    "shortcutPalette": "Cerca (clústers, recursos, pàgines)",
+    "shortcutNavigate": "Moure's i obrir a la cerca",
+    "shortcutClose": "Tanca un diàleg o menú"
   }
 }

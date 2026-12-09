@@ -1604,5 +1604,21 @@
     "deleteSourceIntro": "Die Kustomizations und HelmReleases, die diese Quelle nutzen, werden nicht mehr aktualisiert.",
     "deleteSecret": "Auch das Secret mit den Zugangsdaten löschen",
     "deleteSecretHint": "Nur wenn Bayplan es für diese Quelle erstellt hat."
+  },
+  "userMenu": {
+    "account": "Konto",
+    "help": "Hilfe",
+    "shortcuts": "Tastenkürzel",
+    "sourceLocal": "Lokales Konto",
+    "sourceSso": "SSO-Konto",
+    "role": {
+      "admin": "Admin",
+      "editor": "Editor",
+      "readonly": "Nur lesen",
+      "perCluster": "Rollen pro Cluster"
+    },
+    "shortcutPalette": "Suchen (Cluster, Ressourcen, Seiten)",
+    "shortcutNavigate": "In der Suche bewegen und öffnen",
+    "shortcutClose": "Dialog oder Menü schließen"
   }
 }

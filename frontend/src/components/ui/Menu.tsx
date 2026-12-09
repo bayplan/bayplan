@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { DropdownMenu, Popover as RadixPopover, Tooltip as RadixTooltip } from 'radix-ui'
 import { Link } from 'react-router-dom'
-import { MoreHorizontal } from 'lucide-react'
+import { ChevronRight, MoreHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
 
@@ -48,6 +48,27 @@ export function MenuItem({ className, danger, to, children, ...props }: MenuItem
     <DropdownMenu.Item className={cls} {...props}>
       {children}
     </DropdownMenu.Item>
+  )
+}
+
+// Nested menu (Radix Sub): opens to the side on hover, click or the right
+// arrow key, so a long group does not lengthen the parent menu.
+export const MenuSub = DropdownMenu.Sub
+
+export function MenuSubTrigger({ className, children, ...props }: ComponentProps<typeof DropdownMenu.SubTrigger>) {
+  return (
+    <DropdownMenu.SubTrigger className={cn(ITEM_CLASS, 'data-[state=open]:bg-surface-hover', className)} {...props}>
+      {children}
+      <ChevronRight className="ml-auto h-3.5 w-3.5 text-fg-muted" aria-hidden="true" />
+    </DropdownMenu.SubTrigger>
+  )
+}
+
+export function MenuSubContent({ className, sideOffset = 4, ...props }: ComponentProps<typeof DropdownMenu.SubContent>) {
+  return (
+    <DropdownMenu.Portal>
+      <DropdownMenu.SubContent sideOffset={sideOffset} className={cn(CONTENT_CLASS, className)} {...props} />
+    </DropdownMenu.Portal>
   )
 }
 

@@ -1604,5 +1604,21 @@
     "deleteSourceIntro": "Les Kustomizations et HelmReleases qui utilisent cette source cessent de se mettre à jour.",
     "deleteSecret": "Supprimer aussi son Secret d'identifiants",
     "deleteSecretHint": "Seulement si Bayplan l'a créé pour cette source."
+  },
+  "userMenu": {
+    "account": "Compte",
+    "help": "Aide",
+    "shortcuts": "Raccourcis clavier",
+    "sourceLocal": "Compte local",
+    "sourceSso": "Compte SSO",
+    "role": {
+      "admin": "Admin",
+      "editor": "Éditeur",
+      "readonly": "Lecture seule",
+      "perCluster": "Rôles par cluster"
+    },
+    "shortcutPalette": "Rechercher (clusters, ressources, pages)",
+    "shortcutNavigate": "Se déplacer et ouvrir dans la recherche",
+    "shortcutClose": "Fermer une boîte de dialogue ou un menu"
   }
 }

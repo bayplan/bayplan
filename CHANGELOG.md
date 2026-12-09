@@ -6,6 +6,13 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- User menu: account (profile, API tokens, password), the administration pages for admins
+  (settings, clusters, users, SSO groups, audit, and integrations in a submenu), help (API docs,
+  keyboard shortcuts) and the server version. The administration is now reachable from inside a
+  cluster without going back to the cluster list.
+
 ## [0.2.0] - 2026-12-02
 
 ### Upgrading

@@ -1,60 +1,208 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, ChevronDown, KeyRound, LogOut, User as UserIcon } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import {
+  Archive,
+  Bell,
+  BookOpen,
+  ChevronDown,
+  Cloud,
+  Container,
+  KeyRound,
+  Keyboard,
+  LogOut,
+  PackageSearch,
+  Plug,
+  Puzzle,
+  ScrollText,
+  Server,
+  Settings as SettingsIcon,
+  Ticket,
+  User as UserIcon,
+  Users,
+  UsersRound,
+} from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui'
+import { getSettings } from '../../api/settings'
+import { Badge, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Modal } from '../ui'
 
 /**
- * Session menu. Besides grouping the logout, it is what makes
- * `/change-password` reachable (it was an orphan route only reached through
- * ProtectedRoute's forced redirect) and the API documentation, which has no
- * place in the sidebar in any case.
+ * Session menu, always in the top bar. Besides the account (profile, API
+ * tokens, password) and the logout, it is the admin's way into the
+ * administration from anywhere: inside a cluster the sidebar shows that
+ * cluster's menu, and reaching Settings or Users meant going back to "All
+ * clusters" first. The sidebar keeps the same entries on purpose: one is the
+ * fleet navigation, this one the shortcut.
  */
 export function UserMenu() {
   const { t } = useTranslation()
   const { user, logout } = useAuth()
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const isAdmin = user?.role === 'admin'
+  // The server version only travels with the settings (admin): asked for
+  // when the menu is first rendered for an admin, then cached.
+  const settings = useQuery({ queryKey: ['settings'], queryFn: getSettings, enabled: isAdmin, staleTime: 5 * 60_000 })
 
   if (!user) return null
 
+  // A user without a global role works through per-cluster assignments.
+  const roleLabel = user.role ? t(`userMenu.role.${user.role}`) : t('userMenu.role.perCluster')
+
   return (
-    <Menu>
-      <MenuTrigger asChild>
-        <button
-          type="button"
-          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-topbar-text hover:bg-topbar-surface data-[state=open]:bg-topbar-surface"
-        >
-          <span
-            aria-hidden="true"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-topbar-surface text-xs font-semibold uppercase"
+    <>
+      <Menu>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-topbar-text hover:bg-topbar-surface data-[state=open]:bg-topbar-surface"
           >
-            {user.username.slice(0, 1)}
-          </span>
-          <span className="hidden max-w-32 truncate sm:inline">{user.displayName || user.username}</span>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
-        </button>
-      </MenuTrigger>
-      <MenuContent className="min-w-56">
-        <MenuLabel>{user.displayName || user.username}</MenuLabel>
-        <MenuItem to="/profile">
-          <UserIcon aria-hidden="true" />
-          {t('profile.title')}
-        </MenuItem>
-        {/* SSO users have no local password to change (same rule as the profile page). */}
-        {user.source === 'local' && (
-          <MenuItem to="/change-password">
-            <KeyRound aria-hidden="true" />
-            {t('changePassword.title')}
+            <span
+              aria-hidden="true"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-topbar-surface text-xs font-semibold uppercase"
+            >
+              {user.username.slice(0, 1)}
+            </span>
+            <span className="hidden max-w-32 truncate sm:inline">{user.displayName || user.username}</span>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
+          </button>
+        </MenuTrigger>
+        <MenuContent className="min-w-64">
+          <div className="px-3 pt-2 pb-1.5">
+            <p className="truncate text-sm font-medium">{user.displayName || user.username}</p>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5">
+              <Badge>{roleLabel}</Badge>
+              <span className="text-xs text-fg-muted">{user.source === 'local' ? t('userMenu.sourceLocal') : t('userMenu.sourceSso')}</span>
+            </p>
+          </div>
+          <MenuSeparator />
+
+          <MenuLabel>{t('userMenu.account')}</MenuLabel>
+          <MenuItem to="/profile">
+            <UserIcon aria-hidden="true" />
+            {t('profile.title')}
           </MenuItem>
-        )}
-        <MenuItem to="/api-docs">
-          <BookOpen aria-hidden="true" />
-          {t('apiDocs.title')}
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem onSelect={() => void logout()}>
-          <LogOut aria-hidden="true" />
-          {t('nav.logout')}
-        </MenuItem>
-      </MenuContent>
-    </Menu>
+          <MenuItem to="/profile#api-tokens">
+            <Ticket aria-hidden="true" />
+            {t('tokens.title')}
+          </MenuItem>
+          {/* SSO users have no local password to change (same rule as the profile page). */}
+          {user.source === 'local' && (
+            <MenuItem to="/change-password">
+              <KeyRound aria-hidden="true" />
+              {t('changePassword.title')}
+            </MenuItem>
+          )}
+
+          {isAdmin && (
+            <>
+              <MenuSeparator />
+              <MenuLabel>{t('nav.sectionAdmin')}</MenuLabel>
+              <MenuItem to="/admin/settings">
+                <SettingsIcon aria-hidden="true" />
+                {t('nav.settings')}
+              </MenuItem>
+              <MenuItem to="/admin/clusters">
+                <Server aria-hidden="true" />
+                {t('nav.clusters')}
+              </MenuItem>
+              <MenuItem to="/admin/users">
+                <Users aria-hidden="true" />
+                {t('nav.users')}
+              </MenuItem>
+              <MenuItem to="/admin/group-mappings">
+                <UsersRound aria-hidden="true" />
+                {t('groupMappings.navTitle')}
+              </MenuItem>
+              <MenuSub>
+                <MenuSubTrigger>
+                  <Plug aria-hidden="true" />
+                  {t('nav.sectionIntegrations')}
+                </MenuSubTrigger>
+                <MenuSubContent className="min-w-52">
+                  <MenuItem to="/admin/helm-repos">
+                    <PackageSearch aria-hidden="true" />
+                    {t('helm.reposTitle')}
+                  </MenuItem>
+                  <MenuItem to="/admin/cloud-credentials">
+                    <Cloud aria-hidden="true" />
+                    {t('cloud.title')}
+                  </MenuItem>
+                  <MenuItem to="/admin/registries">
+                    <Container aria-hidden="true" />
+                    {t('registries.title')}
+                  </MenuItem>
+                  <MenuItem to="/admin/backup-targets">
+                    <Archive aria-hidden="true" />
+                    {t('backups.targetsTitle')}
+                  </MenuItem>
+                  <MenuItem to="/admin/notifications">
+                    <Bell aria-hidden="true" />
+                    {t('notify.title')}
+                  </MenuItem>
+                  <MenuItem to="/admin/extensions">
+                    <Puzzle aria-hidden="true" />
+                    {t('extensions.navTitle')}
+                  </MenuItem>
+                </MenuSubContent>
+              </MenuSub>
+              <MenuItem to="/admin/audit">
+                <ScrollText aria-hidden="true" />
+                {t('audit.title')}
+              </MenuItem>
+            </>
+          )}
+
+          <MenuSeparator />
+          <MenuLabel>{t('userMenu.help')}</MenuLabel>
+          <MenuItem to="/api-docs">
+            <BookOpen aria-hidden="true" />
+            {t('apiDocs.title')}
+          </MenuItem>
+          <MenuItem onSelect={() => setShortcutsOpen(true)}>
+            <Keyboard aria-hidden="true" />
+            {t('userMenu.shortcuts')}
+          </MenuItem>
+
+          <MenuSeparator />
+          <MenuItem onSelect={() => void logout()}>
+            <LogOut aria-hidden="true" />
+            {t('nav.logout')}
+          </MenuItem>
+          {isAdmin && settings.data?.serverVersion && (
+            <p className="px-3 pt-1 pb-1.5 text-[11px] text-fg-subtle">Bayplan {settings.data.serverVersion}</p>
+          )}
+        </MenuContent>
+      </Menu>
+      {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
+    </>
+  )
+}
+
+function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+  const mod = isMac ? '⌘' : 'Ctrl'
+  const rows: [string[], string][] = [
+    [[mod, 'K'], t('userMenu.shortcutPalette')],
+    [['↑', '↓', '↵'], t('userMenu.shortcutNavigate')],
+    [['Esc'], t('userMenu.shortcutClose')],
+  ]
+  return (
+    <Modal onClose={onClose} variant="center" size="sm" title={t('userMenu.shortcuts')}>
+      <dl className="space-y-2.5 text-sm">
+        {rows.map(([keys, label]) => (
+          <div key={label} className="flex items-center justify-between gap-4">
+            <dt className="text-fg-muted">{label}</dt>
+            <dd className="flex shrink-0 gap-1">
+              {keys.map((k) => (
+                <kbd key={k} className="rounded border border-border bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-fg">
+                  {k}
+                </kbd>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Modal>
   )
 }

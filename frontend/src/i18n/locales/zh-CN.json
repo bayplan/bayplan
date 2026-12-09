@@ -1604,5 +1604,21 @@
     "deleteSourceIntro": "使用此源的 Kustomization 和 HelmRelease 将不再更新。",
     "deleteSecret": "同时删除其凭据 Secret",
     "deleteSecretHint": "仅当它是 Bayplan 为此源创建的。"
+  },
+  "userMenu": {
+    "account": "账户",
+    "help": "帮助",
+    "shortcuts": "键盘快捷键",
+    "sourceLocal": "本地账户",
+    "sourceSso": "SSO 账户",
+    "role": {
+      "admin": "管理员",
+      "editor": "编辑者",
+      "readonly": "只读",
+      "perCluster": "按集群的角色"
+    },
+    "shortcutPalette": "搜索(集群、资源、页面)",
+    "shortcutNavigate": "在搜索中移动并打开",
+    "shortcutClose": "关闭对话框或菜单"
   }
 }
