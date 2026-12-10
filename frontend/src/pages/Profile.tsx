@@ -16,10 +16,12 @@ export function Profile() {
   const { preferences, update, saving } = usePreferences()
   // The router does not scroll to a #hash on its own: the user menu links
   // straight to the API tokens card.
-  const { hash } = useLocation()
+  // On every navigation (location.key), not only when the hash changes:
+  // choosing "API tokens" again from /profile#api-tokens must scroll again.
+  const { hash, key } = useLocation()
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [hash])
+  }, [hash, key])
 
   const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')

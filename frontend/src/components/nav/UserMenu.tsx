@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -199,14 +200,19 @@ export function UserMenu() {
           )}
         </MenuContent>
       </Menu>
-      {shortcutsOpen && (
-        <ShortcutsDialog
-          onClose={() => {
-            setShortcutsOpen(false)
-            triggerRef.current?.focus()
-          }}
-        />
-      )}
+      {/* Portalled to <body>: inside the header (its own stacking context) the
+          modal's z-index only counted there, and the mobile nav drawer,
+          above the header, covered it. */}
+      {shortcutsOpen &&
+        createPortal(
+          <ShortcutsDialog
+            onClose={() => {
+              setShortcutsOpen(false)
+              triggerRef.current?.focus()
+            }}
+          />,
+          document.body,
+        )}
     </>
   )
 }
