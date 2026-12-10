@@ -49,11 +49,18 @@ func Control(_ context.Context, _, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return err
 	}
-	// A zoned IPv6 literal (fe80::1%eth0) does not parse with its zone, and
-	// link-local is exactly where zones appear.
-	host, _, _ = strings.Cut(host, "%")
-	if ip := net.ParseIP(host); ip != nil && IsMetadata(ip) {
+	if HostIsMetadata(host) {
 		return ErrMetadata
 	}
 	return nil
+}
+
+// HostIsMetadata is IsMetadata for the host part of a dialed address. A zoned
+// IPv6 literal (fe80::1%eth0) does not parse with its zone, and link-local is
+// exactly where zones appear: the zone is dropped before checking. Every
+// dialer hook uses this, not net.ParseIP on the raw host.
+func HostIsMetadata(host string) bool {
+	host, _, _ = strings.Cut(host, "%")
+	ip := net.ParseIP(host)
+	return ip != nil && IsMetadata(ip)
 }

@@ -121,7 +121,7 @@ func guardedDialer() *net.Dialer {
 			if err != nil {
 				return err
 			}
-			if ip := net.ParseIP(host); ip != nil && netguard.IsMetadata(ip) {
+			if netguard.HostIsMetadata(host) {
 				return errLinkLocal
 			}
 			return nil

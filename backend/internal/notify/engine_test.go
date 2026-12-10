@@ -461,3 +461,13 @@ func TestEngineTestRecordsOnlySavedChannels(t *testing.T) {
 		t.Fatalf("saved channel: deliveries=%v", store.deliveries)
 	}
 }
+
+// A zoned link-local literal is refused too (the zone used to defeat ParseIP).
+func TestGuardedDialerBlocksZonedLinkLocal(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, err := guardedDialer().DialContext(ctx, "tcp6", "[fe80::1%lo]:25")
+	if !errors.Is(err, errLinkLocal) {
+		t.Fatalf("expected errLinkLocal, got %v", err)
+	}
+}
