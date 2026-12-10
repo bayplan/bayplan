@@ -174,7 +174,7 @@ func ValidatePlainHTTP(ctx context.Context, r *Registry) error {
 	return validate(ctx, r, "http")
 }
 
-func validate(ctx context.Context, r *Registry, scheme string) error {
+func validate(ctx context.Context, r *Registry, urlScheme string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	// The registry host is chosen by the admin and may be private (an internal
@@ -195,7 +195,7 @@ func validate(ctx context.Context, r *Registry, scheme string) error {
 	if host == "docker.io" || host == "index.docker.io" {
 		host = "registry-1.docker.io"
 	}
-	base := scheme + "://" + host + "/v2/"
+	base := urlScheme + "://" + host + "/v2/"
 	resp, err := get(ctx, client, base, "", "")
 	if err != nil {
 		return fmt.Errorf("could not reach %s: %w", host, err)
@@ -222,7 +222,11 @@ func validate(ctx context.Context, r *Registry, scheme string) error {
 		// so as not to send the credential in plaintext wherever a foreign
 		// response says.
 		u, err := url.Parse(realm)
-		if err != nil || u.Scheme != "https" || u.Host == "" {
+		// A plain-HTTP registry (declared so by the admin) advertises an http
+		// realm; accepted only on the registry's own host, so a foreign
+		// answer still cannot send the credential in plaintext elsewhere.
+		plainOwn := urlScheme == "http" && u != nil && u.Scheme == "http" && u.Host == host
+		if err != nil || (u.Scheme != "https" && !plainOwn) || u.Host == "" {
 			return fmt.Errorf("invalid or non-https authentication realm: %q", realm)
 		}
 		q := u.Query()

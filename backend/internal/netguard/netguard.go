@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strings"
 	"syscall"
 )
 
@@ -48,6 +49,9 @@ func Control(_ context.Context, _, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return err
 	}
+	// A zoned IPv6 literal (fe80::1%eth0) does not parse with its zone, and
+	// link-local is exactly where zones appear.
+	host, _, _ = strings.Cut(host, "%")
 	if ip := net.ParseIP(host); ip != nil && IsMetadata(ip) {
 		return ErrMetadata
 	}

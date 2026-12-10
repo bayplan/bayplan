@@ -305,15 +305,19 @@ func (r *Repos) Index(ctx context.Context, rp Repo, force bool) (*repo.IndexFile
 // registries, GitOps and webhooks. With its own transport Helm's getter does
 // not apply the TLS options, so they are set here.
 func guardedProviders(insecureSkipTLS bool) getter.Providers {
+	// Timeouts too: getter.All added Helm's default 120 s and this bypasses it;
+	// a server that accepts and never answers must not hang a fetch for good.
 	tr := &http.Transport{
-		Proxy:           http.ProxyFromEnvironment,
-		DialContext:     (&net.Dialer{Timeout: 10 * time.Second, ControlContext: netguard.Control}).DialContext,
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: insecureSkipTLS}, //nolint:gosec // explicit admin option
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, ControlContext: netguard.Control}).DialContext,
+		TLSClientConfig:       &tls.Config{InsecureSkipVerify: insecureSkipTLS}, //nolint:gosec // explicit admin option
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 60 * time.Second,
 	}
 	return getter.Providers{{
 		Schemes: []string{"http", "https"},
 		New: func(opts ...getter.Option) (getter.Getter, error) {
-			return getter.NewHTTPGetter(append(opts, getter.WithTransport(tr))...)
+			return getter.NewHTTPGetter(append(opts, getter.WithTransport(tr), getter.WithTimeout(120*time.Second))...)
 		},
 	}}
 }
