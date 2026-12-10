@@ -42,19 +42,29 @@ func s3Client(t *Target) *s3.Client {
 const s3Timeout = 60 * time.Second
 
 // Validate checks that the bucket exists and that the credential can write to
-// it (uploads and deletes a probe object under the prefix).
-func Validate(ctx context.Context, t *Target) error {
+// it (uploads and deletes a probe object under the prefix). Used when saving a
+// target: a missing bucket is created, which is what the operator would do by
+// hand, so the setup leaves the target ready.
+func Validate(ctx context.Context, t *Target) error { return probe(ctx, t, true) }
+
+// Probe is Validate without creating anything: the "Test connection" button
+// must not leave a bucket behind for a form that may never be saved. A missing
+// bucket is reported as such.
+func Probe(ctx context.Context, t *Target) error { return probe(ctx, t, false) }
+
+func probe(ctx context.Context, t *Target, createBucket bool) error {
 	ctx, cancel := context.WithTimeout(ctx, s3Timeout)
 	defer cancel()
 	c := s3Client(t)
 	if _, err := c.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(t.Bucket)}); err != nil {
-		// If it does not exist we try to create it: it is what the operator
-		// would do by hand, and this way the setup leaves the target ready.
-		// Without permission, the error says so.
+		// Without permission to create it, the error says so.
 		var nf *types.NotFound
 		var nsb *types.NoSuchBucket
 		if !errors.As(err, &nf) && !errors.As(err, &nsb) {
 			return fmt.Errorf("cannot access bucket %q: %w", t.Bucket, redactAWS(err))
+		}
+		if !createBucket {
+			return fmt.Errorf("bucket %q does not exist (saving the target will try to create it)", t.Bucket)
 		}
 		if _, cerr := c.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(t.Bucket)}); cerr != nil {
 			return fmt.Errorf("bucket %q does not exist and could not be created: %w", t.Bucket, redactAWS(cerr))

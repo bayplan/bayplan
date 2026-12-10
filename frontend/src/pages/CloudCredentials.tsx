@@ -8,6 +8,7 @@ import { SearchInput } from '../components/SearchInput'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { apiErrorText } from '../lib/errors'
+import { useConnectionTest } from '../components/ConnectionTest'
 
 const PROVIDERS: cloudApi.CloudProvider[] = ['aws', 'azure', 'gcp']
 
@@ -165,6 +166,7 @@ export function CloudCredentials() {
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const createFormId = useId()
+  const createTest = useConnectionTest(() => cloudApi.testCloudCredential(toPayload(form, false)), JSON.stringify(form))
 
   const createMutation = useMutation({
     mutationFn: cloudApi.createCloudCredential,
@@ -302,6 +304,7 @@ export function CloudCredentials() {
           title={t('cloud.add')}
           footer={
             <>
+              {createTest.button}
               <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
                 {t('clusterAdmin.cancel')}
               </Button>
@@ -314,6 +317,7 @@ export function CloudCredentials() {
           <form id={createFormId} onSubmit={handleSubmit} className="space-y-3">
             {createError && <Alert tone="danger">{createError}</Alert>}
             <CredentialFields form={form} setForm={setForm} editing={false} />
+            {createTest.result}
           </form>
         </Modal>
       )}
@@ -336,6 +340,7 @@ function EditCredentialModal({ credential, onClose, onSaved }: { credential: clo
   const formId = useId()
   const [form, setForm] = useState<CredentialForm>(fromCredential(credential))
   const [error, setError] = useState<string | null>(null)
+  const test = useConnectionTest(() => cloudApi.testCloudCredential(toPayload(form, true), credential.id), JSON.stringify(form))
   const mutation = useMutation({
     mutationFn: (payload: cloudApi.CloudCredentialPayload) => cloudApi.updateCloudCredential(credential.id, payload),
     onSuccess: onSaved,
@@ -354,6 +359,7 @@ function EditCredentialModal({ credential, onClose, onSaved }: { credential: clo
       title={t('clusterAdmin.editTitle', { name: credential.name })}
       footer={
         <>
+          {test.button}
           <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
             {t('clusterAdmin.cancel')}
           </Button>
@@ -367,6 +373,7 @@ function EditCredentialModal({ credential, onClose, onSaved }: { credential: clo
         <CredentialFields form={form} setForm={setForm} editing />
         <p className="text-xs text-fg-muted">{t('cloud.rotateHint', { count: credential.clusterCount })}</p>
         {error && <Alert tone="danger">{error}</Alert>}
+        {test.result}
       </form>
     </Modal>
   )

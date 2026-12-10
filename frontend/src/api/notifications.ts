@@ -1,4 +1,5 @@
 import { api } from '../lib/api'
+import type { ConnTestResult } from './conntest'
 
 export type ChannelType = 'webhook' | 'slack' | 'teams' | 'email'
 
@@ -106,6 +107,11 @@ export function updateChannel(id: number, payload: ChannelPayload) {
 export function deleteChannel(id: number) {
   return api.delete(`${base}/channels/${id}`)
 }
+/** Tests the channel as it is in the form; with id, over the saved one (blank secret = stored). */
+export function testChannelDraft(payload: ChannelPayload, id?: number) {
+  return api.post<ConnTestResult>('/notifications/channels/test', { ...payload, id }, { timeout: 25_000 }).then((r) => r.data)
+}
+
 export function testChannel(id: number) {
   return api.post(`${base}/channels/${id}/test`, undefined, { timeout: 20_000 })
 }

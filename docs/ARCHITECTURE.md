@@ -820,6 +820,43 @@ list without having to look at it; for alerts on metrics there is Alertmanager.
   array is rebuilt). The delivery history stores denormalized names, is pruned to 30 days at
   startup and is **not** audit; actions on channels/rules are audited.
 
+### Connection tests (`api/conntest.go`)
+
+Every form that configures an external service has **Test connection**: SMTP and OIDC (Settings),
+notification channels, S3 backup targets, image registries, cloud credentials, Helm repos and
+GitOps sources (the AI provider has its own older test of the saved config). One contract,
+`respondConnTest`:
+
+- **The form is tested, not only what is saved**: a typo is caught before saving. Each route
+  takes the same body as create/edit plus an optional `id`; with it the input is applied over the
+  stored row with the **same merge as the edit** (`applyChannelInput`, `smtpFromInput`,
+  `targetInput.applyTo`…), so a blank secret means "the stored one" in both. **The stored secret
+  is only reused against the saved destination** (SMTP host/port/TLS, OIDC issuer, registry
+  server, channel URL for a stored header): otherwise the route answers 400 asking for the secret
+  again (`storedSecretElsewhere`), because a test saves nothing and would hand a write-only
+  secret to any host typed in the form.
+- **A remote failure is the result, not an HTTP error**: 200 with `ok:false` and the service's
+  own (redacted) message; 400 only for an invalid form, validated exactly like saving. A timeout
+  is reworded ("no answer within …") because "context deadline exceeded" tells an admin nothing.
+- **No side effects beyond proving access**: S3 uses `backup.Probe` (HeadBucket + put/delete of
+  the probe object) and does **not** create a missing bucket, unlike `Validate` on save; GitOps
+  lists the remote refs (`Reconciler.Probe`, like `git ls-remote`) and never clones nor applies,
+  unlike Sync — it confirms a branch or tag; a pinned commit cannot be confirmed by ls-remote, so
+  only the access is checked and the commit is verified on the first sync. Editing a source, a
+  blank credential is reused only for the same repository (`ReusesStoredSecretElsewhere`, the rule
+  of `Reconciler.Update`); a draft notification channel (`ID 0`) is not written to the delivery history.
+- **OIDC checks the client secret too**, which discovery on save cannot: `oidc.CheckClient`
+  exchanges an authorization code that cannot exist. Providers authenticate the client before the
+  code, so `invalid_grant` means id+secret accepted and `invalid_client` means rejected
+  (`classifyProbeExchange`, unit tested); any other code is reported as "not confirmed" —
+  `invalid_request` included, since some providers check redirect_uri or PKCE before the client.
+- **OCI Helm repos** have no index: they are tested with the Distribution API login handshake that
+  image registries use (`registries.Validate`), not with `helm registry login`, which would write
+  the credential to disk.
+- **Audited** as `<integration>.test` with success *or* failure, destination and error, never a
+  secret (the per-row channel test used to audit only successes). Permissions are those of the
+  integration's create route.
+
 ### Docker/Podman environments (`internal/dockerenv`, kind=docker)
 
 A Docker host is just another row in `clusters` with `kind='docker'` (migration `0016`), always

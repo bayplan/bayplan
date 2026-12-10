@@ -1603,5 +1603,13 @@
     "deleteSourceIntro": "Las Kustomizations y HelmReleases que usan este origen dejan de actualizarse.",
     "deleteSecret": "Borrar también su Secret de credenciales",
     "deleteSecretHint": "Solo si lo creó Bayplan para este origen."
+  },
+  "connTest": {
+    "test": "Probar conexión",
+    "testing": "Probando…",
+    "ok": "Conexión correcta ({{ms}} ms)",
+    "failed": "La conexión ha fallado",
+    "smtpTo": "Enviar el correo de prueba a",
+    "smtpToHint": "Vacío = tu propia dirección. Probar no guarda nada."
   }
 }

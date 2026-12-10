@@ -6,6 +6,14 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- "Test connection" in every form that connects to an external service: SMTP and OIDC (Settings),
+  notification channels, S3 backup targets, image registries, cloud credentials, Helm repos and
+  GitOps sources. It tests the typed values before saving (a blank secret reuses the stored one,
+  only against the saved destination), has no side effects (no bucket created, nothing cloned or
+  applied) and every run is audited as `<integration>.test`. OIDC also checks the client secret.
+
 ### Changed
 
 - Admin and integration pages (users, SSO groups, clusters, Helm repos, cloud credentials, image

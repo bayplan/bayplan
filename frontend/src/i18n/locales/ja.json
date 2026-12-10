@@ -1603,5 +1603,13 @@
     "deleteSourceIntro": "このソースを使う Kustomization と HelmRelease は更新されなくなります。",
     "deleteSecret": "認証情報の Secret も削除",
     "deleteSecretHint": "Bayplan がこのソース用に作成した場合のみ。"
+  },
+  "connTest": {
+    "test": "接続をテスト",
+    "testing": "テスト中…",
+    "ok": "接続 OK（{{ms}} ms）",
+    "failed": "接続に失敗しました",
+    "smtpTo": "テストメールの送信先",
+    "smtpToHint": "空欄 = 自分のアドレス。テストでは何も保存されません。"
   }
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -17,6 +18,7 @@ import (
 	"github.com/bayplan/bayplan/internal/helm"
 	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/middleware"
+	"github.com/bayplan/bayplan/internal/registries"
 )
 
 // HelmHandler exposes chart repositories (platform, global admin only), the
@@ -76,34 +78,43 @@ var repoNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 // CreateRepo validates and registers a repository. For HTTP repos it downloads
 // the index BEFORE saving: a mistyped URL is rejected on the spot instead of
 // showing up empty in the catalogue. For OCI there is no index to check.
-func (h *HelmHandler) CreateRepo(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name            string `json:"name"`
-		URL             string `json:"url"`
-		Username        string `json:"username"`
-		Password        string `json:"password"`
-		InsecureSkipTLS bool   `json:"insecureSkipTLS"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSmallBodyBytes)).Decode(&body); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
-		return
-	}
+// repoForm is the body of create and test.
+type repoForm struct {
+	Name            string `json:"name"`
+	URL             string `json:"url"`
+	Username        string `json:"username"`
+	Password        string `json:"password"`
+	InsecureSkipTLS bool   `json:"insecureSkipTLS"`
+}
+
+// parseRepoForm normalises and validates the form (shared by create and test).
+func parseRepoForm(body *repoForm, requireName bool) (*url.URL, error) {
 	body.Name = strings.TrimSpace(body.Name)
 	body.URL = strings.TrimRight(strings.TrimSpace(body.URL), "/")
 	body.Username = strings.TrimSpace(body.Username)
-	if !repoNameRe.MatchString(body.Name) {
-		http.Error(w, "name must be a lowercase identifier (letters, digits and hyphens)", http.StatusBadRequest)
-		return
+	if requireName && !repoNameRe.MatchString(body.Name) {
+		return nil, errors.New("name must be a lowercase identifier (letters, digits and hyphens)")
 	}
 	u, err := url.Parse(body.URL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "oci") || u.Host == "" {
-		http.Error(w, "url must be http(s):// or oci://", http.StatusBadRequest)
-		return
+		return nil, errors.New("url must be http(s):// or oci://")
 	}
 	// The URL is listed to every user and written to the audit log: a password
 	// in it would leak to both. The credentials go in their own fields.
 	if u.User != nil {
-		http.Error(w, "do not put credentials in the url: use the username and password fields", http.StatusBadRequest)
+		return nil, errors.New("do not put credentials in the url: use the username and password fields")
+	}
+	return u, nil
+}
+
+func (h *HelmHandler) CreateRepo(w http.ResponseWriter, r *http.Request) {
+	var body repoForm
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSmallBodyBytes)).Decode(&body); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if _, err := parseRepoForm(&body, true); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -128,6 +139,40 @@ func (h *HelmHandler) CreateRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	h.auditRepo(r, "helmrepo.create", rp)
 	writeJSON(w, http.StatusCreated, toRepoResponse(rp))
+}
+
+// TestRepo: POST /api/helm/repos/test {url, username, password,
+// insecureSkipTLS}. An HTTP repo downloads its index.yaml; an OCI one, which
+// has no index, is checked with the Distribution API login handshake (the same
+// one image registries use), so the credential is proven without pulling any
+// chart. See conntest.go.
+func (h *HelmHandler) TestRepo(w http.ResponseWriter, r *http.Request) {
+	var body repoForm
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSmallBodyBytes)).Decode(&body); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	u, err := parseRepoForm(&body, false)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	rp := helm.Repo{Name: "probe", URL: body.URL, Username: body.Username, InsecureSkipTLS: body.InsecureSkipTLS}
+	respondConnTest(w, r, h.DB, h.Logger, "helmrepo.test",
+		map[string]any{"url": body.URL, "oci": rp.IsOCI()}, 30*time.Second,
+		func(ctx context.Context) (string, map[string]any, error) {
+			if rp.IsOCI() {
+				reg := &registries.Registry{Server: u.Host, Username: body.Username, Password: body.Password, InsecureSkipTLS: body.InsecureSkipTLS}
+				if err := registries.Validate(ctx, reg); err != nil {
+					return "", nil, err
+				}
+				return "OCI registry " + u.Host + " accepts the credential", nil, nil
+			}
+			if err := h.Repos.Probe(ctx, rp, body.Password); err != nil {
+				return "", nil, err
+			}
+			return "index.yaml downloaded", nil, nil
+		})
 }
 
 func (h *HelmHandler) DeleteRepo(w http.ResponseWriter, r *http.Request) {

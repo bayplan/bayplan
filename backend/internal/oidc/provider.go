@@ -12,6 +12,7 @@ package oidc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -125,4 +126,55 @@ func (p *Provider) ParseClaims(ctx context.Context, rawIDToken string) (IDClaims
 		return IDClaims{}, fmt.Errorf("oidc: failed decoding claims: %w", err)
 	}
 	return ExtractClaims(raw, idToken.Subject, p.cfg.UsernameClaim, p.cfg.GroupsClaim), nil
+}
+
+// probeCode is an authorization code no provider ever issued: exchanging it
+// can only fail, and HOW it fails tells whether the client was accepted.
+const probeCode = "bayplan-connection-test-invalid-code"
+
+// CheckClient checks the issuer's discovery AND the client credentials,
+// without a user: it exchanges a code that cannot exist. A provider checks the
+// client before the code, so "invalid_grant" means the client id and secret
+// were accepted, while "invalid_client"/"unauthorized_client" means they were
+// not. Discover alone (what saving does) cannot catch a wrong secret, which
+// otherwise only shows up as a failed login.
+func CheckClient(ctx context.Context, issuer, clientID, clientSecret, redirectURL string) (string, error) {
+	issuer = strings.TrimRight(strings.TrimSpace(issuer), "/")
+	p, err := gooidc.NewProvider(ctx, issuer)
+	if err != nil {
+		return "", fmt.Errorf("oidc: issuer %q does not answer OIDC discovery: %w", issuer, err)
+	}
+	cfg := oauth2.Config{ClientID: clientID, ClientSecret: clientSecret, RedirectURL: redirectURL, Endpoint: p.Endpoint()}
+	_, err = cfg.Exchange(ctx, probeCode)
+	return classifyProbeExchange(err)
+}
+
+// classifyProbeExchange turns the error of the impossible exchange into the
+// test result. Pure, so the provider-specific cases are unit tested.
+func classifyProbeExchange(err error) (string, error) {
+	if err == nil {
+		// A provider that accepted a made-up code is broken or not OIDC.
+		return "", fmt.Errorf("oidc: the token endpoint accepted an invalid code")
+	}
+	var re *oauth2.RetrieveError
+	if !errors.As(err, &re) {
+		return "", fmt.Errorf("oidc: token endpoint unreachable: %w", err)
+	}
+	desc := strings.TrimSpace(re.ErrorDescription)
+	switch re.ErrorCode {
+	// Only invalid_grant proves the client authenticated: the code is judged
+	// after the client. invalid_request may come before client authentication
+	// (redirect_uri or PKCE checks), so it falls to "not confirmed" below.
+	case "invalid_grant":
+		return "discovery OK, client credentials accepted", nil
+	case "invalid_client", "unauthorized_client":
+		if desc == "" {
+			desc = re.ErrorCode
+		}
+		return "", fmt.Errorf("oidc: the provider rejects the client id or secret: %s", desc)
+	case "":
+		return "", fmt.Errorf("oidc: token endpoint answered HTTP %d", re.Response.StatusCode)
+	}
+	// Anything else neither proves nor disproves the credentials.
+	return "discovery OK; the provider answered " + re.ErrorCode + " (client credentials not confirmed)", nil
 }

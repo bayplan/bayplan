@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -9,16 +10,19 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bayplan/bayplan/internal/audit"
 	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/middleware"
+	"github.com/bayplan/bayplan/internal/notify"
 	"github.com/bayplan/bayplan/internal/settings"
 )
 
@@ -233,30 +237,19 @@ func (h *SettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		s := settings.SMTP{
-			Host: strings.TrimSpace(in.Host), Port: in.Port, Username: strings.TrimSpace(in.Username),
-			From: strings.TrimSpace(in.From), StartTLS: in.StartTLS, InsecureSkipVerify: in.InsecureSkipVerify,
-			Password: current.Password,
-		}
-		if in.Port < 0 || in.Port > 65535 {
-			http.Error(w, "invalid port", http.StatusBadRequest)
+		s, newPassword, err := smtpFromInput(in, current)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if s.Host != "" && s.From == "" {
-			http.Error(w, "from is required when there is an SMTP server", http.StatusBadRequest)
-			return
-		}
-		if in.Password != nil && *in.Password != "" {
-			sec, err := h.Store.EncryptSecret(*in.Password)
+		if newPassword != nil {
+			sec, err := h.Store.EncryptSecret(*newPassword)
 			if err != nil {
 				h.Logger.Error("settings.update: failed encrypting smtp password", "error", err)
 				http.Error(w, "internal error", http.StatusInternalServerError)
 				return
 			}
 			s.Password = sec
-		}
-		if s.Username == "" {
-			s.Password = settings.Secret{}
 		}
 		if err := h.Store.Set(r.Context(), key, s, sess.Username); err != nil {
 			h.Logger.Error("settings.update: failed saving smtp", "error", err)
@@ -440,4 +433,99 @@ func validCertPEM(s string) bool {
 		n++
 	}
 	return n > 0 && len(bytes.TrimSpace(rest)) == 0
+}
+
+// smtpFromInput applies the form over the saved configuration with the same
+// rules as Update: port range, From required with a host, a blank password
+// keeps the stored one and no username means no password. The plaintext
+// password, when the form brings one, is returned apart because it never goes
+// into settings.SMTP's serialized form.
+func smtpFromInput(in smtpInput, current settings.SMTP) (cfg settings.SMTP, newPassword *string, err error) {
+	cfg = settings.SMTP{
+		Host: strings.TrimSpace(in.Host), Port: in.Port, Username: strings.TrimSpace(in.Username),
+		From: strings.TrimSpace(in.From), StartTLS: in.StartTLS, InsecureSkipVerify: in.InsecureSkipVerify,
+		Password: current.Password,
+	}
+	if in.Port < 0 || in.Port > 65535 {
+		return cfg, nil, errors.New("invalid port")
+	}
+	if cfg.Host != "" && cfg.From == "" {
+		return cfg, nil, errors.New("from is required when there is an SMTP server")
+	}
+	if in.Password != nil && *in.Password != "" {
+		newPassword = in.Password
+	}
+	if cfg.Username == "" {
+		cfg.Password, newPassword = settings.Secret{}, nil
+	}
+	return cfg, newPassword, nil
+}
+
+// TestSMTP: POST /api/settings/smtp/test {...smtp, to}. Sends the test
+// message with the configuration of the FORM (saved or not) to "to", or to
+// the admin's own email. See conntest.go for the contract.
+func (h *SettingsHandler) TestSMTP(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		smtpInput
+		To string `json:"to"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	var current settings.SMTP
+	if err := h.Store.Get(r.Context(), settings.KeySMTP, &current); err != nil {
+		h.Logger.Error("settings.smtp.test: failed reading smtp", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	cfg, newPassword, err := smtpFromInput(in.smtpInput, current)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if !cfg.Configured() {
+		http.Error(w, "host and from are required", http.StatusBadRequest)
+		return
+	}
+	if newPassword != nil {
+		cfg.SetPassword(*newPassword)
+	} else if cfg.Password.IsSet() {
+		// Same server and same transport security as saved, or the stored
+		// password could go to another host or over a weaker channel.
+		if !strings.EqualFold(cfg.Host, current.Host) || cfg.EffectivePort() != current.EffectivePort() ||
+			cfg.StartTLS != current.StartTLS || (cfg.InsecureSkipVerify && !current.InsecureSkipVerify) {
+			storedSecretElsewhere(w, "server")
+			return
+		}
+		pw, err := h.Store.DecryptSecret(cfg.Password)
+		if err != nil {
+			h.Logger.Error("settings.smtp.test: failed decrypting password", "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		cfg.SetPassword(pw)
+	}
+	to := strings.TrimSpace(in.To)
+	if to == "" {
+		if sess, ok := middleware.SessionFromContext(r.Context()); ok {
+			var email *string
+			_ = h.DB.QueryRow(r.Context(), `SELECT email FROM users WHERE id = $1`, sess.UserID).Scan(&email)
+			if email != nil {
+				to = *email
+			}
+		}
+	}
+	if _, err := mail.ParseAddress(to); err != nil {
+		http.Error(w, "a valid recipient address is required", http.StatusBadRequest)
+		return
+	}
+	respondConnTest(w, r, h.DB, h.Logger, "smtp.test",
+		map[string]any{"host": cfg.Host, "port": cfg.EffectivePort(), "to": to}, 20*time.Second,
+		func(ctx context.Context) (string, map[string]any, error) {
+			if err := notify.SendTestEmail(ctx, cfg, to); err != nil {
+				return "", nil, err
+			}
+			return "sent to " + to, map[string]any{"to": to}, nil
+		})
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -135,6 +136,54 @@ func (h *RegistriesHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, toRegistryResponse(*created))
+}
+
+// Test: POST /api/registries/test {...registry, id?}. Checks the credential
+// against the registry with the form's values, without saving nor syncing any
+// pull secret. See conntest.go.
+func (h *RegistriesHandler) Test(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		registryInput
+		ID int64 `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	reg := &registries.Registry{Name: "test"}
+	if in.ID > 0 {
+		saved, err := h.Svc.Store.Get(r.Context(), in.ID)
+		if errors.Is(err, registries.ErrNotFound) {
+			http.Error(w, "registry not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			h.Logger.Error("registries.test: load failed", "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		reg = saved
+	} else if in.Name != nil && *in.Name != "" {
+		reg.Name = *in.Name
+	}
+	savedServer, savedInsecure := reg.Server, reg.InsecureSkipTLS
+	if !in.applyTo(reg) && in.ID > 0 && reg.Password != "" &&
+		(!strings.EqualFold(reg.Server, savedServer) || (reg.InsecureSkipTLS && !savedInsecure)) {
+		storedSecretElsewhere(w, "server")
+		return
+	}
+	if err := reg.Validate(true); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respondConnTest(w, r, h.DB, h.Logger, "registry.test",
+		map[string]any{"server": reg.Server, "username": reg.Username}, 25*time.Second,
+		func(ctx context.Context) (string, map[string]any, error) {
+			if err := registries.Validate(ctx, reg); err != nil {
+				return "", nil, err
+			}
+			return "credential accepted by " + reg.Server, nil, nil
+		})
 }
 
 // Update edits server/user/password (rotation) and resyncs all the bindings in

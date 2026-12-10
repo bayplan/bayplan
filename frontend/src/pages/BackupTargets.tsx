@@ -9,6 +9,7 @@ import { ServerBackupCard } from '../components/ServerBackupCard'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { apiErrorText } from '../lib/errors'
+import { useConnectionTest } from '../components/ConnectionTest'
 
 interface TargetForm {
   name: string
@@ -83,6 +84,7 @@ export function BackupTargets() {
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const createFormId = useId()
+  const createTest = useConnectionTest(() => backupsApi.testTarget(toPayload(form, false)), JSON.stringify(form), !form.bucket)
 
   const createMutation = useMutation({
     mutationFn: backupsApi.createTarget,
@@ -202,6 +204,7 @@ export function BackupTargets() {
           title={t('backups.addTarget')}
           footer={
             <>
+              {createTest.button}
               <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
                 {t('clusterAdmin.cancel')}
               </Button>
@@ -222,6 +225,7 @@ export function BackupTargets() {
           >
             {createError && <Alert tone="danger">{createError}</Alert>}
             <TargetFields form={form} setForm={setForm} editing={false} />
+            {createTest.result}
           </form>
         </Modal>
       )}
@@ -245,6 +249,7 @@ function EditTargetModal({ target, onClose, onSaved }: { target: backupsApi.Back
   const formId = useId()
   const [form, setForm] = useState<TargetForm>({ ...EMPTY, name: target.name, endpoint: target.endpoint ?? '', region: target.region, bucket: target.bucket, prefix: target.prefix ?? '', accessKeyId: target.accessKeyId, pathStyle: target.pathStyle, insecureSkipTLS: target.insecureSkipTLS })
   const [error, setError] = useState<string | null>(null)
+  const test = useConnectionTest(() => backupsApi.testTarget(toPayload(form, true), target.id), JSON.stringify(form), !form.bucket)
   const mutation = useMutation({
     mutationFn: (p: backupsApi.BackupTargetPayload) => backupsApi.updateTarget(target.id, p),
     onSuccess: onSaved,
@@ -258,6 +263,7 @@ function EditTargetModal({ target, onClose, onSaved }: { target: backupsApi.Back
       title={t('clusterAdmin.editTitle', { name: target.name })}
       footer={
         <>
+          {test.button}
           <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
             {t('clusterAdmin.cancel')}
           </Button>
@@ -278,6 +284,7 @@ function EditTargetModal({ target, onClose, onSaved }: { target: backupsApi.Back
       >
         <TargetFields form={form} setForm={setForm} editing />
         {error && <Alert tone="danger">{error}</Alert>}
+        {test.result}
       </form>
     </Modal>
   )

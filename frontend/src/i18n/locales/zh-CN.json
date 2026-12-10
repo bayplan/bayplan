@@ -1603,5 +1603,13 @@
     "deleteSourceIntro": "使用此源的 Kustomization 和 HelmRelease 将不再更新。",
     "deleteSecret": "同时删除其凭据 Secret",
     "deleteSecretHint": "仅当它是 Bayplan 为此源创建的。"
+  },
+  "connTest": {
+    "test": "测试连接",
+    "testing": "正在测试…",
+    "ok": "连接正常（{{ms}} 毫秒）",
+    "failed": "连接失败",
+    "smtpTo": "测试邮件收件人",
+    "smtpToHint": "留空 = 你自己的邮箱。测试不会保存任何内容。"
   }
 }

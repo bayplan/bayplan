@@ -1603,5 +1603,13 @@
     "deleteSourceIntro": "Les Kustomizations et HelmReleases qui utilisent cette source cessent de se mettre à jour.",
     "deleteSecret": "Supprimer aussi son Secret d'identifiants",
     "deleteSecretHint": "Seulement si Bayplan l'a créé pour cette source."
+  },
+  "connTest": {
+    "test": "Tester la connexion",
+    "testing": "Test en cours…",
+    "ok": "Connexion OK ({{ms}} ms)",
+    "failed": "Échec de la connexion",
+    "smtpTo": "Envoyer l'e-mail de test à",
+    "smtpToHint": "Vide = votre propre adresse. Le test n'enregistre rien."
   }
 }

@@ -10,6 +10,7 @@ import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { apiErrorText } from '../lib/errors'
 import { formatDateTime } from '../lib/dates'
+import { useConnectionTest } from '../components/ConnectionTest'
 
 const CHANNEL_TYPES: notifyApi.ChannelType[] = ['slack', 'teams', 'webhook', 'email']
 type Tab = 'channels' | 'rules' | 'deliveries'
@@ -148,6 +149,7 @@ function ChannelsTab() {
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const createFormId = useId()
+  const createTest = useConnectionTest(() => notifyApi.testChannelDraft(channelPayload(form, false)), JSON.stringify(form))
 
   const createMutation = useMutation({
     mutationFn: notifyApi.createChannel,
@@ -297,6 +299,7 @@ function ChannelsTab() {
           title={t('notify.addChannel')}
           footer={
             <>
+              {createTest.button}
               <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
                 {t('clusterAdmin.cancel')}
               </Button>
@@ -317,6 +320,7 @@ function ChannelsTab() {
           >
             {createError && <Alert tone="danger">{createError}</Alert>}
             <ChannelFields form={form} setForm={setForm} editing={false} />
+            {createTest.result}
           </form>
         </Modal>
       )}
@@ -347,6 +351,7 @@ function EditChannelModal({ channel, onClose, onSaved }: { channel: notifyApi.No
   })
   const [error, setError] = useState<string | null>(null)
   // Over the saved channel: a blank URL/secret tests the stored one.
+  const test = useConnectionTest(() => notifyApi.testChannelDraft(channelPayload(form, true), channel.id), JSON.stringify(form))
   const mutation = useMutation({
     mutationFn: (payload: notifyApi.ChannelPayload) => notifyApi.updateChannel(channel.id, payload),
     onSuccess: onSaved,
@@ -360,6 +365,7 @@ function EditChannelModal({ channel, onClose, onSaved }: { channel: notifyApi.No
       title={t('clusterAdmin.editTitle', { name: channel.name })}
       footer={
         <>
+          {test.button}
           <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
             {t('clusterAdmin.cancel')}
           </Button>
@@ -380,6 +386,7 @@ function EditChannelModal({ channel, onClose, onSaved }: { channel: notifyApi.No
       >
         <ChannelFields form={form} setForm={setForm} editing />
         {error && <Alert tone="danger">{error}</Alert>}
+        {test.result}
       </form>
     </Modal>
   )

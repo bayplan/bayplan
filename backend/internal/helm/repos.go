@@ -292,7 +292,9 @@ func (r *Repos) Index(ctx context.Context, rp Repo, force bool) (*repo.IndexFile
 }
 
 // Probe downloads the index of a repo not yet stored, with the plaintext
-// password, to validate it before the INSERT.
+// password, to validate it before the INSERT or from "Test connection". Helm's
+// getter takes no context, so the download runs aside and ctx bounds how long
+// the caller waits for it (the getter's own HTTP timeout ends it later).
 func (r *Repos) Probe(ctx context.Context, rp Repo, password string) error {
 	entry := &repo.Entry{Name: "probe", URL: rp.URL, Username: rp.Username, Password: password, InsecureSkipTLSverify: rp.InsecureSkipTLS}
 	settings := r.EnvSettings()
@@ -301,11 +303,20 @@ func (r *Repos) Probe(ctx context.Context, rp Repo, password string) error {
 		return fmt.Errorf("invalid repository: %w", err)
 	}
 	cr.CachePath = settings.RepositoryCache
-	if _, err := cr.DownloadIndexFile(); err != nil {
-		return fmt.Errorf("could not download the index of %s: %w", rp.URL, err)
+	done := make(chan error, 1)
+	go func() {
+		_, err := cr.DownloadIndexFile()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			return fmt.Errorf("could not download the index of %s: %w", rp.URL, err)
+		}
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("could not download the index of %s: %w", rp.URL, ctx.Err())
 	}
-	_ = ctx
-	return nil
 }
 
 // Search returns the index entries whose name, description or keywords

@@ -8,6 +8,7 @@ import { SearchInput } from '../components/SearchInput'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { apiErrorText } from '../lib/errors'
+import { useConnectionTest } from '../components/ConnectionTest'
 
 interface RegistryForm {
   name: string
@@ -75,6 +76,7 @@ export function ImageRegistries() {
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const createFormId = useId()
+  const createTest = useConnectionTest(() => registriesApi.testRegistry(toPayload(form, false)), JSON.stringify(form), !form.server)
 
   const createMutation = useMutation({
     mutationFn: registriesApi.createRegistry,
@@ -211,6 +213,7 @@ export function ImageRegistries() {
           description={t('registries.addHint')}
           footer={
             <>
+              {createTest.button}
               <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
                 {t('clusterAdmin.cancel')}
               </Button>
@@ -232,6 +235,7 @@ export function ImageRegistries() {
           >
             {createError && <Alert tone="danger">{createError}</Alert>}
             <RegistryFields form={form} setForm={setForm} editing={false} />
+            {createTest.result}
           </form>
         </Modal>
       )}
@@ -254,6 +258,7 @@ function EditRegistryModal({ registry, onClose, onSaved }: { registry: registrie
   const formId = useId()
   const [form, setForm] = useState<RegistryForm>({ ...EMPTY, name: registry.name, server: registry.server, username: registry.username, email: registry.email ?? '', insecureSkipTLS: registry.insecureSkipTLS })
   const [error, setError] = useState<string | null>(null)
+  const test = useConnectionTest(() => registriesApi.testRegistry(toPayload(form, true), registry.id), JSON.stringify(form), !form.server)
   const mutation = useMutation({
     mutationFn: (payload: registriesApi.RegistryPayload) => registriesApi.updateRegistry(registry.id, payload),
     onSuccess: onSaved,
@@ -267,6 +272,7 @@ function EditRegistryModal({ registry, onClose, onSaved }: { registry: registrie
       title={t('clusterAdmin.editTitle', { name: registry.name })}
       footer={
         <>
+          {test.button}
           <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
             {t('clusterAdmin.cancel')}
           </Button>
@@ -288,6 +294,7 @@ function EditRegistryModal({ registry, onClose, onSaved }: { registry: registrie
         <RegistryFields form={form} setForm={setForm} editing />
         <p className="text-xs text-fg-muted">{t('registries.rotateHint', { count: registry.bindingCount })}</p>
         {error && <Alert tone="danger">{error}</Alert>}
+        {test.result}
       </form>
     </Modal>
   )
