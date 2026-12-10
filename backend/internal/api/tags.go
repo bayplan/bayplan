@@ -256,9 +256,15 @@ func (h *TagsHandler) Search(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		for id, ts := range ct {
+		// Every visible cluster, tagged or not: a negative term (!key,
+		// key!=value) matches the untagged ones too, as the Dashboard does.
+		for id, name := range visible {
+			ts := ct[id]
 			if sel.Matches(ts) {
-				out.Clusters = append(out.Clusters, searchCluster{ID: id, Name: visible[id], Tags: ts})
+				if ts == nil {
+					ts = []tags.Tag{}
+				}
+				out.Clusters = append(out.Clusters, searchCluster{ID: id, Name: name, Tags: ts})
 			}
 		}
 		sort.Slice(out.Clusters, func(i, j int) bool { return out.Clusters[i].Name < out.Clusters[j].Name })

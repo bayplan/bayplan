@@ -711,6 +711,8 @@ stays with RBAC, and **a tag must never become a permission scope**.
   with the lists it already has and filters in the browser. The selector syntax (`key`, `key=value`,
   `key!=value`, `!key`, comma = AND) is implemented twice, `tags.ParseSelector` and `lib/tags.ts`;
   change both together.
+  In the global search a cluster with no tags is matched too (a negative term holds for it), but
+  objects are only those with at least one tag: untagged objects have no row to search.
 - Ctrl+K has a tag mode (`#…` or `tag:…`): it fetches `/api/tags/keys` only then and suggests
   completions of the selector's last term, so it stays a cache-only palette otherwise.
 - Permissions: an object's tags need editor on its cluster; a cluster's need global admin, like the
