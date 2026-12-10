@@ -3,13 +3,16 @@ import type { Tag } from '../api/tags'
 // Mirror of backend/internal/tags (ParseSelector, Matches): the lists filter
 // in the browser, the global search on the server, and both must agree.
 
-export type TagTerm = { key: string; value: string; op: 'exists' | '!exists' | '=' | '!=' }
+// 'invalid': a term the server would reject (bad key or value, e.g. "!env=prod").
+// It matches nothing, so the list empties as the global search answers 400,
+// instead of being ignored and showing everything.
+export type TagTerm = { key: string; value: string; op: 'exists' | '!exists' | '=' | '!=' | 'invalid' }
 
 export function tagText(t: Tag): string {
   return t.value ? `${t.key}=${t.value}` : t.key
 }
 
-/** Parses "env=prod,critical,!deprecated,team!=payments". Invalid terms are skipped. */
+/** Parses "env=prod,critical,!deprecated,team!=payments", validating like the server. */
 export function parseSelector(s: string): TagTerm[] {
   const out: TagTerm[] = []
   for (const raw of s.split(',')) {
@@ -26,7 +29,8 @@ export function parseSelector(s: string): TagTerm[] {
     } else term = { key: p, value: '', op: 'exists' }
     term.key = term.key.trim().toLowerCase()
     term.value = term.value.trim()
-    if (term.key) out.push(term)
+    if (!KEY_RE.test(term.key) || (term.value !== '' && !VALUE_RE.test(term.value))) term = { ...term, op: 'invalid' }
+    out.push(term)
   }
   return out
 }
@@ -45,6 +49,8 @@ export function matchesSelector(tags: Tag[] | undefined, terms: TagTerm[]): bool
       case '!=':
         // Like Kubernetes: without the key, key!=value holds.
         return !found || found.value !== t.value
+      case 'invalid':
+        return false
     }
   })
 }
@@ -73,4 +79,9 @@ export function parseTag(s: string): Tag | null {
   if (!KEY_RE.test(key)) return null
   if (value && !VALUE_RE.test(value)) return null
   return { key, value }
+}
+
+/** Whether a selector has a term the server would reject. */
+export function selectorInvalid(s: string): boolean {
+  return parseSelector(s).some((t) => t.op === 'invalid')
 }

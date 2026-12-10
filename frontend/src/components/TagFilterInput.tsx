@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Tag as TagIcon, X } from 'lucide-react'
 import { listTagKeys } from '../api/tags'
+import { selectorInvalid } from '../lib/tags'
 import { Input } from './ui'
 
 /**
@@ -28,6 +29,7 @@ export function TagFilterInput({ value, onChange }: { value: string; onChange: (
         aria-label={t('tags.filterLabel')}
         title={t('tags.filterHelp')}
         className="pr-7 pl-8 font-mono text-xs"
+        invalid={selectorInvalid(value)}
       />
       <datalist id={listId}>
         {suggestions.map((s) => (
