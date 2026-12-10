@@ -22,7 +22,8 @@ export function TagEditor({
 }: {
   title: string
   initial: Tag[]
-  save: (tags: Tag[]) => Promise<unknown>
+  /** before is the set the editor opened with, for the server's conflict check. */
+  save: (tags: Tag[], before: Tag[]) => Promise<unknown>
   onClose: () => void
   onSaved: () => void
 }) {
@@ -30,13 +31,16 @@ export function TagEditor({
   const formId = useId()
   const listId = useId()
   const [list, setList] = useState<Tag[]>(initial)
+  // What the editor opened with, kept fixed: the page refreshes `initial` while
+  // the editor is open, and the conflict check must compare with this.
+  const [original] = useState<Tag[]>(initial)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const keys = useQuery({ queryKey: ['tagKeys'], queryFn: listTagKeys, staleTime: 60_000 })
   const suggestions = Object.entries(keys.data ?? {}).flatMap(([k, values]) => [k, ...values.map((v) => `${k}=${v}`)])
 
   const mutation = useMutation({
-    mutationFn: (tags: Tag[]) => save(tags),
+    mutationFn: (tags: Tag[]) => save(tags, original),
     onSuccess: () => {
       onSaved()
       onClose()

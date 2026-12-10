@@ -405,7 +405,7 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
         <TagEditor
           title={t('tags.editTitle', { name: tagTarget.name })}
           initial={tagIndex.get(objectKey(kind, tagTarget.namespace, tagTarget.name)) ?? []}
-          save={(tags) => setObjectTags(clusterId, kind, tagTarget.namespace ?? '', tagTarget.name, tags)}
+          save={(tags, before) => setObjectTags(clusterId, kind, tagTarget.namespace ?? '', tagTarget.name, tags, before)}
           onClose={() => setTagTarget(null)}
           onSaved={() => {
             void queryClient.invalidateQueries({ queryKey: ['object-tags', clusterId] })

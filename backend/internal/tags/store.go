@@ -2,6 +2,7 @@ package tags
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -66,9 +67,29 @@ func ClusterTags(ctx context.Context, q Querier, ids []int64) (map[int64][]Tag, 
 	return out, rows.Err()
 }
 
+// ErrConflict: the tags changed since the client read them (expected).
+var ErrConflict = errors.New("tags: changed meanwhile")
+
+// checkExpected: with an expected set (what the editor started from), the
+// current one must be the same, or a concurrent edit would be overwritten.
+func checkExpected(expected *[]Tag, current []Tag) error {
+	if expected == nil {
+		return nil
+	}
+	exp, err := Normalize(*expected)
+	if err != nil {
+		return err
+	}
+	if !Equal(exp, current) {
+		return ErrConflict
+	}
+	return nil
+}
+
 // SetClusterTags replaces a cluster's tags (already normalized) and returns the
-// previous set, for the audit log.
-func SetClusterTags(ctx context.Context, db Beginner, clusterID int64, ts []Tag, actor string) ([]Tag, error) {
+// previous set, for the audit log. expected, when not nil, must match the
+// current set (ErrConflict otherwise).
+func SetClusterTags(ctx context.Context, db Beginner, clusterID int64, ts []Tag, expected *[]Tag, actor string) ([]Tag, error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -83,6 +104,9 @@ func SetClusterTags(ctx context.Context, db Beginner, clusterID int64, ts []Tag,
 	before, err := ClusterTags(ctx, tx, []int64{clusterID})
 	if err != nil {
 		return nil, err
+	}
+	if err := checkExpected(expected, before[clusterID]); err != nil {
+		return before[clusterID], err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM cluster_tags WHERE cluster_id = $1`, clusterID); err != nil {
 		return nil, fmt.Errorf("tags: failed to clear cluster tags: %w", err)
@@ -126,7 +150,7 @@ func ListObjectTags(ctx context.Context, q Querier, clusterIDs []int64, kind str
 
 // SetObjectTags replaces an object's tags (already normalized; empty removes
 // them all) and returns the previous set.
-func SetObjectTags(ctx context.Context, db Beginner, ref ObjectRef, ts []Tag, actor string) ([]Tag, error) {
+func SetObjectTags(ctx context.Context, db Beginner, ref ObjectRef, ts []Tag, expected *[]Tag, actor string) ([]Tag, error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -156,6 +180,9 @@ func SetObjectTags(ctx context.Context, db Beginner, ref ObjectRef, ts []Tag, ac
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	if err := checkExpected(expected, before); err != nil {
+		return before, err
 	}
 	if err := deleteObject(ctx, tx, ref); err != nil {
 		return nil, err

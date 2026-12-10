@@ -125,6 +125,11 @@ components:
           maxItems: 20
           items:
             $ref: '#/components/schemas/Tag'
+        before:
+          type: array
+          description: Optional. The set the client started from; if the stored set differs the save is refused with 409.
+          items:
+            $ref: '#/components/schemas/Tag'
 paths:
   /api/auth/status:
     get:
@@ -994,6 +999,8 @@ paths:
           description: Forbidden
         '404':
           description: Cluster not found
+        '409':
+          description: The tags changed since the given 'before' set
       security:
       - cookieAuth: []
       - bearerAuth: []
@@ -1055,6 +1062,8 @@ paths:
           description: Forbidden
         '404':
           description: Unknown or untaggable kind, or object not in the cache
+        '409':
+          description: The tags changed since the given 'before' set
         '503':
           description: Cluster not synced or kind unavailable (the body carries the reason)
       security:

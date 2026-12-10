@@ -654,7 +654,7 @@ function DashboardView({
         <TagEditor
           title={t('tags.editTitle', { name: editing.displayName })}
           initial={editing.tags}
-          save={(tags) => tagsApi.setClusterTags(editing.id, tags)}
+          save={(tags, before) => tagsApi.setClusterTags(editing.id, tags, before)}
           onClose={() => setEditing(null)}
           onSaved={() => {
             void queryClient.invalidateQueries({ queryKey: ['clusters'] })

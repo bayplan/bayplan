@@ -1014,7 +1014,7 @@ export function ClusterView() {
         <TagEditor
           title={tagTarget.title}
           initial={tagsOf(tagTarget.kind, tagTarget.ns, tagTarget.name) ?? []}
-          save={(tags) => setObjectTags(clusterId, tagTarget.kind, tagTarget.ns ?? '', tagTarget.name, tags)}
+          save={(tags, before) => setObjectTags(clusterId, tagTarget.kind, tagTarget.ns ?? '', tagTarget.name, tags, before)}
           onClose={() => setTagTarget(null)}
           onSaved={() => {
             void queryClient.invalidateQueries({ queryKey: ['object-tags', clusterId] })

@@ -37,21 +37,27 @@ const searchLimit = 500
 
 type tagsBody struct {
 	Tags []tags.Tag `json:"tags"`
+	// Before (optional): the set the client started from. When given, the
+	// save is refused with 409 if the tags changed meanwhile, instead of
+	// silently dropping what another user added.
+	Before *[]tags.Tag `json:"before,omitempty"`
 }
 
-func (h *TagsHandler) decode(w http.ResponseWriter, r *http.Request) ([]tags.Tag, bool) {
+func (h *TagsHandler) decode(w http.ResponseWriter, r *http.Request) ([]tags.Tag, *[]tags.Tag, bool) {
 	var body tagsBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxTagsBody)).Decode(&body); err != nil {
 		http.Error(w, "invalid body", http.StatusBadRequest)
-		return nil, false
+		return nil, nil, false
 	}
 	ts, err := tags.Normalize(body.Tags)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return nil, false
+		return nil, nil, false
 	}
-	return ts, true
+	return ts, body.Before, true
 }
+
+const tagsConflictMsg = "the tags changed since you opened them; reopen the editor to see the current ones"
 
 func (h *TagsHandler) audit(r *http.Request, action, cluster, namespace, resource string, detail map[string]any) {
 	sess, _ := middleware.SessionFromContext(r.Context())
@@ -78,7 +84,7 @@ func (h *TagsHandler) SetClusterTags(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid id", http.StatusBadRequest)
 		return
 	}
-	ts, ok := h.decode(w, r)
+	ts, before0, ok := h.decode(w, r)
 	if !ok {
 		return
 	}
@@ -92,8 +98,12 @@ func (h *TagsHandler) SetClusterTags(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	before, err := tags.SetClusterTags(r.Context(), h.DB, id, ts, actorName(r))
+	before, err := tags.SetClusterTags(r.Context(), h.DB, id, ts, before0, actorName(r))
 	if err != nil {
+		if errors.Is(err, tags.ErrConflict) {
+			http.Error(w, tagsConflictMsg, http.StatusConflict)
+			return
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			http.Error(w, "cluster not found", http.StatusNotFound)
 			return
@@ -152,7 +162,7 @@ func (h *TagsHandler) SetObjectTags(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "namespace does not match the scope of the kind", http.StatusBadRequest)
 		return
 	}
-	ts, ok := h.decode(w, r)
+	ts, before0, ok := h.decode(w, r)
 	if !ok {
 		return
 	}
@@ -174,8 +184,12 @@ func (h *TagsHandler) SetObjectTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ref := tags.ObjectRef{ClusterID: id, Kind: kind, Namespace: namespace, Name: name}
-	before, err := tags.SetObjectTags(r.Context(), h.DB, ref, ts, actorName(r))
+	before, err := tags.SetObjectTags(r.Context(), h.DB, ref, ts, before0, actorName(r))
 	if err != nil {
+		if errors.Is(err, tags.ErrConflict) {
+			http.Error(w, tagsConflictMsg, http.StatusConflict)
+			return
+		}
 		h.Logger.Error("tags: failed to set object tags", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

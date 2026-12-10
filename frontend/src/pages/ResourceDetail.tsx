@@ -351,7 +351,7 @@ export function ResourceDetail() {
         <TagEditor
           title={t('tags.editTitle', { name })}
           initial={objectTags}
-          save={(tags) => setObjectTags(clusterId, kind, namespace, name, tags)}
+          save={(tags, before) => setObjectTags(clusterId, kind, namespace, name, tags, before)}
           onClose={() => setEditingTags(false)}
           onSaved={() => {
             void queryClient.invalidateQueries({ queryKey: ['object-tags', clusterId] })

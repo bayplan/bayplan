@@ -23,8 +23,9 @@ export interface TagSearchResult {
   truncated: boolean
 }
 
-export function setClusterTags(clusterId: number, tags: Tag[]) {
-  return api.put<{ tags: Tag[] }>(`/clusters/${clusterId}/tags`, { tags }).then((r) => r.data.tags)
+/** before: the set the editor started from; the server answers 409 if it changed meanwhile. */
+export function setClusterTags(clusterId: number, tags: Tag[], before?: Tag[]) {
+  return api.put<{ tags: Tag[] }>(`/clusters/${clusterId}/tags`, { tags, before }).then((r) => r.data.tags)
 }
 
 /** Tagged objects of a cluster, optionally of one kind (API plural, e.g. deployments). */
@@ -32,10 +33,10 @@ export function listObjectTags(clusterId: number, kind?: string) {
   return api.get<ObjectTags[]>(`/clusters/${clusterId}/object-tags`, { params: kind ? { kind } : undefined }).then((r) => r.data)
 }
 
-export function setObjectTags(clusterId: number, kind: string, namespace: string, name: string, tags: Tag[]) {
+export function setObjectTags(clusterId: number, kind: string, namespace: string, name: string, tags: Tag[], before?: Tag[]) {
   const ns = namespace || '-'
   return api
-    .put<{ tags: Tag[] }>(`/clusters/${clusterId}/resources/${kind}/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/tags`, { tags })
+    .put<{ tags: Tag[] }>(`/clusters/${clusterId}/resources/${kind}/${encodeURIComponent(ns)}/${encodeURIComponent(name)}/tags`, { tags, before })
     .then((r) => r.data.tags)
 }
 
