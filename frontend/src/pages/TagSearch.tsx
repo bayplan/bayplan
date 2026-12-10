@@ -60,6 +60,12 @@ export function TagSearch() {
   }
 
   const kindLabel = (k: string) => t(`cluster.tabs.${k}`, { defaultValue: k })
+  // Where a result opens. Namespaces have no detail page: they open the
+  // cluster's pods filtered by that namespace.
+  const hrefOf = (o: ObjectRow) =>
+    o.kind === 'namespaces'
+      ? `/clusters/${o.clusterId}/pods?ns=${encodeURIComponent(o.name)}`
+      : `/clusters/${o.clusterId}/${o.kind}/${o.namespace || '-'}/${o.name}`
   const columns: DataTableColumn<ObjectRow>[] = [
     {
       key: 'name',
@@ -71,7 +77,7 @@ export function TagSearch() {
             {o.name}
           </span>
         ) : (
-          <Link to={`/clusters/${o.clusterId}/${o.kind}/${o.namespace || '-'}/${o.name}`} className="font-mono text-link hover:underline">
+          <Link to={hrefOf(o)} className="font-mono text-link hover:underline">
             {o.name}
           </Link>
         ),
@@ -153,7 +159,7 @@ export function TagSearch() {
                 columns={columns}
                 data={data.objects}
                 rowKey={(o) => `${o.clusterId}/${o.kind}/${o.namespace}/${o.name}`}
-                rowHref={(o) => (o.missing ? undefined : `/clusters/${o.clusterId}/${o.kind}/${o.namespace || '-'}/${o.name}`)}
+                rowHref={(o) => (o.missing ? undefined : hrefOf(o))}
                 filtered
                 isLoading={query.isFetching && !data}
                 state={tableState}
