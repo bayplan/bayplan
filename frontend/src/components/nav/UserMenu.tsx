@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -219,6 +219,15 @@ export function UserMenu() {
 
 function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
+  // Ctrl/Cmd+K opens the search (Layout's listener): this dialog closes so the
+  // palette is not left hidden behind its overlay.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
   const mod = isMac ? '⌘' : 'Ctrl'
   const rows: [string[], string][] = [
