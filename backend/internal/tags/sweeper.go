@@ -99,9 +99,12 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 		case exists && e.missing != nil:
 			_, err = s.DB.Exec(ctx, `UPDATE object_tags SET missing_since = NULL`+where, args...)
 		case !exists && e.missing == nil:
-			_, err = s.DB.Exec(ctx, `UPDATE object_tags SET missing_since = $5`+where, append(args, t)...)
+			_, err = s.DB.Exec(ctx, `UPDATE object_tags SET missing_since = $5`+where+` AND missing_since IS NULL`, append(args, t)...)
 		case !exists && t.Sub(*e.missing) >= GracePeriod:
-			_, err = s.DB.Exec(ctx, `DELETE FROM object_tags`+where, args...)
+			// Only rows still marked from before the cutoff: between the read
+			// and this DELETE the object may have come back and been tagged
+			// again (fresh rows, missing_since NULL), and those must stay.
+			_, err = s.DB.Exec(ctx, `DELETE FROM object_tags`+where+` AND missing_since IS NOT NULL AND missing_since <= $5`, append(args, t.Add(-GracePeriod))...)
 			if err == nil {
 				s.Logger.Info("tags: removed the tags of a deleted object", "clusterId", e.ref.ClusterID,
 					"kind", e.ref.Kind, "namespace", e.ref.Namespace, "name", e.ref.Name)
