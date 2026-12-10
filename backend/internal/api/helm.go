@@ -163,7 +163,13 @@ func (h *HelmHandler) TestRepo(w http.ResponseWriter, r *http.Request) {
 		func(ctx context.Context) (string, map[string]any, error) {
 			if rp.IsOCI() {
 				reg := &registries.Registry{Server: u.Host, Username: body.Username, Password: body.Password, InsecureSkipTLS: body.InsecureSkipTLS}
-				if err := registries.Validate(ctx, reg); err != nil {
+				// "insecure" on an OCI repo means plain HTTP to Helm's client
+				// (registryClient), so the test goes the same way.
+				validate := registries.Validate
+				if body.InsecureSkipTLS {
+					validate = registries.ValidatePlainHTTP
+				}
+				if err := validate(ctx, reg); err != nil {
 					return "", nil, err
 				}
 				return "OCI registry " + u.Host + " accepts the credential", nil, nil

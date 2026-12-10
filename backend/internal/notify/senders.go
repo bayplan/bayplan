@@ -234,7 +234,10 @@ func sendEmail(ctx context.Context, cfg settings.SMTP, to []string, m Message) e
 	addr := net.JoinHostPort(cfg.Host, fmt.Sprint(port))
 	tlsCfg := &tls.Config{ServerName: cfg.Host, InsecureSkipVerify: cfg.InsecureSkipVerify} //nolint:gosec // explicit admin option
 
-	dialer := &net.Dialer{Timeout: sendTimeout}
+	// The guarded dialer, like the webhooks: the SMTP host is typed by an
+	// admin and the connection test returns the server's first line, so a
+	// cloud metadata address must not be reachable through it.
+	dialer := guardedDialer()
 	var conn net.Conn
 	var err error
 	if port == 465 {

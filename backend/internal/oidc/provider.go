@@ -14,10 +14,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"strings"
+	"syscall"
+	"time"
 
 	gooidc "github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+
+	"github.com/bayplan/bayplan/internal/netguard"
 )
 
 // Config is what is needed to build a Provider. It comes from settings (see
@@ -128,6 +134,28 @@ func (p *Provider) ParseClaims(ctx context.Context, rawIDToken string) (IDClaims
 	return ExtractClaims(raw, idToken.Subject, p.cfg.UsernameClaim, p.cfg.GroupsClaim), nil
 }
 
+// errMetadata: the address resolves to the cloud metadata range.
+var errMetadata = errors.New("oidc: the address points to a link-local address (cloud metadata); not allowed")
+
+// probeHTTPClient: the connection test's client, guarded against link-local
+// addresses after DNS resolution (a name pointing there does not slip by).
+func probeHTTPClient() *http.Client {
+	dialer := &net.Dialer{
+		Timeout: 10 * time.Second,
+		ControlContext: func(_ context.Context, _, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			if ip := net.ParseIP(host); ip != nil && netguard.IsMetadata(ip) {
+				return errMetadata
+			}
+			return nil
+		},
+	}
+	return &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{DialContext: dialer.DialContext, Proxy: http.ProxyFromEnvironment}}
+}
+
 // probeCode is an authorization code no provider ever issued: exchanging it
 // can only fail, and HOW it fails tells whether the client was accepted.
 const probeCode = "bayplan-connection-test-invalid-code"
@@ -139,6 +167,12 @@ const probeCode = "bayplan-connection-test-invalid-code"
 // not. Discover alone (what saving does) cannot catch a wrong secret, which
 // otherwise only shows up as a failed login.
 func CheckClient(ctx context.Context, issuer, clientID, clientSecret, redirectURL string) (string, error) {
+	// Discovery and the token endpoint it names go through a client that
+	// refuses cloud metadata addresses at connect time, like every other
+	// outbound integration: the test reports what the endpoint answered.
+	client := probeHTTPClient()
+	ctx = gooidc.ClientContext(ctx, client)
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, client)
 	issuer = strings.TrimRight(strings.TrimSpace(issuer), "/")
 	p, err := gooidc.NewProvider(ctx, issuer)
 	if err != nil {

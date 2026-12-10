@@ -164,6 +164,17 @@ func (s *Service) SyncRegistry(registryID int64, actingUser, actingGroup string)
 // also fine. The registry's error is returned whole: it is the real
 // explanation (expired token, 2FA…).
 func Validate(ctx context.Context, r *Registry) error {
+	return validate(ctx, r, "https")
+}
+
+// ValidatePlainHTTP is Validate over plain HTTP, for what the admin declared a
+// plain-HTTP OCI registry (a Helm OCI repo with "insecure", which Helm's own
+// client reaches with PlainHTTP): https would fail against a working one.
+func ValidatePlainHTTP(ctx context.Context, r *Registry) error {
+	return validate(ctx, r, "http")
+}
+
+func validate(ctx context.Context, r *Registry, scheme string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	// The registry host is chosen by the admin and may be private (an internal
@@ -184,7 +195,7 @@ func Validate(ctx context.Context, r *Registry) error {
 	if host == "docker.io" || host == "index.docker.io" {
 		host = "registry-1.docker.io"
 	}
-	base := "https://" + host + "/v2/"
+	base := scheme + "://" + host + "/v2/"
 	resp, err := get(ctx, client, base, "", "")
 	if err != nil {
 		return fmt.Errorf("could not reach %s: %w", host, err)
