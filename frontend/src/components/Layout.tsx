@@ -219,13 +219,15 @@ export function Layout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   // A change of page closes the mobile drawer, not only the sidebar's own
   // links: the user menu (top bar, visible with the drawer open) navigates too.
-  // The pathname and not location.key: filters written to the URL (replace
+  // The path (and hash) and not location.key: filters written to the URL (replace
   // navigations, e.g. the saved namespaces) must not close it under the user.
   // Adjusting state during render on a path change, React's pattern.
-  const { pathname } = useLocation()
-  const [drawerPath, setDrawerPath] = useState(pathname)
-  if (drawerPath !== pathname) {
-    setDrawerPath(pathname)
+  // The hash counts too (/profile → /profile#api-tokens from the user menu).
+  const { pathname, hash } = useLocation()
+  const page = pathname + hash
+  const [drawerPage, setDrawerPage] = useState(page)
+  if (drawerPage !== page) {
+    setDrawerPage(page)
     if (mobileNavOpen) setMobileNavOpen(false)
   }
   const [paletteOpen, setPaletteOpen] = useState(false)

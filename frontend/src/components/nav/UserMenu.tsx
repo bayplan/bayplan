@@ -39,6 +39,7 @@ export function UserMenu() {
   const { t } = useTranslation()
   const { user, logout } = useAuth()
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const narrow = useNarrowScreen()
   // Opening the dialog from the menu: Radix would move focus back to the
   // trigger as the menu closes, behind the dialog's overlay. That return is
   // skipped and done by hand when the dialog closes instead.
@@ -135,12 +136,12 @@ export function UserMenu() {
                 <UsersRound aria-hidden="true" />
                 {t('groupMappings.navTitle')}
               </MenuItem>
-              <MenuSub>
-                <MenuSubTrigger>
-                  <Plug aria-hidden="true" />
-                  {t('nav.sectionIntegrations')}
-                </MenuSubTrigger>
-                <MenuSubContent className="min-w-52">
+              {/* A submenu opens to the side; on a phone there is no room on
+                  either side of the right-aligned menu, so the integrations
+                  are a plain group there. */}
+              {narrow ? (
+                <>
+                  <MenuLabel>{t('nav.sectionIntegrations')}</MenuLabel>
                   <MenuItem to="/admin/helm-repos">
                     <PackageSearch aria-hidden="true" />
                     {t('helm.reposTitle')}
@@ -165,8 +166,41 @@ export function UserMenu() {
                     <Puzzle aria-hidden="true" />
                     {t('extensions.navTitle')}
                   </MenuItem>
-                </MenuSubContent>
-              </MenuSub>
+                </>
+              ) : (
+                <MenuSub>
+                  <MenuSubTrigger>
+                    <Plug aria-hidden="true" />
+                    {t('nav.sectionIntegrations')}
+                  </MenuSubTrigger>
+                  <MenuSubContent className="min-w-52">
+                    <MenuItem to="/admin/helm-repos">
+                      <PackageSearch aria-hidden="true" />
+                      {t('helm.reposTitle')}
+                    </MenuItem>
+                    <MenuItem to="/admin/cloud-credentials">
+                      <Cloud aria-hidden="true" />
+                      {t('cloud.title')}
+                    </MenuItem>
+                    <MenuItem to="/admin/registries">
+                      <Container aria-hidden="true" />
+                      {t('registries.title')}
+                    </MenuItem>
+                    <MenuItem to="/admin/backup-targets">
+                      <Archive aria-hidden="true" />
+                      {t('backups.targetsTitle')}
+                    </MenuItem>
+                    <MenuItem to="/admin/notifications">
+                      <Bell aria-hidden="true" />
+                      {t('notify.title')}
+                    </MenuItem>
+                    <MenuItem to="/admin/extensions">
+                      <Puzzle aria-hidden="true" />
+                      {t('extensions.navTitle')}
+                    </MenuItem>
+                  </MenuSubContent>
+                </MenuSub>
+              )}
               <MenuItem to="/admin/audit">
                 <ScrollText aria-hidden="true" />
                 {t('audit.title')}
@@ -253,4 +287,17 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
       </dl>
     </Modal>
   )
+}
+
+// Below Tailwind's sm breakpoint, following resizes and rotations.
+function useNarrowScreen(): boolean {
+  const query = '(max-width: 639px)'
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
+  useEffect(() => {
+    const media = window.matchMedia(query)
+    const onChange = () => setNarrow(media.matches)
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [])
+  return narrow
 }
