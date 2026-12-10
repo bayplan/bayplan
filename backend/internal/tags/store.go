@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -72,6 +73,14 @@ var ErrConflict = errors.New("tags: changed meanwhile")
 
 // checkExpected: with an expected set (what the editor started from), the
 // current one must be the same, or a concurrent edit would be overwritten.
+// sortByKey orders a set in Go byte order, as Normalize does: the database's
+// ORDER BY follows its collation, and a linguistic one (en_US.UTF-8 on many
+// managed Postgres) sorts punctuation differently, which made two equal sets
+// compare unequal position by position.
+func sortByKey(ts []Tag) {
+	sort.Slice(ts, func(i, j int) bool { return ts[i].Key < ts[j].Key })
+}
+
 func checkExpected(expected *[]Tag, current []Tag) error {
 	if expected == nil {
 		return nil
@@ -105,6 +114,7 @@ func SetClusterTags(ctx context.Context, db Beginner, clusterID int64, ts []Tag,
 	if err != nil {
 		return nil, err
 	}
+	sortByKey(before[clusterID])
 	if err := checkExpected(expected, before[clusterID]); err != nil {
 		return before[clusterID], err
 	}
@@ -181,6 +191,7 @@ func SetObjectTags(ctx context.Context, db Beginner, ref ObjectRef, ts []Tag, ex
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	sortByKey(before)
 	if err := checkExpected(expected, before); err != nil {
 		return before, err
 	}

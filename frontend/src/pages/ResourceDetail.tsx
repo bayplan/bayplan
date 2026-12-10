@@ -270,7 +270,7 @@ export function ResourceDetail() {
             {/* Only once the current tags are loaded: the editor saves the whole
                 set, and starting from an empty list would erase them. */}
             {canWrite && taggable && row && objectTagsQuery.isSuccess && (
-              <Button size="sm" variant="ghost" onClick={() => setEditingTags(true)}>
+              <Button size="sm" variant="ghost" onClick={() => setEditingTags(true)} disabled={objectTagsQuery.isFetching}>
                 <Tags aria-hidden="true" />
                 {t('tags.edit')}
               </Button>

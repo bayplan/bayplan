@@ -859,14 +859,20 @@ func (c *call) gatedTagKeys() (string, error) {
 		return "", err
 	}
 	var clusters []struct {
-		ID int64 `json:"id"`
+		ID     int64 `json:"id"`
+		Status struct {
+			Registered bool `json:"registered"`
+		} `json:"status"`
 	}
 	if err := json.Unmarshal(body, &clusters); err != nil {
 		return "", err
 	}
 	merged := map[string]map[string]bool{}
 	for _, cl := range clusters {
-		if c.gate.Allow(cl.ID, "") != nil {
+		// Without a live connection the panel's own namespace of that cluster
+		// cannot be told (c.hidden answers ""), and tags come from the
+		// database, readable anyway: such a cluster is left out.
+		if c.gate.Allow(cl.ID, "") != nil || !cl.Status.Registered {
 			continue
 		}
 		q := url.Values{"cluster": {strconv.FormatInt(cl.ID, 10)}}
@@ -902,6 +908,28 @@ func (c *call) gatedTagKeys() (string, error) {
 	return compactJSON(out)
 }
 
+// registeredClusters: the clusters with a live connection in the panel.
+func (c *call) registeredClusters() (map[int64]bool, error) {
+	body, err := c.get("/api/clusters", nil)
+	if err != nil {
+		return nil, err
+	}
+	var clusters []struct {
+		ID     int64 `json:"id"`
+		Status struct {
+			Registered bool `json:"registered"`
+		} `json:"status"`
+	}
+	if err := json.Unmarshal(body, &clusters); err != nil {
+		return nil, err
+	}
+	out := map[int64]bool{}
+	for _, cl := range clusters {
+		out[cl.ID] = cl.Status.Registered
+	}
+	return out, nil
+}
+
 // gateTagSearch drops from a tag search what the gate does not allow: clusters
 // the AI may not touch, and objects in the hidden namespace or in namespaces
 // it refuses.
@@ -924,8 +952,17 @@ func (c *call) gateTagSearch(body []byte) (string, error) {
 			clusters = append(clusters, cl)
 		}
 	}
+	// Objects of a cluster without a live connection are left out: its
+	// protected namespace cannot be told then (see gatedTagKeys).
+	registered, err := c.registeredClusters()
+	if err != nil {
+		return "", err
+	}
 	objects := res.Objects[:0]
 	for _, o := range res.Objects {
+		if cid, _ := o["clusterId"].(float64); !registered[int64(cid)] {
+			continue
+		}
 		id, _ := o["clusterId"].(float64)
 		ns, _ := o["namespace"].(string)
 		if c.gate.Allow(int64(id), ns) != nil {

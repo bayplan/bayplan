@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { listTagKeys, type Tag } from '../api/tags'
 import { parseTag, tagText } from '../lib/tags'
-import { apiErrorText } from '../lib/errors'
+import { apiErrorText, httpStatus } from '../lib/errors'
 import { Alert, Button, Field, Input, Modal } from './ui'
 
 const MAX_TAGS = 20
@@ -45,7 +45,12 @@ export function TagEditor({
       onSaved()
       onClose()
     },
-    onError: (err) => setError(apiErrorText(err, t('tags.saveError'))),
+    onError: (err) => {
+      setError(apiErrorText(err, t('tags.saveError')))
+      // 409: someone changed them meanwhile. Refresh the page's copy so that
+      // reopening the editor starts from the current tags, as the message says.
+      if (httpStatus(err) === 409) onSaved()
+    },
   })
 
   // Adds the draft; false if it is not a valid tag.

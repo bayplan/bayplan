@@ -77,3 +77,21 @@ func TestSelector(t *testing.T) {
 		}
 	}
 }
+
+// The current set may come from the database in another collation's order:
+// the conflict check compares sets, not positions.
+func TestCheckExpectedIgnoresDBOrder(t *testing.T) {
+	current := []Tag{{Key: "approver"}, {Key: "app-version", Value: "2"}} // en_US-like order
+	sortByKey(current)
+	expected := []Tag{{Key: "app-version", Value: "2"}, {Key: "approver"}}
+	if err := checkExpected(&expected, current); err != nil {
+		t.Fatalf("same set in another order: %v", err)
+	}
+	other := []Tag{{Key: "approver"}}
+	if err := checkExpected(&other, current); !errors.Is(err, ErrConflict) {
+		t.Fatalf("different set: want ErrConflict, got %v", err)
+	}
+	if err := checkExpected(nil, current); err != nil {
+		t.Fatalf("no expected set: %v", err)
+	}
+}

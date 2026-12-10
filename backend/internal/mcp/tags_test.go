@@ -8,33 +8,57 @@ import (
 	"testing"
 )
 
+// searchAPI answers a tag search over three clusters: 2 is refused by the
+// gate, 3 has no live connection (its protected namespace cannot be told).
+type searchAPI struct{ fakeAPI }
+
+func (a *searchAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/api/clusters":
+		_, _ = w.Write([]byte(`[{"id":1,"displayName":"prod","status":{"registered":true}},{"id":2,"displayName":"secret-cluster","status":{"registered":true}},{"id":3,"displayName":"offline","status":{"registered":false}}]`))
+	case "/api/tags/search":
+		_, _ = w.Write([]byte(`{"clusters":[{"id":1,"name":"prod"},{"id":2,"name":"secret-cluster"}],
+		"objects":[
+			{"clusterId":1,"kind":"deployments","namespace":"shop","name":"web"},
+			{"clusterId":1,"kind":"secrets","namespace":"bayplan","name":"bayplan-0"},
+			{"clusterId":1,"kind":"namespaces","namespace":"","name":"bayplan"},
+			{"clusterId":2,"kind":"deployments","namespace":"x","name":"hidden-app"},
+			{"clusterId":3,"kind":"secrets","namespace":"bayplan-agent","name":"offline-secret"}],
+		"truncated":false}`))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
 // The in-panel assistant must not learn, through a tag search, of clusters the
-// AI may not touch or of objects in the panel's own namespace.
+// AI may not touch, of objects in the panel's own namespace, nor of objects
+// of a cluster whose protected namespace cannot be told.
 func TestGateTagSearch(t *testing.T) {
-	c := &call{gate: &Gate{
+	s, _ := newTestServer()
+	s.API = &searchAPI{}
+	r := httptest.NewRequest(http.MethodPost, "/api/assistant/chat", nil)
+	gate := &Gate{
 		Allow: func(id int64, _ string) error {
 			if id == 2 {
 				return errors.New("the AI assistant requires the editor role")
 			}
 			return nil
 		},
-		Hidden: func(int64) string { return "bayplan" },
-	}}
-	body := `{"clusters":[{"id":1,"name":"prod"},{"id":2,"name":"secret-cluster"}],
-	"objects":[
-		{"clusterId":1,"kind":"deployments","namespace":"shop","name":"web"},
-		{"clusterId":1,"kind":"secrets","namespace":"bayplan","name":"bayplan-0"},
-		{"clusterId":1,"kind":"namespaces","namespace":"","name":"bayplan"},
-		{"clusterId":2,"kind":"deployments","namespace":"x","name":"hidden-app"}],
-	"truncated":false}`
-	out, err := c.gateTagSearch([]byte(body))
-	if err != nil {
-		t.Fatal(err)
+		Hidden: func(id int64) string {
+			if id == 3 {
+				return "" // no live connection
+			}
+			return "bayplan"
+		},
+	}
+	out, isErr := s.RunReadTool(r, 7, "find_by_tag", map[string]any{"selector": "env"}, "assistant", gate)
+	if isErr {
+		t.Fatal(out)
 	}
 	if !strings.Contains(out, `"web"`) || !strings.Contains(out, `"prod"`) {
 		t.Errorf("allowed results dropped: %s", out)
 	}
-	for _, leak := range []string{"secret-cluster", "bayplan-0", `"name":"bayplan"`, "hidden-app"} {
+	for _, leak := range []string{"secret-cluster", "bayplan-0", `"name":"bayplan"`, "hidden-app", "offline-secret"} {
 		if strings.Contains(out, leak) {
 			t.Errorf("leaked %s: %s", leak, out)
 		}
@@ -50,7 +74,7 @@ type keysAPI struct {
 func (k *keysAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/clusters":
-		_, _ = w.Write([]byte(`[{"id":1,"displayName":"prod"},{"id":2,"displayName":"secret-cluster"}]`))
+		_, _ = w.Write([]byte(`[{"id":1,"displayName":"prod","status":{"registered":true}},{"id":2,"displayName":"secret-cluster","status":{"registered":true}},{"id":3,"displayName":"offline","status":{"registered":false}}]`))
 	case "/api/tags/keys":
 		k.asked = append(k.asked, r.URL.RawQuery)
 		if r.URL.Query().Get("cluster") == "2" {
