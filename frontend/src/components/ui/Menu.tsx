@@ -10,8 +10,11 @@ import { cn } from '../../lib/cn'
 // implementations there were (language, cluster, namespace, user) repeated the
 // same global `pointerdown` and none of them navigated with the keyboard.
 
+// Capped to the space Radix measures below the trigger, with its own scroll: a
+// long menu (the admin's user menu) would otherwise run off a short screen with
+// no way to reach its last items.
 const CONTENT_CLASS =
-  'z-(--z-popover) min-w-44 overflow-hidden rounded-md border border-border bg-surface-raised py-1 text-fg shadow-lg outline-none data-[state=open]:animate-in'
+  'z-(--z-popover) max-h-(--radix-dropdown-menu-content-available-height) min-w-44 overflow-y-auto rounded-md border border-border bg-surface-raised py-1 text-fg shadow-lg outline-none data-[state=open]:animate-in'
 
 export const Menu = DropdownMenu.Root
 export const MenuTrigger = DropdownMenu.Trigger

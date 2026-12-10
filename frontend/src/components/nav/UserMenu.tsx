@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -38,10 +38,22 @@ export function UserMenu() {
   const { t } = useTranslation()
   const { user, logout } = useAuth()
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  // Opening the dialog from the menu: Radix would move focus back to the
+  // trigger as the menu closes, behind the dialog's overlay. That return is
+  // skipped and done by hand when the dialog closes instead.
+  const openingDialog = useRef(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const isAdmin = user?.role === 'admin'
   // The server version only travels with the settings (admin): asked for
   // when the menu is first rendered for an admin, then cached.
-  const settings = useQuery({ queryKey: ['settings'], queryFn: getSettings, enabled: isAdmin, staleTime: 5 * 60_000 })
+  // Its own key, not ['settings']: the Settings page seeds its forms once from
+  // that cache, and an old copy kept warm here would be saved over newer values.
+  const version = useQuery({
+    queryKey: ['server-version'],
+    queryFn: () => getSettings().then((s) => s.serverVersion),
+    enabled: isAdmin,
+    staleTime: 5 * 60_000,
+  })
 
   if (!user) return null
 
@@ -53,6 +65,7 @@ export function UserMenu() {
       <Menu>
         <MenuTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-topbar-text hover:bg-topbar-surface data-[state=open]:bg-topbar-surface"
           >
@@ -66,7 +79,15 @@ export function UserMenu() {
             <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </button>
         </MenuTrigger>
-        <MenuContent className="min-w-64">
+        <MenuContent
+          className="min-w-64"
+          onCloseAutoFocus={(e) => {
+            if (openingDialog.current) {
+              openingDialog.current = false
+              e.preventDefault()
+            }
+          }}
+        >
           <div className="px-3 pt-2 pb-1.5">
             <p className="truncate text-sm font-medium">{user.displayName || user.username}</p>
             <p className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -158,7 +179,12 @@ export function UserMenu() {
             <BookOpen aria-hidden="true" />
             {t('apiDocs.title')}
           </MenuItem>
-          <MenuItem onSelect={() => setShortcutsOpen(true)}>
+          <MenuItem
+            onSelect={() => {
+              openingDialog.current = true
+              setShortcutsOpen(true)
+            }}
+          >
             <Keyboard aria-hidden="true" />
             {t('userMenu.shortcuts')}
           </MenuItem>
@@ -168,12 +194,19 @@ export function UserMenu() {
             <LogOut aria-hidden="true" />
             {t('nav.logout')}
           </MenuItem>
-          {isAdmin && settings.data?.serverVersion && (
-            <p className="px-3 pt-1 pb-1.5 text-[11px] text-fg-subtle">Bayplan {settings.data.serverVersion}</p>
+          {isAdmin && version.data && (
+            <p className="px-3 pt-1 pb-1.5 text-[11px] text-fg-subtle">Bayplan {version.data}</p>
           )}
         </MenuContent>
       </Menu>
-      {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
+      {shortcutsOpen && (
+        <ShortcutsDialog
+          onClose={() => {
+            setShortcutsOpen(false)
+            triggerRef.current?.focus()
+          }}
+        />
+      )}
     </>
   )
 }
