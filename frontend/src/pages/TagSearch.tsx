@@ -29,6 +29,14 @@ export function TagSearch() {
   // suggestion or a chip sets it): a request per keystroke would mostly be
   // half-typed selectors the server rejects.
   const [draft, setDraft] = useState(filters.tag)
+  // The URL can change with the page mounted (Ctrl+K tag mode, back/forward):
+  // the input follows it, or Search would bring the previous selector back.
+  // Adjusting state during render, React's pattern for "reset on prop change".
+  const [shownTag, setShownTag] = useState(filters.tag)
+  if (shownTag !== filters.tag) {
+    setShownTag(filters.tag)
+    setDraft(filters.tag)
+  }
   const selector = filters.tag.trim()
   const [tableState, setTableState] = useTableState()
 

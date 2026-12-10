@@ -356,7 +356,8 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
         <FileCode className={ICON} aria-hidden="true" />
         {t('cluster.viewYaml')}
       </MenuItem>
-      {canWrite && (
+      {/* Only once the tags are loaded: the editor saves the whole set. */}
+      {canWrite && objectTagsQuery.isSuccess && (
         <MenuItem onSelect={() => setTagTarget(r)}>
           <Tags className={ICON} aria-hidden="true" />
           {t('tags.edit')}

@@ -454,8 +454,10 @@ export function ClusterView() {
   // "Tags" entry of the row menus (editor and up; tags live in Bayplan, so a
   // Flux-managed object can be tagged too). A pod's entry edits its workload's.
   const [tagTarget, setTagTarget] = useState<{ kind: string; ns?: string; name: string; title: string } | null>(null)
+  // Offered only once the tags are loaded: the editor saves the whole set, and
+  // starting from an empty list (pending or failed load) would erase them.
   const tagsItem = (kind: string, ns: string | undefined, name: string, owner?: { kind: string; name: string }) =>
-    canWrite ? (
+    canWrite && objectTagsQuery.isSuccess ? (
       <MenuItem
         onSelect={() =>
           setTagTarget(
