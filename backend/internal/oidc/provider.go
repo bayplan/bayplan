@@ -144,9 +144,27 @@ func CheckClient(ctx context.Context, issuer, clientID, clientSecret, redirectUR
 	if err != nil {
 		return "", fmt.Errorf("oidc: issuer %q does not answer OIDC discovery: %w", issuer, err)
 	}
-	cfg := oauth2.Config{ClientID: clientID, ClientSecret: clientSecret, RedirectURL: redirectURL, Endpoint: p.Endpoint()}
-	_, err = cfg.Exchange(ctx, probeCode)
-	return classifyProbeExchange(err)
+	// Both ways of sending the client credentials, explicitly. With the
+	// auto-detected style oauth2 retries in the body after a header failure
+	// and returns that second error: a provider that only takes
+	// client_secret_basic (the OIDC default) answers invalid_grant to the
+	// header and invalid_client to the body, and the test would report a
+	// working client as rejected. Accepted if either style gets past the client.
+	var first error
+	for _, style := range []oauth2.AuthStyle{oauth2.AuthStyleInHeader, oauth2.AuthStyleInParams} {
+		ep := p.Endpoint()
+		ep.AuthStyle = style
+		cfg := oauth2.Config{ClientID: clientID, ClientSecret: clientSecret, RedirectURL: redirectURL, Endpoint: ep}
+		_, err := cfg.Exchange(ctx, probeCode)
+		msg, cerr := classifyProbeExchange(err)
+		if cerr == nil {
+			return msg, nil
+		}
+		if first == nil {
+			first = cerr
+		}
+	}
+	return "", first
 }
 
 // classifyProbeExchange turns the error of the impossible exchange into the
@@ -175,6 +193,11 @@ func classifyProbeExchange(err error) (string, error) {
 	case "":
 		return "", fmt.Errorf("oidc: token endpoint answered HTTP %d", re.Response.StatusCode)
 	}
-	// Anything else neither proves nor disproves the credentials.
-	return "discovery OK; the provider answered " + re.ErrorCode + " (client credentials not confirmed)", nil
+	// Anything else neither proves nor disproves the credentials, and some
+	// providers answer a wrong secret with access_denied: not reported as OK,
+	// or a broken secret would be saved under a green result.
+	if desc != "" {
+		desc = ": " + desc
+	}
+	return "", fmt.Errorf("oidc: discovery OK, but the client credentials could not be confirmed (the provider answered %s%s)", re.ErrorCode, desc)
 }

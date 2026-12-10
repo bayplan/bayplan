@@ -516,10 +516,14 @@ func (h *SettingsHandler) TestSMTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if _, err := mail.ParseAddress(to); err != nil {
+	addr, err := mail.ParseAddress(to)
+	if err != nil {
 		http.Error(w, "a valid recipient address is required", http.StatusBadRequest)
 		return
 	}
+	// The bare address: "Ops <ops@example.com>" is a valid input, but RCPT TO
+	// takes only the mailbox and the server would answer a syntax error.
+	to = addr.Address
 	respondConnTest(w, r, h.DB, h.Logger, "smtp.test",
 		map[string]any{"host": cfg.Host, "port": cfg.EffectivePort(), "to": to}, 20*time.Second,
 		func(ctx context.Context) (string, map[string]any, error) {

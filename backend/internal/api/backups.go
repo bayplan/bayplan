@@ -213,7 +213,18 @@ func (h *BackupHandler) TestTarget(w http.ResponseWriter, r *http.Request) {
 		}
 		t = saved
 	}
+	saved := *t
 	in.applyTo(t)
+	// A blank secret means the stored one, which signs every request: only
+	// against the saved endpoint and region, and not over a TLS check the
+	// saved target does not skip (see storedSecretElsewhere).
+	typedSecret := in.SecretAccessKey != nil && strings.TrimSpace(*in.SecretAccessKey) != ""
+	if in.ID > 0 && !typedSecret && saved.SecretAccessKey != "" &&
+		(strings.TrimSpace(t.Endpoint) != strings.TrimSpace(saved.Endpoint) || strings.TrimSpace(t.Region) != strings.TrimSpace(saved.Region) ||
+			(t.InsecureSkipTLS && !saved.InsecureSkipTLS)) {
+		storedSecretElsewhere(w, "endpoint")
+		return
+	}
 	if strings.TrimSpace(t.Name) == "" {
 		t.Name = "test" // the name is not part of the connection
 	}

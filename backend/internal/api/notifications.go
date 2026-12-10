@@ -287,6 +287,20 @@ func (h *NotificationsHandler) TestChannelDraft(w http.ResponseWriter, r *http.R
 		storedSecretElsewhere(w, "URL")
 		return
 	}
+	// Nor over a TLS check the saved channel does not skip (for Slack and
+	// Teams the stored URL is itself the secret), nor under another header
+	// name (a stored bearer token must not travel as some other header).
+	if in.ID > 0 && in.Config != nil {
+		keepsURL := ch.Secret.URL != "" && !newURL
+		if (keepsURL || keepsHeader) && in.Config.InsecureSkipVerify && !ch.Config.InsecureSkipVerify {
+			storedSecretElsewhere(w, "TLS settings")
+			return
+		}
+		if keepsHeader && strings.TrimSpace(in.Config.HeaderName) != ch.Config.HeaderName {
+			storedSecretElsewhere(w, "header")
+			return
+		}
+	}
 	applyChannelInput(ch, in.channelInput)
 	if ch.Name == "" {
 		ch.Name = "test"
