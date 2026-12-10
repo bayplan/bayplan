@@ -832,7 +832,8 @@ GitOps sources (the AI provider has its own older test of the saved config). One
   stored row with the **same merge as the edit** (`applyChannelInput`, `smtpFromInput`,
   `targetInput.applyTo`…), so a blank secret means "the stored one" in both. **The stored secret
   is only reused against the saved destination** (SMTP host/port/TLS, OIDC issuer, registry
-  server, channel URL for a stored header): otherwise the route answers 400 asking for the secret
+  server, S3 endpoint and region, channel URL for a stored header) and never with a TLS check the
+  saved item does not skip, nor a channel's header value under another header name: otherwise the route answers 400 asking for the secret
   again (`storedSecretElsewhere`), because a test saves nothing and would hand a write-only
   secret to any host typed in the form.
 - **A remote failure is the result, not an HTTP error**: 200 with `ok:false` and the service's
@@ -850,6 +851,11 @@ GitOps sources (the AI provider has its own older test of the saved config). One
   code, so `invalid_grant` means id+secret accepted and `invalid_client` means rejected
   (`classifyProbeExchange`, unit tested); any other code is reported as "not confirmed" —
   `invalid_request` included, since some providers check redirect_uri or PKCE before the client.
+  Both credential styles are tried (header and body: with auto-detection oauth2 returns the body
+  retry's error, and a basic-only provider looked rejected), and an `invalid_grant` is only
+  trusted if a **control exchange** with a secret that cannot be right is rejected as a client:
+  a provider that judges the code first answers `invalid_grant` to both, which is "not confirmed".
+  Not confirmed is a failed test (`ok:false`), never a green result.
 - **OCI Helm repos** have no index: they are tested with the Distribution API login handshake that
   image registries use (`registries.Validate`), not with `helm registry login`, which would write
   the credential to disk.

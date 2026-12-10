@@ -150,18 +150,28 @@ func CheckClient(ctx context.Context, issuer, clientID, clientSecret, redirectUR
 	// client_secret_basic (the OIDC default) answers invalid_grant to the
 	// header and invalid_client to the body, and the test would report a
 	// working client as rejected. Accepted if either style gets past the client.
-	var first error
-	for _, style := range []oauth2.AuthStyle{oauth2.AuthStyleInHeader, oauth2.AuthStyleInParams} {
+	exchange := func(style oauth2.AuthStyle, secret string) (string, error) {
 		ep := p.Endpoint()
 		ep.AuthStyle = style
-		cfg := oauth2.Config{ClientID: clientID, ClientSecret: clientSecret, RedirectURL: redirectURL, Endpoint: ep}
+		cfg := oauth2.Config{ClientID: clientID, ClientSecret: secret, RedirectURL: redirectURL, Endpoint: ep}
 		_, err := cfg.Exchange(ctx, probeCode)
-		msg, cerr := classifyProbeExchange(err)
-		if cerr == nil {
+		return classifyProbeExchange(err)
+	}
+	var first error
+	for _, style := range []oauth2.AuthStyle{oauth2.AuthStyleInHeader, oauth2.AuthStyleInParams} {
+		msg, err := exchange(style, clientSecret)
+		if err == nil {
+			// invalid_grant proves the client only if the provider judges the
+			// client before the code. Some reject a malformed code first and
+			// answer invalid_grant whatever the secret: a control exchange
+			// with a secret that cannot be right tells them apart.
+			if _, cerr := exchange(style, clientSecret+"-bayplan-control"); cerr == nil {
+				return "", errors.New("oidc: discovery OK, but the client credentials could not be confirmed (the provider rejects the test code before checking the client)")
+			}
 			return msg, nil
 		}
 		if first == nil {
-			first = cerr
+			first = err
 		}
 	}
 	return "", first
