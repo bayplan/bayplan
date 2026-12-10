@@ -274,22 +274,7 @@ func (r *Repos) Index(ctx context.Context, rp Repo, force bool) (*repo.IndexFile
 		return nil, err
 	}
 	settings := r.EnvSettings()
-	// HTTP(S) through a transport that refuses cloud metadata addresses: the
-	// URL comes from a form and the test reports what the server answered.
-	// With its own transport Helm's getter does not apply the TLS options, so
-	// they are set here.
-	tr := &http.Transport{
-		Proxy:           http.ProxyFromEnvironment,
-		DialContext:     (&net.Dialer{Timeout: 10 * time.Second, ControlContext: netguard.Control}).DialContext,
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: rp.InsecureSkipTLS}, //nolint:gosec // explicit admin option
-	}
-	providers := getter.Providers{{
-		Schemes: []string{"http", "https"},
-		New: func(opts ...getter.Option) (getter.Getter, error) {
-			return getter.NewHTTPGetter(append(opts, getter.WithTransport(tr))...)
-		},
-	}}
-	cr, err := repo.NewChartRepository(entry, providers)
+	cr, err := repo.NewChartRepository(entry, guardedProviders(rp.InsecureSkipTLS))
 	if err != nil {
 		return nil, fmt.Errorf("helm: invalid repo: %w", err)
 	}
@@ -314,10 +299,29 @@ func (r *Repos) Index(ctx context.Context, rp Repo, force bool) (*repo.IndexFile
 // password, to validate it before the INSERT or from "Test connection". Helm's
 // getter takes no context, so the download runs aside and ctx bounds how long
 // the caller waits for it (the getter's own HTTP timeout ends it later).
+// guardedProviders: Helm's HTTP(S) getter through a transport that refuses
+// cloud metadata addresses at connect time (the repo URL is typed by an
+// admin; the test and the index fetch report what the server answered), like
+// registries, GitOps and webhooks. With its own transport Helm's getter does
+// not apply the TLS options, so they are set here.
+func guardedProviders(insecureSkipTLS bool) getter.Providers {
+	tr := &http.Transport{
+		Proxy:           http.ProxyFromEnvironment,
+		DialContext:     (&net.Dialer{Timeout: 10 * time.Second, ControlContext: netguard.Control}).DialContext,
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: insecureSkipTLS}, //nolint:gosec // explicit admin option
+	}
+	return getter.Providers{{
+		Schemes: []string{"http", "https"},
+		New: func(opts ...getter.Option) (getter.Getter, error) {
+			return getter.NewHTTPGetter(append(opts, getter.WithTransport(tr))...)
+		},
+	}}
+}
+
 func (r *Repos) Probe(ctx context.Context, rp Repo, password string) error {
 	entry := &repo.Entry{Name: "probe", URL: rp.URL, Username: rp.Username, Password: password, InsecureSkipTLSverify: rp.InsecureSkipTLS}
 	settings := r.EnvSettings()
-	cr, err := repo.NewChartRepository(entry, getter.All(settings))
+	cr, err := repo.NewChartRepository(entry, guardedProviders(rp.InsecureSkipTLS))
 	if err != nil {
 		return fmt.Errorf("invalid repository: %w", err)
 	}

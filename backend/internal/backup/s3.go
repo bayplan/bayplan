@@ -67,6 +67,10 @@ func probe(ctx context.Context, t *Target, createBucket bool) error {
 		// Without permission to create it, the error says so.
 		var nf *types.NotFound
 		var nsb *types.NoSuchBucket
+		if errors.Is(err, netguard.ErrMetadata) {
+			// Say why, instead of the SDK's retried "StatusCode: 0".
+			return fmt.Errorf("cannot access bucket %q: %w", t.Bucket, netguard.ErrMetadata)
+		}
 		if !errors.As(err, &nf) && !errors.As(err, &nsb) {
 			return fmt.Errorf("cannot access bucket %q: %w", t.Bucket, redactAWS(err))
 		}
