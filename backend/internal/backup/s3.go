@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -17,6 +18,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+
+	"github.com/bayplan/bayplan/internal/netguard"
 )
 
 // s3Client builds the client ONLY with the target's credential (never the
@@ -26,11 +29,15 @@ func s3Client(t *Target) *s3.Client {
 		Region:      t.Region,
 		Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(t.AccessKeyID, t.SecretAccessKey, "")),
 	}
+	// The endpoint is typed by an admin: a cloud metadata address is refused
+	// at connect time, as every other outbound integration does.
+	client := awshttp.NewBuildableClient().WithDialerOptions(func(d *net.Dialer) { d.ControlContext = netguard.Control })
 	if t.InsecureSkipTLS {
-		cfg.HTTPClient = awshttp.NewBuildableClient().WithTransportOptions(func(tr *http.Transport) {
+		client = client.WithTransportOptions(func(tr *http.Transport) {
 			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit admin option
 		})
 	}
+	cfg.HTTPClient = client
 	return s3.NewFromConfig(cfg, func(o *s3.Options) {
 		if t.Endpoint != "" {
 			o.BaseEndpoint = aws.String(t.Endpoint)

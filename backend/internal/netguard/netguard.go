@@ -5,7 +5,12 @@
 // check a hostname cannot bypass.
 package netguard
 
-import "net"
+import (
+	"context"
+	"errors"
+	"net"
+	"syscall"
+)
 
 // metadataHosts are the metadata endpoints that are not link-local and would
 // slip past IsLinkLocalUnicast: AWS IMDS over IPv6 and Alibaba Cloud ECS.
@@ -30,4 +35,21 @@ func IsMetadata(ip net.IP) bool {
 		}
 	}
 	return false
+}
+
+// ErrMetadata is the error of a connection refused by Control.
+var ErrMetadata = errors.New("the address points to a link-local address (cloud metadata); not allowed")
+
+// Control is a net.Dialer ControlContext that refuses a metadata address,
+// already resolved: set it on a dialer to apply the rule to everything it
+// connects to.
+func Control(_ context.Context, _, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); ip != nil && IsMetadata(ip) {
+		return ErrMetadata
+	}
+	return nil
 }

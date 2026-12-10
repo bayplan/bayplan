@@ -11,9 +11,11 @@ package helm
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
-	"github.com/bayplan/bayplan/internal/privdir"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -29,6 +31,8 @@ import (
 	"helm.sh/helm/v3/pkg/repo"
 
 	"github.com/bayplan/bayplan/internal/crypto"
+	"github.com/bayplan/bayplan/internal/netguard"
+	"github.com/bayplan/bayplan/internal/privdir"
 )
 
 // ErrRepoNotFound is returned when the requested repository does not exist.
@@ -270,7 +274,22 @@ func (r *Repos) Index(ctx context.Context, rp Repo, force bool) (*repo.IndexFile
 		return nil, err
 	}
 	settings := r.EnvSettings()
-	cr, err := repo.NewChartRepository(entry, getter.All(settings))
+	// HTTP(S) through a transport that refuses cloud metadata addresses: the
+	// URL comes from a form and the test reports what the server answered.
+	// With its own transport Helm's getter does not apply the TLS options, so
+	// they are set here.
+	tr := &http.Transport{
+		Proxy:           http.ProxyFromEnvironment,
+		DialContext:     (&net.Dialer{Timeout: 10 * time.Second, ControlContext: netguard.Control}).DialContext,
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: rp.InsecureSkipTLS}, //nolint:gosec // explicit admin option
+	}
+	providers := getter.Providers{{
+		Schemes: []string{"http", "https"},
+		New: func(opts ...getter.Option) (getter.Getter, error) {
+			return getter.NewHTTPGetter(append(opts, getter.WithTransport(tr))...)
+		},
+	}}
+	cr, err := repo.NewChartRepository(entry, providers)
 	if err != nil {
 		return nil, fmt.Errorf("helm: invalid repo: %w", err)
 	}
