@@ -273,7 +273,9 @@ function SMTPCard({ initial, onSaved }: { initial: settingsApi.SMTPSettings; onS
         <Checkbox label={t('settings.smtp.startTLS')} checked={form.startTLS} onChange={(e) => set('startTLS', e.target.checked)} />
         <Checkbox label={t('settings.smtp.insecure')} checked={form.insecureSkipVerify} onChange={(e) => set('insecureSkipVerify', e.target.checked)} />
         <Field label={t('connTest.smtpTo')} hint={t('connTest.smtpToHint')}>
-          <Input mono type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="admin@example.com" />
+          {/* Not type="email": it sits inside the SMTP form, and the browser would
+              block Save over "Name <addr>", a valid recipient that is never saved. */}
+          <Input mono value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="admin@example.com" autoComplete="email" />
         </Field>
         {error && <Alert tone="danger">{error}</Alert>}
         {saved && <Alert tone="success">{t('settings.saved')}</Alert>}

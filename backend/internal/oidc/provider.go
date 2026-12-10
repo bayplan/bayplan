@@ -150,23 +150,25 @@ func CheckClient(ctx context.Context, issuer, clientID, clientSecret, redirectUR
 	// client_secret_basic (the OIDC default) answers invalid_grant to the
 	// header and invalid_client to the body, and the test would report a
 	// working client as rejected. Accepted if either style gets past the client.
-	exchange := func(style oauth2.AuthStyle, secret string) (string, error) {
+	exchange := func(style oauth2.AuthStyle, secret string) error {
 		ep := p.Endpoint()
 		ep.AuthStyle = style
 		cfg := oauth2.Config{ClientID: clientID, ClientSecret: secret, RedirectURL: redirectURL, Endpoint: ep}
 		_, err := cfg.Exchange(ctx, probeCode)
-		return classifyProbeExchange(err)
+		return err
 	}
 	var first error
 	for _, style := range []oauth2.AuthStyle{oauth2.AuthStyleInHeader, oauth2.AuthStyleInParams} {
-		msg, err := exchange(style, clientSecret)
+		msg, err := classifyProbeExchange(exchange(style, clientSecret))
 		if err == nil {
 			// invalid_grant proves the client only if the provider judges the
 			// client before the code. Some reject a malformed code first and
 			// answer invalid_grant whatever the secret: a control exchange
-			// with a secret that cannot be right tells them apart.
-			if _, cerr := exchange(style, clientSecret+"-bayplan-control"); cerr == nil {
-				return "", errors.New("oidc: discovery OK, but the client credentials could not be confirmed (the provider rejects the test code before checking the client)")
+			// with a secret that cannot be right must be REJECTED AS A CLIENT.
+			// Anything else (invalid_grant again, a network error, a 429)
+			// leaves the credentials unconfirmed.
+			if !isClientRejection(exchange(style, clientSecret+"-bayplan-control")) {
+				return "", errors.New("oidc: discovery OK, but the client credentials could not be confirmed (the provider did not reject a wrong secret as a client)")
 			}
 			return msg, nil
 		}
@@ -175,6 +177,12 @@ func CheckClient(ctx context.Context, issuer, clientID, clientSecret, redirectUR
 		}
 	}
 	return "", first
+}
+
+// isClientRejection: the token endpoint refused the client itself.
+func isClientRejection(err error) bool {
+	var re *oauth2.RetrieveError
+	return errors.As(err, &re) && (re.ErrorCode == "invalid_client" || re.ErrorCode == "unauthorized_client")
 }
 
 // classifyProbeExchange turns the error of the impossible exchange into the
