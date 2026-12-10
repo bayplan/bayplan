@@ -1419,6 +1419,11 @@ There are **two sources** of entries, deliberately redundant:
   adding a resource type, it goes in the sidebar; tabs are **not** reintroduced inside
   `ClusterView`, which would duplicate the same navigation in two places to keep in sync
   (`ui/Tabs` is still there for sub-tabs within a view).
+- **Create and edit forms open in a centered `Modal`** (`variant="center"`), from a primary
+  "+ Add…" button in the `PageHeader` actions (or the tab's `Toolbar` when tabs share a header);
+  the table keeps the full width. The form's error is shown inside the modal (a page-level alert
+  would be behind the overlay). Side drawers are for detail, logs and YAML, not for forms. A fixed
+  form in a side column is not reintroduced: it took 40% of the width even when unused.
 - **The namespace filter is multi-valued and does NOT classify namespaces.** It travels as a
   comma-separated list (`?ns=a,b` in the UI, `?namespace=a,b` in the API; helpers in
   `lib/namespaces.ts`, `parseNamespaces` in `api/resources.go`). The comma is safe because a name

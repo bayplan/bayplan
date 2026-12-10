@@ -1294,7 +1294,6 @@
     "order": "Ordre",
     "add": "Afegir enllaç",
     "editTitle": "Editar enllaç",
-    "new": "Nou",
     "empty": "No hi ha extensions configurades.",
     "confirmDelete": "Esborrar l'enllaç \"{{name}}\"?",
     "error": "No s'ha pogut desar l'extensió",

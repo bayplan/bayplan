@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Eye, Power, Trash2, X } from 'lucide-react'
+import { Eye, KeyRound, Plus, Power, Trash2, X } from 'lucide-react'
 import * as usersApi from '../api/users'
 import * as clustersApi from '../api/clusters'
 import { useAuth } from '../hooks/useAuth'
-import { Alert, Badge, Button, Card, DataTable, Field, Input, MenuItem, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Alert, Badge, Button, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { useTableState } from '../hooks/useTableState'
 import { roleTone } from '../lib/status'
 import { useUrlState } from '../hooks/useUrlState'
@@ -31,6 +31,15 @@ export function UserAdmin() {
   const [scopeType, setScopeType] = useState<'global' | 'cluster'>('global')
   const [scopeRef, setScopeRef] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Create user and grant role live in modals opened from the header (grant
+  // also from the row menu): as a fixed side column they took 40% of the
+  // width even when unused. Each modal shows its own error, the page-level
+  // alert would be hidden behind the overlay.
+  const [creating, setCreating] = useState(false)
+  const [granting, setGranting] = useState(false)
+  const [grantError, setGrantError] = useState<string | null>(null)
+  const createFormId = useId()
+  const grantFormId = useId()
 
   const [newUsername, setNewUsername] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -43,6 +52,7 @@ export function UserAdmin() {
       setNewUsername('')
       setNewPassword('')
       setCreateError(null)
+      setCreating(false)
     },
     onError: (err) => setCreateError(apiErrorText(err, t('userAdmin.createError'))),
   })
@@ -58,9 +68,10 @@ export function UserAdmin() {
       usersApi.grantRole(userId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] })
-      setError(null)
+      setGrantError(null)
+      setGranting(false)
     },
-    onError: (err) => setError(apiErrorText(err, t('userAdmin.error'))),
+    onError: (err) => setGrantError(apiErrorText(err, t('userAdmin.error'))),
   })
 
   const revokeMutation = useMutation({
@@ -96,9 +107,15 @@ export function UserAdmin() {
     onError: (err) => setError(apiErrorText(err, t('userAdmin.actionError'))),
   })
 
+  function openGrant(userId: number | '') {
+    setSelectedUserId(userId)
+    setGrantError(null)
+    setGranting(true)
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    setError(null)
+    setGrantError(null)
     if (!selectedUserId) return
     grantMutation.mutate({
       userId: selectedUserId,
@@ -179,75 +196,104 @@ export function UserAdmin() {
       <PageHeader
         title={t('userAdmin.title')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('userAdmin.title') }]}
+        actions={
+          <>
+            <Button size="sm" onClick={() => openGrant('')}>
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('userAdmin.grantTitle')}
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('userAdmin.createTitle')}
+            </Button>
+          </>
+        }
       />
       {error && (
         <Alert tone="danger" className="mb-4">
           {error}
         </Alert>
       )}
-      <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-        <div className="min-w-0">
-          <Toolbar>
-            <SearchInput
-              value={filters.q}
-              onChange={(v) => setFilters({ q: v })}
-              placeholder={t('userAdmin.searchPlaceholder')}
-            />
-            {search && (
-              <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
-                {t('common.clearFilters')}
-              </Button>
-            )}
-          </Toolbar>
-          <DataTable
-            columns={columns}
-            data={filteredUsers}
-            rowKey={(u) => String(u.id)}
-            isLoading={usersQuery.isPending}
-            error={usersQuery.isError ? apiErrorText(usersQuery.error, t('common.error')) : undefined}
-            filtered={search !== ''}
-            state={tableState}
-            onStateChange={setTableState}
-            actions={(u) => {
-              // Actions on oneself are hidden because the backend rejects them
-              // with 409 (self-lockout): there is no point offering them. Ids are
-              // compared, not names, since /api/auth/me exposes the id.
-              const esUnoMismo = currentUser?.id === u.id
-              return (
-                <RowActions>
-                  <MenuItem onSelect={() => setDetailOf(u)}>
-                    <Eye className="h-4 w-4" aria-hidden="true" />
-                    {t('userAdmin.access.title')}
-                  </MenuItem>
-                  {!esUnoMismo && (
-                    <MenuItem disabled={disableMutation.isPending} onSelect={() => disableMutation.mutate({ userId: u.id, disabled: !u.disabled })}>
-                      <Power className="h-4 w-4" aria-hidden="true" />
-                      {u.disabled ? t('userAdmin.enable') : t('userAdmin.disable')}
-                    </MenuItem>
-                  )}
-                  {!esUnoMismo && u.source === 'local' && (
-                    <MenuItem
-                      danger
-                      disabled={deleteMutation.isPending}
-                      onSelect={async () => {
-                        if (!(await confirm({ title: t('userAdmin.delete'), description: t('userAdmin.confirmDelete', { username: u.username }), danger: true, confirmLabel: t('userAdmin.delete') }))) return
-                        deleteMutation.mutate(u.id)
-                      }}
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      {t('userAdmin.delete')}
-                    </MenuItem>
-                  )}
-                </RowActions>
-              )
-            }}
+      <div className="min-w-0">
+        <Toolbar>
+          <SearchInput
+            value={filters.q}
+            onChange={(v) => setFilters({ q: v })}
+            placeholder={t('userAdmin.searchPlaceholder')}
           />
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-6">
-        <Card className="p-5">
-          <h2 className="text-lg font-semibold">{t('userAdmin.createTitle')}</h2>
-          <form className="mt-4 space-y-4" onSubmit={handleCreateSubmit}>
+          {search && (
+            <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
+              {t('common.clearFilters')}
+            </Button>
+          )}
+        </Toolbar>
+        <DataTable
+          columns={columns}
+          data={filteredUsers}
+          rowKey={(u) => String(u.id)}
+          isLoading={usersQuery.isPending}
+          error={usersQuery.isError ? apiErrorText(usersQuery.error, t('common.error')) : undefined}
+          filtered={search !== ''}
+          state={tableState}
+          onStateChange={setTableState}
+          actions={(u) => {
+            // Actions on oneself are hidden because the backend rejects them
+            // with 409 (self-lockout): there is no point offering them. Ids are
+            // compared, not names, since /api/auth/me exposes the id.
+            const esUnoMismo = currentUser?.id === u.id
+            return (
+              <RowActions>
+                <MenuItem onSelect={() => setDetailOf(u)}>
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                  {t('userAdmin.access.title')}
+                </MenuItem>
+                <MenuItem onSelect={() => openGrant(u.id)}>
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                  {t('userAdmin.grantTitle')}
+                </MenuItem>
+                {!esUnoMismo && (
+                  <MenuItem disabled={disableMutation.isPending} onSelect={() => disableMutation.mutate({ userId: u.id, disabled: !u.disabled })}>
+                    <Power className="h-4 w-4" aria-hidden="true" />
+                    {u.disabled ? t('userAdmin.enable') : t('userAdmin.disable')}
+                  </MenuItem>
+                )}
+                {!esUnoMismo && u.source === 'local' && (
+                  <MenuItem
+                    danger
+                    disabled={deleteMutation.isPending}
+                    onSelect={async () => {
+                      if (!(await confirm({ title: t('userAdmin.delete'), description: t('userAdmin.confirmDelete', { username: u.username }), danger: true, confirmLabel: t('userAdmin.delete') }))) return
+                      deleteMutation.mutate(u.id)
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    {t('userAdmin.delete')}
+                  </MenuItem>
+                )}
+              </RowActions>
+            )
+          }}
+        />
+      </div>
+      {creating && (
+        <Modal
+          variant="center"
+          onClose={() => setCreating(false)}
+          size="md"
+          title={t('userAdmin.createTitle')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
+                {t('clusterAdmin.cancel')}
+              </Button>
+              <Button type="submit" form={createFormId} variant="primary" disabled={createMutation.isPending}>
+                {t('userAdmin.createSubmit')}
+              </Button>
+            </>
+          }
+        >
+          <form id={createFormId} className="space-y-4" onSubmit={handleCreateSubmit}>
+            {createError && <Alert tone="danger">{createError}</Alert>}
             <Field label={t('userAdmin.newUsername')}>
               <Input
                 value={newUsername}
@@ -266,18 +312,28 @@ export function UserAdmin() {
                 autoComplete="new-password"
               />
             </Field>
-
-            {createError && <Alert tone="danger">{createError}</Alert>}
-
-            <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-              {t('userAdmin.createSubmit')}
-            </Button>
           </form>
-        </Card>
-
-        <Card className="p-5">
-          <h2 className="text-lg font-semibold">{t('userAdmin.grantTitle')}</h2>
-          <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
+        </Modal>
+      )}
+      {granting && (
+        <Modal
+          variant="center"
+          onClose={() => setGranting(false)}
+          size="md"
+          title={t('userAdmin.grantTitle')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setGranting(false)} disabled={grantMutation.isPending}>
+                {t('clusterAdmin.cancel')}
+              </Button>
+              <Button type="submit" form={grantFormId} variant="primary" disabled={grantMutation.isPending}>
+                {t('userAdmin.grantSubmit')}
+              </Button>
+            </>
+          }
+        >
+          <form id={grantFormId} className="space-y-4" onSubmit={handleSubmit}>
+            {grantError && <Alert tone="danger">{grantError}</Alert>}
             <Field label={t('userAdmin.user')}>
               <Select
                 value={selectedUserId}
@@ -319,14 +375,9 @@ export function UserAdmin() {
                 </Select>
               </Field>
             )}
-
-            <Button type="submit" variant="primary" disabled={grantMutation.isPending} className="w-full">
-              {t('userAdmin.grantSubmit')}
-            </Button>
           </form>
-        </Card>
-        </div>
-      </div>
+        </Modal>
+      )}
 
       {detailOf && <UserAccessPanel user={detailOf} onClose={() => setDetailOf(null)} />}
     </div>

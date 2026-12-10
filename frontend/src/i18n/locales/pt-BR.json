@@ -1294,7 +1294,6 @@
     "order": "Ordem",
     "add": "Adicionar link",
     "editTitle": "Editar link",
-    "new": "Novo",
     "empty": "Nenhuma extensão configurada.",
     "confirmDelete": "Excluir o link \"{{name}}\"?",
     "error": "Não foi possível salvar a extensão",

@@ -1,9 +1,9 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import * as cloudApi from '../api/cloud'
-import { Alert, Badge, Button, Card, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, SegmentedControl, Textarea, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Alert, Badge, Button, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, SegmentedControl, Textarea, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { SearchInput } from '../components/SearchInput'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
@@ -160,15 +160,21 @@ export function CloudCredentials() {
   const [form, setForm] = useState<CredentialForm>(EMPTY_FORM)
   const [error, setError] = useState<string | null>(null)
   const [editTarget, setEditTarget] = useState<cloudApi.CloudCredential | null>(null)
+  // The create form lives in a modal opened from the header, like the edit
+  // one: as a fixed side column it took 40% of the width even when unused.
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const createFormId = useId()
 
   const createMutation = useMutation({
     mutationFn: cloudApi.createCloudCredential,
     onSuccess: () => {
       invalidate()
       setForm(EMPTY_FORM)
-      setError(null)
+      setCreateError(null)
+      setCreating(false)
     },
-    onError: (err) => setError(apiErrorText(err, t('cloud.error'))),
+    onError: (err) => setCreateError(apiErrorText(err, t('cloud.error'))),
   })
   const deleteMutation = useMutation({
     mutationFn: cloudApi.deleteCloudCredential,
@@ -178,7 +184,7 @@ export function CloudCredentials() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    setError(null)
+    setCreateError(null)
     createMutation.mutate(toPayload(form, false))
   }
 
@@ -227,65 +233,82 @@ export function CloudCredentials() {
         title={t('cloud.title')}
         description={t('cloud.description')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('cloud.title') }]}
+        actions={
+          <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('cloud.add')}
+          </Button>
+        }
       />
       {error && (
         <Alert tone="danger" className="mb-4">
           {error}
         </Alert>
       )}
-      <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-        <div className="min-w-0">
-          <Toolbar>
-            <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
-            {search && (
-              <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
-                {t('common.clearFilters')}
-              </Button>
-            )}
-          </Toolbar>
-          <DataTable
-            columns={columns}
-            data={credentials}
-            rowKey={(c) => String(c.id)}
-            isLoading={credsQuery.isPending}
-            error={credsQuery.isError ? apiErrorText(credsQuery.error, t('common.error')) : undefined}
-            filtered={search !== ''}
-            emptyMessage={t('cloud.empty')}
-            state={tableState}
-            onStateChange={setTableState}
-            actions={(c) => (
-              <RowActions>
-                <MenuItem onSelect={() => setEditTarget(c)}>
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  {t('clusterAdmin.edit')}
-                </MenuItem>
-                <MenuItem
-                  danger
-                  disabled={c.clusterCount > 0}
-                  title={c.clusterCount > 0 ? t('cloud.inUse') : undefined}
-                  onSelect={async () => {
-                    if (!(await confirm({ title: t('cloud.confirmDelete', { name: c.name }), danger: true, confirmLabel: t('clusterAdmin.delete') }))) return
-                    deleteMutation.mutate(c.id)
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  {t('clusterAdmin.delete')}
-                </MenuItem>
-              </RowActions>
-            )}
-          />
-        </div>
-        <Card className="h-fit min-w-0 p-5">
-          <h2 className="text-sm font-semibold">{t('cloud.add')}</h2>
-          <form onSubmit={handleSubmit} className="mt-3 space-y-3">
-            <CredentialFields form={form} setForm={setForm} editing={false} />
-            <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-              {createMutation.isPending ? t('cloud.validating') : t('cloud.add')}
+      <div className="min-w-0">
+        <Toolbar>
+          <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
+          {search && (
+            <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
+              {t('common.clearFilters')}
             </Button>
-          </form>
-        </Card>
+          )}
+        </Toolbar>
+        <DataTable
+          columns={columns}
+          data={credentials}
+          rowKey={(c) => String(c.id)}
+          isLoading={credsQuery.isPending}
+          error={credsQuery.isError ? apiErrorText(credsQuery.error, t('common.error')) : undefined}
+          filtered={search !== ''}
+          emptyMessage={t('cloud.empty')}
+          state={tableState}
+          onStateChange={setTableState}
+          actions={(c) => (
+            <RowActions>
+              <MenuItem onSelect={() => setEditTarget(c)}>
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                {t('clusterAdmin.edit')}
+              </MenuItem>
+              <MenuItem
+                danger
+                disabled={c.clusterCount > 0}
+                title={c.clusterCount > 0 ? t('cloud.inUse') : undefined}
+                onSelect={async () => {
+                  if (!(await confirm({ title: t('cloud.confirmDelete', { name: c.name }), danger: true, confirmLabel: t('clusterAdmin.delete') }))) return
+                  deleteMutation.mutate(c.id)
+                }}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {t('clusterAdmin.delete')}
+              </MenuItem>
+            </RowActions>
+          )}
+        />
       </div>
-
+      {creating && (
+        <Modal
+          variant="center"
+          onClose={() => setCreating(false)}
+          size="md"
+          title={t('cloud.add')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
+                {t('clusterAdmin.cancel')}
+              </Button>
+              <Button type="submit" form={createFormId} variant="primary" disabled={createMutation.isPending}>
+                {createMutation.isPending ? t('cloud.validating') : t('cloud.add')}
+              </Button>
+            </>
+          }
+        >
+          <form id={createFormId} onSubmit={handleSubmit} className="space-y-3">
+            {createError && <Alert tone="danger">{createError}</Alert>}
+            <CredentialFields form={form} setForm={setForm} editing={false} />
+          </form>
+        </Modal>
+      )}
       {editTarget && (
         <EditCredentialModal
           credential={editTarget}
@@ -317,6 +340,7 @@ function EditCredentialModal({ credential, onClose, onSaved }: { credential: clo
   }
   return (
     <Modal
+      variant="center"
       onClose={onClose}
       size="md"
       title={t('clusterAdmin.editTitle', { name: credential.name })}

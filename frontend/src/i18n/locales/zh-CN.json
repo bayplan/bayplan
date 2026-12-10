@@ -1294,7 +1294,6 @@
     "order": "顺序",
     "add": "添加链接",
     "editTitle": "编辑链接",
-    "new": "新建",
     "empty": "未配置任何扩展。",
     "confirmDelete": "删除链接“{{name}}”？",
     "error": "无法保存扩展",

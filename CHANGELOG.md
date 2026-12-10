@@ -6,6 +6,16 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Admin and integration pages (users, SSO groups, clusters, Helm repos, cloud credentials, image
+  registries, backup targets, notifications, extensions) and the per-cluster GitOps sources,
+  registries and backups: the fixed "add" form in a side column is replaced by a "+ Add" button in
+  the header that opens it in a centered window; tables get the full width and edit forms are
+  centered too. Users get a "Grant role" action per row.
+- "Add cluster" on the dashboard opens the add window right there (form, then the agent or cloud
+  step) instead of sending the admin to the cluster list first.
+
 ## [0.2.0] - 2026-12-02
 
 ### Upgrading

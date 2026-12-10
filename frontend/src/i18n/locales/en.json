@@ -1294,7 +1294,6 @@
     "order": "Order",
     "add": "Add link",
     "editTitle": "Edit link",
-    "new": "New",
     "empty": "No extensions configured.",
     "confirmDelete": "Delete the link \"{{name}}\"?",
     "error": "Could not save the extension",

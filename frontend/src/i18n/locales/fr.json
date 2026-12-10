@@ -1294,7 +1294,6 @@
     "order": "Ordre",
     "add": "Ajouter un lien",
     "editTitle": "Modifier le lien",
-    "new": "Nouveau",
     "empty": "Aucune extension configurée.",
     "confirmDelete": "Supprimer le lien « {{name}} » ?",
     "error": "L'extension n'a pas pu être enregistrée",
