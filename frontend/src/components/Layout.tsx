@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { Outlet, Link, NavLink, useMatch } from 'react-router-dom'
+import { Outlet, Link, NavLink, useMatch, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -217,6 +217,15 @@ export function Layout() {
   const { user } = useAuth()
   const { preferences, update } = usePreferences()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  // Any navigation closes the mobile drawer, not only the sidebar's own links:
+  // the user menu (top bar, visible with the drawer open) navigates too.
+  // Adjusting state during render on a location change, React's pattern.
+  const location = useLocation()
+  const [drawerKey, setDrawerKey] = useState(location.key)
+  if (drawerKey !== location.key) {
+    setDrawerKey(location.key)
+    if (mobileNavOpen) setMobileNavOpen(false)
+  }
   const [paletteOpen, setPaletteOpen] = useState(false)
 
   // Ctrl/Cmd+K. The preventDefault is essential: in Chrome and Firefox that
