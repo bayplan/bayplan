@@ -305,14 +305,9 @@ func (r *Repos) Index(ctx context.Context, rp Repo, force bool) (*repo.IndexFile
 // registries, GitOps and webhooks. With its own transport Helm's getter does
 // not apply the TLS options, so they are set here.
 func guardedProviders(insecureSkipTLS bool) getter.Providers {
-	// Timeouts too: getter.All added Helm's default 120 s and this bypasses it;
-	// a server that accepts and never answers must not hang a fetch for good.
-	tr := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, ControlContext: netguard.Control}).DialContext,
-		TLSClientConfig:       &tls.Config{InsecureSkipVerify: insecureSkipTLS}, //nolint:gosec // explicit admin option
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 60 * time.Second,
+	tr := guardedTransports[0]
+	if insecureSkipTLS {
+		tr = guardedTransports[1]
 	}
 	return getter.Providers{{
 		Schemes: []string{"http", "https"},
@@ -320,6 +315,24 @@ func guardedProviders(insecureSkipTLS bool) getter.Providers {
 			return getter.NewHTTPGetter(append(opts, getter.WithTransport(tr), getter.WithTimeout(120*time.Second))...)
 		},
 	}}
+}
+
+// guardedTransports: one shared transport per TLS mode, built once. A new
+// transport per fetch or test would leave its idle keep-alive connections (and
+// their goroutines) open until each server hung up.
+var guardedTransports = [2]*http.Transport{newGuardedTransport(false), newGuardedTransport(true)}
+
+func newGuardedTransport(insecureSkipTLS bool) *http.Transport {
+	// Timeouts too: getter.All added Helm's default 120 s and this bypasses it;
+	// a server that accepts and never answers must not hang a fetch for good.
+	return &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, ControlContext: netguard.Control}).DialContext,
+		TLSClientConfig:       &tls.Config{InsecureSkipVerify: insecureSkipTLS}, //nolint:gosec // explicit admin option
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 60 * time.Second,
+		IdleConnTimeout:       90 * time.Second,
+	}
 }
 
 func (r *Repos) Probe(ctx context.Context, rp Repo, password string) error {

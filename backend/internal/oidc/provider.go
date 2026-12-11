@@ -137,7 +137,7 @@ func (p *Provider) ParseClaims(ctx context.Context, rawIDToken string) (IDClaims
 // addresses after DNS resolution (a name pointing there does not slip by).
 func probeHTTPClient() *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, ControlContext: netguard.Control}
-	return &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{DialContext: dialer.DialContext, Proxy: http.ProxyFromEnvironment}}
+	return &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{DialContext: dialer.DialContext, Proxy: http.ProxyFromEnvironment, IdleConnTimeout: 30 * time.Second}}
 }
 
 // probeCode is an authorization code no provider ever issued: exchanging it
@@ -155,6 +155,9 @@ func CheckClient(ctx context.Context, issuer, clientID, clientSecret, redirectUR
 	// refuses cloud metadata addresses at connect time, like every other
 	// outbound integration: the test reports what the endpoint answered.
 	client := probeHTTPClient()
+	// Its own transport per test: close its keep-alive connections when done
+	// instead of leaving them (and their goroutines) to the server's timeout.
+	defer client.CloseIdleConnections()
 	ctx = gooidc.ClientContext(ctx, client)
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, client)
 	issuer = strings.TrimRight(strings.TrimSpace(issuer), "/")
