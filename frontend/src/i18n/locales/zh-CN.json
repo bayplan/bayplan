@@ -1642,5 +1642,13 @@
     "paletteInUse": "使用中的标签",
     "paletteHint": "输入 # 按标签搜索(例如 #env=prod)",
     "paletteNoTags": "没有匹配的使用中标签"
+  },
+  "connTest": {
+    "test": "测试连接",
+    "testing": "正在测试…",
+    "ok": "连接正常（{{ms}} 毫秒）",
+    "failed": "连接失败",
+    "smtpTo": "测试邮件收件人",
+    "smtpToHint": "留空 = 你自己的邮箱。测试不会保存任何内容。"
   }
 }

@@ -1642,5 +1642,13 @@
     "paletteInUse": "Etiquetas en uso",
     "paletteHint": "Escribe # para buscar por etiqueta (p. ej. #env=prod)",
     "paletteNoTags": "Ninguna etiqueta en uso coincide"
+  },
+  "connTest": {
+    "test": "Probar conexión",
+    "testing": "Probando…",
+    "ok": "Conexión correcta ({{ms}} ms)",
+    "failed": "La conexión ha fallado",
+    "smtpTo": "Enviar el correo de prueba a",
+    "smtpToHint": "Vacío = tu propia dirección. Probar no guarda nada."
   }
 }

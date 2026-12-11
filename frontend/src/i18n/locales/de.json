@@ -1642,5 +1642,13 @@
     "paletteInUse": "Verwendete Tags",
     "paletteHint": "Geben Sie # ein, um nach Tag zu suchen (z. B. #env=prod)",
     "paletteNoTags": "Keine verwendeten Tags passen"
+  },
+  "connTest": {
+    "test": "Verbindung testen",
+    "testing": "Wird getestet…",
+    "ok": "Verbindung OK ({{ms}} ms)",
+    "failed": "Verbindung fehlgeschlagen",
+    "smtpTo": "Test-E-Mail senden an",
+    "smtpToHint": "Leer = deine eigene Adresse. Beim Testen wird nichts gespeichert."
   }
 }

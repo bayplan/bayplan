@@ -164,6 +164,17 @@ func (s *Service) SyncRegistry(registryID int64, actingUser, actingGroup string)
 // also fine. The registry's error is returned whole: it is the real
 // explanation (expired token, 2FA…).
 func Validate(ctx context.Context, r *Registry) error {
+	return validate(ctx, r, "https")
+}
+
+// ValidatePlainHTTP is Validate over plain HTTP, for what the admin declared a
+// plain-HTTP OCI registry (a Helm OCI repo with "insecure", which Helm's own
+// client reaches with PlainHTTP): https would fail against a working one.
+func ValidatePlainHTTP(ctx context.Context, r *Registry) error {
+	return validate(ctx, r, "http")
+}
+
+func validate(ctx context.Context, r *Registry, urlScheme string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	// The registry host is chosen by the admin and may be private (an internal
@@ -171,9 +182,9 @@ func Validate(ctx context.Context, r *Registry) error {
 	// (cloud metadata), and it is checked at connect time so that a DNS name
 	// resolving there does not slip through. No redirects: the Distribution
 	// API does not need them and they would bypass the filter.
-	transport := &http.Transport{DialContext: guardedDialer().DialContext, Proxy: http.ProxyFromEnvironment}
+	transport := validateTransports[0]
 	if r.InsecureSkipTLS {
-		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit admin option
+		transport = validateTransports[1]
 	}
 	client := &http.Client{
 		Timeout:       20 * time.Second,
@@ -184,7 +195,7 @@ func Validate(ctx context.Context, r *Registry) error {
 	if host == "docker.io" || host == "index.docker.io" {
 		host = "registry-1.docker.io"
 	}
-	base := "https://" + host + "/v2/"
+	base := urlScheme + "://" + host + "/v2/"
 	resp, err := get(ctx, client, base, "", "")
 	if err != nil {
 		return fmt.Errorf("could not reach %s: %w", host, err)
@@ -211,7 +222,11 @@ func Validate(ctx context.Context, r *Registry) error {
 		// so as not to send the credential in plaintext wherever a foreign
 		// response says.
 		u, err := url.Parse(realm)
-		if err != nil || u.Scheme != "https" || u.Host == "" {
+		// A plain-HTTP registry (declared so by the admin) advertises an http
+		// realm; accepted only on the registry's own host, so a foreign
+		// answer still cannot send the credential in plaintext elsewhere.
+		plainOwn := urlScheme == "http" && u != nil && u.Scheme == "http" && u.Host == host
+		if err != nil || (u.Scheme != "https" && !plainOwn) || u.Host == "" {
 			return fmt.Errorf("invalid or non-https authentication realm: %q", realm)
 		}
 		q := u.Query()
@@ -238,6 +253,25 @@ func Validate(ctx context.Context, r *Registry) error {
 		return fmt.Errorf("the registry rejects the credential (HTTP %d)", resp.StatusCode)
 	}
 	return nil
+}
+
+// validateTransports: one shared transport per TLS mode, built once. A new
+// transport per check (every save, edit and connection test) left its idle
+// keep-alive connections, and their goroutines, open until each registry hung
+// up; shared ones reuse them and close them after IdleConnTimeout.
+var validateTransports = [2]*http.Transport{newValidateTransport(false), newValidateTransport(true)}
+
+func newValidateTransport(insecureSkipTLS bool) *http.Transport {
+	t := &http.Transport{
+		DialContext:         guardedDialer().DialContext,
+		Proxy:               http.ProxyFromEnvironment,
+		TLSHandshakeTimeout: 10 * time.Second,
+		IdleConnTimeout:     90 * time.Second,
+	}
+	if insecureSkipTLS {
+		t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit admin option
+	}
+	return t
 }
 
 // registryErrorMessage extracts the message from the known error formats
@@ -279,7 +313,7 @@ func guardedDialer() *net.Dialer {
 			if err != nil {
 				return err
 			}
-			if ip := net.ParseIP(host); ip != nil && netguard.IsMetadata(ip) {
+			if netguard.HostIsMetadata(host) {
 				return errors.New("the address is link-local (cloud metadata); not allowed")
 			}
 			return nil

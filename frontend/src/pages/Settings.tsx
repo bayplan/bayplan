@@ -7,6 +7,7 @@ import { OIDCSettingsCard } from '../components/settings/OIDCSettingsCard'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
 import { GitOpsSettingsCard } from '../components/settings/GitOpsSettingsCard'
 import { apiErrorText } from '../lib/errors'
+import { useConnectionTest } from '../components/ConnectionTest'
 import { useUrlState } from '../hooks/useUrlState'
 import { cn } from '../lib/cn'
 
@@ -232,12 +233,18 @@ function SMTPCard({ initial, onSaved }: { initial: settingsApi.SMTPSettings; onS
       setError(apiErrorText(err, t('settings.saveError')))
     },
   })
+  const [testTo, setTestTo] = useState('')
+  /** The form as the API takes it (shared by save and test). */
+  function payload(): settingsApi.SMTPSettingsPayload {
+    const { passwordSet: _unused, ...rest } = form
+    void _unused
+    return { ...rest, port: Number(rest.port) || 0, password: rest.password || undefined }
+  }
+  const test = useConnectionTest(() => settingsApi.testSMTP(payload(), testTo.trim()), JSON.stringify([form, testTo]), !form.host || !form.from)
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setSaved(false)
-    const { passwordSet: _unused, ...rest } = form
-    void _unused
-    mutation.mutate({ ...rest, port: Number(rest.port) || 0, password: rest.password || undefined })
+    mutation.mutate(payload())
   }
   return (
     <Card className="p-5">
@@ -265,11 +272,20 @@ function SMTPCard({ initial, onSaved }: { initial: settingsApi.SMTPSettings; onS
         </div>
         <Checkbox label={t('settings.smtp.startTLS')} checked={form.startTLS} onChange={(e) => set('startTLS', e.target.checked)} />
         <Checkbox label={t('settings.smtp.insecure')} checked={form.insecureSkipVerify} onChange={(e) => set('insecureSkipVerify', e.target.checked)} />
+        <Field label={t('connTest.smtpTo')} hint={t('connTest.smtpToHint')}>
+          {/* Not type="email": it sits inside the SMTP form, and the browser would
+              block Save over "Name <addr>", a valid recipient that is never saved. */}
+          <Input mono value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="admin@example.com" autoComplete="email" />
+        </Field>
         {error && <Alert tone="danger">{error}</Alert>}
         {saved && <Alert tone="success">{t('settings.saved')}</Alert>}
-        <Button type="submit" variant="primary" disabled={mutation.isPending}>
-          {t('settings.save')}
-        </Button>
+        {test.result}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="primary" disabled={mutation.isPending}>
+            {t('settings.save')}
+          </Button>
+          {test.button}
+        </div>
       </form>
     </Card>
   )

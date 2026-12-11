@@ -365,11 +365,25 @@ func (c *Client) ListImages(ctx context.Context) ([]Image, error) {
 	return out, nil
 }
 
+// hasTagOrDigest reports whether an image reference names a tag or a digest.
+// A colon before the last slash is a registry port (registry:5000/app).
+func hasTagOrDigest(ref string) bool {
+	if strings.Contains(ref, "@") {
+		return true
+	}
+	return strings.Contains(ref[strings.LastIndex(ref, "/")+1:], ":")
+}
+
 // PullImage downloads an image and waits for it to finish (the daemon emits
 // line-delimited JSON progress; it is consumed to the end and the last error,
 // if any, is returned).
 func (c *Client) PullImage(ctx context.Context, ref string) error {
 	q := url.Values{"fromImage": {ref}}
+	// Without a tag the Engine API pulls EVERY tag of the repository (the
+	// CLI always sends one): "nginx" means nginx:latest, as with docker pull.
+	if !hasTagOrDigest(ref) {
+		q.Set("tag", "latest")
+	}
 	resp, err := c.raw(ctx, http.MethodPost, "/images/create", q, nil)
 	if err != nil {
 		return err

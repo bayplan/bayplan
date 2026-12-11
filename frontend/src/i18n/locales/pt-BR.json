@@ -1642,5 +1642,13 @@
     "paletteInUse": "Tags em uso",
     "paletteHint": "Digite # para buscar por tag (ex.: #env=prod)",
     "paletteNoTags": "Nenhuma tag em uso corresponde"
+  },
+  "connTest": {
+    "test": "Testar conexão",
+    "testing": "Testando…",
+    "ok": "Conexão OK ({{ms}} ms)",
+    "failed": "A conexão falhou",
+    "smtpTo": "Enviar o e-mail de teste para",
+    "smtpToHint": "Vazio = seu próprio endereço. O teste não salva nada."
   }
 }

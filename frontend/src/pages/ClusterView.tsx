@@ -197,7 +197,24 @@ export function ClusterView() {
   // "New resource" only: viewing or editing the YAML of an existing resource is
   // the detail page (/clusters/:id/:kind/:ns/:name/yaml), not a drawer.
   const [yamlTarget, setYamlTarget] = useState<{ namespace?: string } | null>(null)
-  const [scaleDrafts, setScaleDrafts] = useState<Record<string, number>>({})
+  // Keyed by kind/namespace/name: a Deployment and a StatefulSet may share a
+  // name and must not share what was typed in their replicas inputs.
+  // Kept as typed (a string) so the input can be emptied while retyping.
+  const [scaleDrafts, setScaleDrafts] = useState<Record<string, string>>({})
+  // A draft is only meaningful while its row is on screen: switching tabs
+  // drops them (adjusting state during render, not in an effect, so the
+  // new tab never paints a stale value).
+  const [draftsTab, setDraftsTab] = useState(tab)
+  if (draftsTab !== tab) {
+    setDraftsTab(tab)
+    setScaleDrafts({})
+  }
+  const draftKey = (kind: resources.ScalableKind, ns: string, name: string) => `${kind}/${ns}/${name}`
+  const clearDraft = (kind: resources.ScalableKind, ns: string, name: string) =>
+    setScaleDrafts((prev) => {
+      const { [draftKey(kind, ns, name)]: _, ...rest } = prev
+      return rest
+    })
 
   // Connection state (travels with the cluster in /api/clusters). Without it, a
   // cluster that is down looks like an empty cluster: tables with 0 rows and
@@ -346,7 +363,11 @@ export function ClusterView() {
   const scaleMutation = useMutation({
     mutationFn: ({ kind, ns, name, replicas }: { kind: resources.ScalableKind; ns: string; name: string; replicas: number }) =>
       withFluxOverride((o) => resources.scaleWorkload(clusterId, kind, ns, name, replicas, o)),
-    onSuccess: invalidateTab,
+    onSuccess: (_res, { kind, ns, name }) => {
+      // Applied: the row shows the server's replicas again, not the draft.
+      clearDraft(kind, ns, name)
+      invalidateTab()
+    },
     onError: onActionError,
   })
 
@@ -396,7 +417,12 @@ export function ClusterView() {
   async function handleScale(kind: resources.ScalableKind, ns: string, name: string, replicas: number) {
     const message =
       replicas === 0 ? t('cluster.confirmScaleZero', { name }) : t('cluster.confirmScale', { name, replicas })
-    if (!(await confirm({ title: message, danger: true }))) return
+    if (!(await confirm({ title: message, danger: true }))) {
+      // Cancelled: the input goes back to the current replicas instead of
+      // keeping a value that was never applied.
+      clearDraft(kind, ns, name)
+      return
+    }
     setActionError(null)
     scaleMutation.mutate({ kind, ns, name, replicas })
   }
@@ -428,13 +454,18 @@ export function ClusterView() {
 
   // Replicas draft shared by Deployments and StatefulSets: the input lives in
   // the row and "Scale" applies whatever was typed.
-  const replicasDraft = (ns: string, name: string, current: number) => scaleDrafts[`${ns}/${name}`] ?? current
+  // An emptied input is "no draft", not 0: Number('') is 0 and "Scale" would
+  // have offered to scale to zero.
+  const replicasDraft = (kind: resources.ScalableKind, ns: string, name: string, current: number) => {
+    const draft = scaleDrafts[draftKey(kind, ns, name)]
+    return draft === undefined || draft === '' ? current : Number(draft)
+  }
   // Flux reverts a scale or a rollback of what it applies: the backend refuses
   // them to editors, and to admins too when the cluster's policy locks the
   // object (409), so the row does not offer them.
   const fluxLocked = (origin?: Origin) => isGuarded(origin) && !canForce(origin, isAdmin)
-  const replicasInput = (ns: string, name: string, current: number, origin?: Origin) => {
-    const key = `${ns}/${name}`
+  const replicasInput = (kind: resources.ScalableKind, ns: string, name: string, current: number, origin?: Origin) => {
+    const key = draftKey(kind, ns, name)
     const locked = fluxLocked(origin)
     return (
       <Input
@@ -443,7 +474,7 @@ export function ClusterView() {
         min={0}
         max={100}
         value={scaleDrafts[key] ?? current}
-        onChange={(e) => setScaleDrafts((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
+        onChange={(e) => setScaleDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
         disabled={!canWrite || locked}
         aria-label={t('cluster.columns.replicas')}
         className="h-8 w-16 px-2"
@@ -646,7 +677,7 @@ export function ClusterView() {
     {
       key: 'replicas',
       header: t('cluster.columns.replicas'),
-      render: (d) => replicasInput(d.namespace, d.name, d.replicas, d.origin),
+      render: (d) => replicasInput('deployments', d.namespace, d.name, d.replicas, d.origin),
     },
     {
       key: 'age',
@@ -673,7 +704,7 @@ export function ClusterView() {
       {canWrite && (
         <>
           {!fluxLocked(d.origin) && (
-            <MenuItem onSelect={() => void handleScale('deployments', d.namespace, d.name, replicasDraft(d.namespace, d.name, d.replicas))}>
+            <MenuItem onSelect={() => void handleScale('deployments', d.namespace, d.name, replicasDraft('deployments', d.namespace, d.name, d.replicas))}>
               <Scaling className={ICON} aria-hidden="true" />
               {t('cluster.scale')}
             </MenuItem>
@@ -723,7 +754,7 @@ export function ClusterView() {
     {
       key: 'replicas',
       header: t('cluster.columns.replicas'),
-      render: (s) => replicasInput(s.namespace, s.name, s.replicas, s.origin),
+      render: (s) => replicasInput('statefulsets', s.namespace, s.name, s.replicas, s.origin),
     },
     {
       key: 'age',
@@ -744,7 +775,7 @@ export function ClusterView() {
       {canWrite && (
         <>
           {!fluxLocked(s.origin) && (
-            <MenuItem onSelect={() => void handleScale('statefulsets', s.namespace, s.name, replicasDraft(s.namespace, s.name, s.replicas))}>
+            <MenuItem onSelect={() => void handleScale('statefulsets', s.namespace, s.name, replicasDraft('statefulsets', s.namespace, s.name, s.replicas))}>
               <Scaling className={ICON} aria-hidden="true" />
               {t('cluster.scale')}
             </MenuItem>

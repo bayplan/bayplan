@@ -39,6 +39,22 @@ components:
       scheme: bearer
       description: Personal API token (bpl_…), created under Profile → API tokens.
   schemas:
+    ConnTestResult:
+      type: object
+      description: 'Result of a "Test connection" route. A failure of the remote service is ok=false with its message
+        (HTTP 200); HTTP 400 only means the form is invalid. Nothing is saved.'
+      properties:
+        ok:
+          type: boolean
+        latencyMs:
+          type: integer
+        message:
+          type: string
+        error:
+          type: string
+        detail:
+          type: object
+          additionalProperties: true
     ClusterInput:
       type: object
       properties:
@@ -904,6 +920,236 @@ paths:
         schema:
           type: string
         description: Comma-separated list; empty = all.
+  /api/settings/smtp/test:
+    post:
+      tags:
+      - Instance
+      summary: 'Send a test email with the given SMTP settings'
+      description: 'Global admin. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token. A blank secret together with "id" uses the stored one.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Same fields as PUT /api/settings/smtp plus to (empty = your own email).
+      responses:
+        '200':
+          description: Test run (see ok)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnTestResult'
+        '400':
+          description: Invalid form
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+  /api/settings/oidc/test:
+    post:
+      tags:
+      - Instance
+      summary: 'Check OIDC discovery and the client id/secret'
+      description: 'Global admin. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token. A blank secret together with "id" uses the stored one.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Same fields as PUT /api/settings/oidc.
+      responses:
+        '200':
+          description: Test run (see ok)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnTestResult'
+        '400':
+          description: Invalid form
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+  /api/notifications/channels/test:
+    post:
+      tags:
+      - Notifications
+      summary: 'Send a test message through an unsaved channel'
+      description: 'Global admin. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token. A blank secret together with "id" uses the stored one.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Same fields as a channel create/edit plus optional id. Not recorded in the delivery history.
+      responses:
+        '200':
+          description: Test run (see ok)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnTestResult'
+        '400':
+          description: Invalid form
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+  /api/backup/targets/test:
+    post:
+      tags:
+      - Backups
+      summary: 'Check bucket access and write permission without creating the bucket'
+      description: 'Global admin. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token. A blank secret together with "id" uses the stored one.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Same fields as a target create/edit plus optional id.
+      responses:
+        '200':
+          description: Test run (see ok)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnTestResult'
+        '400':
+          description: Invalid form
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+  /api/registries/test:
+    post:
+      tags:
+      - Registries
+      summary: 'Check a registry credential'
+      description: 'Global admin. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token. A blank secret together with "id" uses the stored one.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Same fields as a registry create/edit plus optional id.
+      responses:
+        '200':
+          description: Test run (see ok)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnTestResult'
+        '400':
+          description: Invalid form
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+  /api/cloud/credentials/test:
+    post:
+      tags:
+      - Cloud
+      summary: 'Check a cloud credential against the provider (detail.identity)'
+      description: 'Global admin. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token. A blank secret together with "id" uses the stored one.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Same fields as a credential create/edit plus optional id.
+      responses:
+        '200':
+          description: Test run (see ok)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnTestResult'
+        '400':
+          description: Invalid form
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+  /api/helm/repos/test:
+    post:
+      tags:
+      - Helm
+      summary: 'Download index.yaml or log in to the OCI registry'
+      description: 'Global admin. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token. A blank secret together with "id" uses the stored one.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: url, username, password, insecureSkipTLS.
+      responses:
+        '200':
+          description: Test run (see ok)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnTestResult'
+        '400':
+          description: Invalid form
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+  /api/clusters/{id}/gitops/test:
+    post:
+      tags:
+      - GitOps
+      summary: 'List the repo refs and check the branch (no clone, no apply)'
+      description: 'Editor role or higher on cluster {id}. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token. A blank secret together with "id" uses the stored one.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: repoUrl, branch, username, token, authType, sshKnownHosts.
+      responses:
+        '200':
+          description: Test run (see ok)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnTestResult'
+        '400':
+          description: Invalid form
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
   /api/fleet/attention:
     get:
       tags:

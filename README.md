@@ -179,6 +179,10 @@ air-gapped installs, backups and upgrades:
   updates every copy (`/admin/registries` and the cluster's Registries tab).
 - **Real consumption** of CPU and memory (metrics-server, optional) per cluster, node and pod,
   next to what is reserved; without metrics-server the panel says so instead of painting zeros.
+- **Test connection** in every form that connects to an external service (SMTP, OIDC SSO,
+  notification channels, S3 targets, image registries, cloud credentials, Helm repos and GitOps
+  sources): tests the typed values before saving, without side effects (no bucket is created,
+  nothing is applied to the cluster), and it is audited.
 - **Notifications**: rules over the detected problems (CrashLoopBackOff, stuck rollouts,
   NotReady nodes, disconnected cluster…) to Slack, Teams, webhook or email, with minimum
   duration, cooldown and resolution notice (`/admin/notifications`).

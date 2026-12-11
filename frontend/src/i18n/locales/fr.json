@@ -1642,5 +1642,13 @@
     "paletteInUse": "Étiquettes utilisées",
     "paletteHint": "Tapez # pour rechercher par étiquette (ex. #env=prod)",
     "paletteNoTags": "Aucune étiquette utilisée ne correspond"
+  },
+  "connTest": {
+    "test": "Tester la connexion",
+    "testing": "Test en cours…",
+    "ok": "Connexion OK ({{ms}} ms)",
+    "failed": "Échec de la connexion",
+    "smtpTo": "Envoyer l'e-mail de test à",
+    "smtpToHint": "Vide = votre propre adresse. Le test n'enregistre rien."
   }
 }

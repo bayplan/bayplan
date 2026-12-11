@@ -1642,5 +1642,13 @@
     "paletteInUse": "Etiquetes en ús",
     "paletteHint": "Escriu # per cercar per etiqueta (p. ex. #env=prod)",
     "paletteNoTags": "Cap etiqueta en ús no coincideix"
+  },
+  "connTest": {
+    "test": "Prova la connexió",
+    "testing": "S'està provant…",
+    "ok": "Connexió correcta ({{ms}} ms)",
+    "failed": "La connexió ha fallat",
+    "smtpTo": "Envia el correu de prova a",
+    "smtpToHint": "Buit = la teva adreça. Provar no desa res."
   }
 }

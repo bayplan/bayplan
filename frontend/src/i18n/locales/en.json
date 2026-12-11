@@ -1642,5 +1642,13 @@
     "paletteInUse": "Tags in use",
     "paletteHint": "Type # to search by tag (e.g. #env=prod)",
     "paletteNoTags": "No tags in use match"
+  },
+  "connTest": {
+    "test": "Test connection",
+    "testing": "Testing…",
+    "ok": "Connection OK ({{ms}} ms)",
+    "failed": "Connection failed",
+    "smtpTo": "Send the test email to",
+    "smtpToHint": "Empty = your own email address. Nothing is saved when testing."
   }
 }

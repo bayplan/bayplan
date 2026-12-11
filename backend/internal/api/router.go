@@ -219,6 +219,7 @@ func NewRouter(d Deps) http.Handler {
 	if d.Cloud != nil {
 		mux.Handle("GET /api/cloud/credentials", requireAdmin(d.Cloud.List))
 		mux.Handle("POST /api/cloud/credentials", requireAdminMutation(d.Cloud.Create))
+		mux.Handle("POST /api/cloud/credentials/test", requireAdminMutation(d.Cloud.Test))
 		mux.Handle("PATCH /api/cloud/credentials/{id}", requireAdminMutation(d.Cloud.Update))
 		mux.Handle("DELETE /api/cloud/credentials/{id}", requireAdminMutation(d.Cloud.Delete))
 		mux.Handle("GET /api/cloud/credentials/{id}/clusters", requireAdmin(d.Cloud.Discover))
@@ -355,6 +356,7 @@ func NewRouter(d Deps) http.Handler {
 	if d.Helm != nil {
 		mux.Handle("GET /api/helm/repos", requireSession(http.HandlerFunc(d.Helm.ListRepos)))
 		mux.Handle("POST /api/helm/repos", requireAdminMutation(d.Helm.CreateRepo))
+		mux.Handle("POST /api/helm/repos/test", requireAdminMutation(d.Helm.TestRepo))
 		mux.Handle("DELETE /api/helm/repos/{id}", requireAdminMutation(d.Helm.DeleteRepo))
 		mux.Handle("GET /api/helm/repos/{repoId}/charts", requireSession(http.HandlerFunc(d.Helm.SearchCharts)))
 		mux.Handle("GET /api/helm/repos/{repoId}/charts/{chart}", requireSession(http.HandlerFunc(d.Helm.ChartInfo)))
@@ -370,6 +372,7 @@ func NewRouter(d Deps) http.Handler {
 	if d.GitOps != nil {
 		mux.Handle("GET /api/clusters/{id}/gitops", requireClusterRead(d.GitOps.List))
 		mux.Handle("POST /api/clusters/{id}/gitops", requireClusterEditorMutation(d.GitOps.Create))
+		mux.Handle("POST /api/clusters/{id}/gitops/test", requireClusterEditorMutation(d.GitOps.Test))
 		mux.Handle("PATCH /api/clusters/{id}/gitops/{sid}", requireClusterEditorMutation(d.GitOps.SetEnabled))
 		mux.Handle("GET /api/clusters/{id}/gitops/{sid}/syncs", requireClusterRead(d.GitOps.History))
 		mux.Handle("GET /api/clusters/{id}/gitops/{sid}/resources", requireClusterRead(d.GitOps.Resources))
@@ -417,6 +420,7 @@ func NewRouter(d Deps) http.Handler {
 	if d.Registries != nil {
 		mux.Handle("GET /api/registries", requireSession(http.HandlerFunc(d.Registries.List)))
 		mux.Handle("POST /api/registries", requireAdminMutation(d.Registries.Create))
+		mux.Handle("POST /api/registries/test", requireAdminMutation(d.Registries.Test))
 		mux.Handle("PATCH /api/registries/{id}", requireAdminMutation(d.Registries.Update))
 		mux.Handle("DELETE /api/registries/{id}", requireAdminMutation(d.Registries.Delete))
 		mux.Handle("GET /api/clusters/{id}/registries", requireClusterRead(d.Registries.ListBindings))
@@ -438,6 +442,7 @@ func NewRouter(d Deps) http.Handler {
 			mux.Handle("GET /api/admin/server-backup/download", requireAdmin(d.Backups.DownloadServerBackup))
 		}
 		mux.Handle("POST /api/backup/targets", requireAdminMutation(d.Backups.CreateTarget))
+		mux.Handle("POST /api/backup/targets/test", requireAdminMutation(d.Backups.TestTarget))
 		mux.Handle("PATCH /api/backup/targets/{id}", requireAdminMutation(d.Backups.UpdateTarget))
 		mux.Handle("DELETE /api/backup/targets/{id}", requireAdminMutation(d.Backups.DeleteTarget))
 		mux.Handle("GET /api/clusters/{id}/backups", requireClusterExec(d.Backups.ListSchedules))
@@ -467,6 +472,7 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("PATCH /api/notifications/channels/{id}", requireAdminMutation(d.Notify.UpdateChannel))
 		mux.Handle("DELETE /api/notifications/channels/{id}", requireAdminMutation(d.Notify.DeleteChannel))
 		mux.Handle("POST /api/notifications/channels/{id}/test", requireAdminMutation(d.Notify.TestChannel))
+		mux.Handle("POST /api/notifications/channels/test", requireAdminMutation(d.Notify.TestChannelDraft))
 		mux.Handle("GET /api/notifications/rules", requireAdmin(d.Notify.ListRules))
 		mux.Handle("POST /api/notifications/rules", requireAdminMutation(d.Notify.CreateRule))
 		mux.Handle("PATCH /api/notifications/rules/{id}", requireAdminMutation(d.Notify.UpdateRule))
@@ -484,6 +490,8 @@ func NewRouter(d Deps) http.Handler {
 	aiHandler := &AIHandler{ResourceHandler: resourceHandler, Client: ai.NewClient()}
 	mux.Handle("GET /api/ai/status", requireSession(http.HandlerFunc(aiHandler.Status)))
 	mux.Handle("POST /api/settings/ai/test", requireAdminMutation(aiHandler.Test))
+	mux.Handle("POST /api/settings/smtp/test", requireAdminMutation(settingsHandler.TestSMTP))
+	mux.Handle("POST /api/settings/oidc/test", requireAdminMutation(d.OIDC.TestSettings))
 	// The assistant is not tied to one cluster: the gate inside checks the
 	// AI minimum role per cluster as the model touches them.
 	mux.Handle("POST /api/assistant/chat", requireSession(auditDenied(middleware.RequireCSRF(http.HandlerFunc(aiHandler.Assistant)))))

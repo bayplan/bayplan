@@ -178,6 +178,55 @@ func (h *CloudHandler) Update(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toCloudResponse(*cred))
 }
 
+// Test: POST /api/cloud/credentials/test {...credential, id?}. Checks the
+// credential against the provider with the form's values and returns the
+// identity it authenticates as, without saving. See conntest.go.
+func (h *CloudHandler) Test(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		cloudCredentialInput
+		ID int64 `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	cred := &cloud.Credential{Name: "test", Provider: in.Provider}
+	if in.ID > 0 {
+		saved, err := h.Cloud.Store.Get(r.Context(), in.ID)
+		if errors.Is(err, cloud.ErrNotFound) {
+			http.Error(w, "credential not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			h.Logger.Error("cloud.test: load failed", "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		cred = saved
+	} else if in.Config == nil || in.Secret == nil {
+		http.Error(w, "provider, config and secret are required", http.StatusBadRequest)
+		return
+	}
+	if in.Config != nil {
+		cred.Config = *in.Config
+	}
+	if in.secretGiven() {
+		cred.Secret = *in.Secret
+	}
+	if err := cred.Validate(true); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respondConnTest(w, r, h.DB, h.Logger, "cloud_credential.test",
+		map[string]any{"provider": cred.Provider}, 35*time.Second,
+		func(ctx context.Context) (string, map[string]any, error) {
+			if err := h.validate(ctx, cred); err != nil {
+				return "", nil, err
+			}
+			return cred.Config.Identity, map[string]any{"identity": cred.Config.Identity}, nil
+		})
+}
+
 func (h *CloudHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {

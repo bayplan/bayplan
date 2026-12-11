@@ -15,6 +15,91 @@ All published versions are listed here. The format follows
   API routes under `/api/tags` and `/api/clusters/{id}/…/tags`; read-only MCP tools `find_by_tag`
   and `list_tags`. Tags of objects deleted outside Bayplan are removed after 7 days.
   Pods are not tagged themselves: they show, and can be filtered by, the tags of their workload.
+- Chart: `extraEnv` adds environment variables to the server (air-gapped Trivy databases, an
+  egress proxy).
+- "Test connection" in every form that connects to an external service: SMTP and OIDC (Settings),
+  notification channels, S3 backup targets, image registries, cloud credentials, Helm repos and
+  GitOps sources. It tests the typed values before saving (a blank secret reuses the stored one,
+  only against the saved destination), has no side effects (no bucket created, nothing cloned or
+  applied) and every run is audited as `<integration>.test`. OIDC also checks the client secret.
+
+### Changed
+
+- Admin and integration pages (users, SSO groups, clusters, Helm repos, cloud credentials, image
+  registries, backup targets, notifications, extensions) and the per-cluster GitOps sources,
+  registries and backups: the fixed "add" form in a side column is replaced by a "+ Add" button in
+  the header that opens it in a centered window; tables get the full width and edit forms are
+  centered too. Users get a "Grant role" action per row.
+- "Add cluster" on the dashboard opens the add window right there (form, then the agent or cloud
+  step) instead of sending the admin to the cluster list first.
+
+### Fixed
+
+- Escape on a confirmation opened from a dialog cancels only the confirmation, not the dialog too.
+- YAML editor: the "applied" success message is shown after an apply, and a dry-run result is
+  tied to the text that was validated, not to edits typed while it was running.
+- Scale: the replicas typed for a Deployment no longer show up in a StatefulSet with the same
+  name, are dropped after scaling, cancelling or switching tabs, and an emptied input no longer
+  means 0 replicas.
+- Logs: a followed stream keeps the last 5000 messages and appends them in batches, so a long
+  session no longer slows the page down or runs it out of memory.
+- Logs and terminal: switching container or shell no longer shows the new session as
+  disconnected when the previous one finishes closing.
+- Audit: actions that keep running after the tab is closed (Flux install, GitOps sync, restore)
+  no longer lose their audit entry; the audit CSV export marks a file cut short by a read error
+  and audits it as a failure.
+- Notifications: one channel that cannot be decrypted no longer silences every other channel,
+  and a failure loading the channels no longer marks the alert as sent; editing a rule with a
+  cluster that does not exist answers 400 instead of 500.
+- Needs attention: pods that stop being ready and StatefulSet/DaemonSet rollouts count their
+  grace (and the notification minimum duration) from when the problem began, not from the
+  object's creation, so a rollout of an old object no longer fires at once.
+- Logs: a multi-byte character split between two reads, or invalid bytes in the output, no
+  longer cut the live log stream; a pod terminal no longer leaves a goroutine blocked after the
+  session ends.
+- Backups: a restore keeps applying if the tab is closed; "run now" answers 409 only when a
+  backup is already running; creating or editing a target or schedule, and binding or syncing a
+  registry, no longer crash when the row disappears meanwhile.
+- Clusters: a user with two roles on the same cluster no longer sees it twice in the list.
+- Role assignments and group mappings store the cluster id canonically ("07" granted nothing).
+- User preferences have a cap on the size of the whole stored document.
+- YAML apply rejects documents with only `metadata.generateName` with a clear message.
+- Flux: deleting an object while Flux is being removed no longer crashes the request.
+- AI Explain: a workload's pods and events are found by owner, so "api" no longer picks the pods
+  of "api-gateway".
+- Costs: the billable amount takes max(requests, used) per pod, as documented, instead of on
+  the namespace totals.
+- Chart: the Let's Encrypt Issuer without `ingress.className` rendered an empty HTTP-01 solver,
+  which cert-manager rejects.
+- Releases: the chart is published only after the images; the images reuse the scan's package
+  date; the weekly scan no longer reports "clean" when an image could not be scanned, nor stops
+  before writing the report when a version lookup fails.
+- A cluster backup no longer includes the protected namespace's Namespace object, which made a
+  full restore fail.
+
+### Security
+
+- Helm install, upgrade, rollback and uninstall refuse the protected namespace (the panel's own,
+  or the agent's), like every other write; so do the credentials Secret of a Flux form and a
+  manifest without `metadata.namespace` when the panel runs in `default`.
+- The in-panel assistant no longer names to the AI provider clusters where the AI is not allowed,
+  and a padded kind (`"secrets "`) no longer gets past its refusal to read Secrets and ConfigMaps.
+- HTTP metrics: unknown request methods share one `OTHER` label instead of creating a new series
+  per value, from unauthenticated requests.
+- `/readyz` no longer returns the database driver's error text (user, database, host).
+- Changing the password fails visibly when other sessions and API tokens could not be revoked.
+- Docker hosts: pulling an image without a tag pulls `latest`, not every tag of the repository.
+- Helm chart downloads (install, upgrade, chart view) and every OCI Helm request now refuse cloud
+  metadata addresses and have timeouts, like the index fetch already did; a literal metadata
+  address in a repository URL is rejected on save.
+- OCI Helm repositories no longer share a login per host: each uses only its own credentials, so a
+  repository without credentials on the same host no longer reuses another one's account, and
+  nothing is left behind when a repository is deleted.
+- Editing an image registry: changing the server or turning TLS verification off now requires
+  typing the password again, instead of sending the stored one to the new host and its pull
+  Secrets.
+- Go 1.27.5 (GO-2026-7052, HTTP/2) and `golang.org/x/net` 0.64.0 (GO-2026-7051, IDNA); Trivy 0.77.0
+  in the image (CVE-2026-116591 in its zstd dependency).
 
 ## [0.2.0] - 2026-12-02
 

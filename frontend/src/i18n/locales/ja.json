@@ -1642,5 +1642,13 @@
     "paletteInUse": "使用中のタグ",
     "paletteHint": "# を入力してタグで検索 (例: #env=prod)",
     "paletteNoTags": "一致する使用中のタグはありません"
+  },
+  "connTest": {
+    "test": "接続をテスト",
+    "testing": "テスト中…",
+    "ok": "接続 OK（{{ms}} ms）",
+    "failed": "接続に失敗しました",
+    "smtpTo": "テストメールの送信先",
+    "smtpToHint": "空欄 = 自分のアドレス。テストでは何も保存されません。"
   }
 }

@@ -278,7 +278,11 @@ func (c *call) cluster(args map[string]any) (clusterRef, error) {
 			}
 			return cl, nil
 		}
-		names = append(names, fmt.Sprintf("%d (%s)", cl.ID, cl.Name))
+		// The list in the error goes to the model too: only clusters the
+		// gate lets it see, like list_clusters.
+		if c.gate == nil || c.gate.Allow(cl.ID, "") == nil {
+			names = append(names, fmt.Sprintf("%d (%s)", cl.ID, cl.Name))
+		}
 	}
 	return clusterRef{}, toolErr("cluster %q not found among the ones you can access: %s", want, strings.Join(names, ", "))
 }
@@ -364,6 +368,14 @@ func (s *Server) toolset() []tool {
 				keep := []string{"id", "displayName", "description", "kind", "connector", "enabled", "status"}
 				out := make([]map[string]any, 0, len(clusters))
 				for _, cl := range clusters {
+					// The in-panel assistant's gate: a cluster where the AI is
+					// not allowed is not even named to the model.
+					if c.gate != nil {
+						id, _ := cl["id"].(float64)
+						if c.gate.Allow(int64(id), "") != nil {
+							continue
+						}
+					}
 					row := map[string]any{}
 					for _, k := range keep {
 						if v, ok := cl[k]; ok {
