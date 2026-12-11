@@ -2,8 +2,8 @@ apiVersion: v2
 name: bayplan
 description: Lightweight, self-hosted multi-cluster Kubernetes management. One binary (Go + React) plus Postgres.
 type: application
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.3.0
+appVersion: "0.3.0"
 keywords: [kubernetes, multi-cluster, dashboard, helm, gitops]
 home: https://github.com/bayplan/bayplan
 sources:
@@ -22,32 +22,34 @@ annotations:
   artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
     - name: bayplan
-      image: ghcr.io/bayplan/bayplan:0.2.0
+      image: ghcr.io/bayplan/bayplan:0.3.0
     - name: bayplan-agent
-      image: ghcr.io/bayplan/bayplan-agent:0.2.0
+      image: ghcr.io/bayplan/bayplan-agent:0.3.0
     - name: postgres
       image: docker.io/library/postgres:18.7-alpine3.25
   artifacthub.io/changes: |
     - kind: added
-      description: "Flux: install, upgrade and uninstall Flux v2.7.5 from the Flux view, and create, edit and delete GitRepositories, OCIRepositories, HelmRepositories, Kustomizations and HelmReleases from forms (cluster-admin identity required)."
+      description: "Tags (key or key=value) on clusters and Kubernetes objects, stored in Bayplan: filters in every list, a global tag search (also # in Ctrl+K), pods inherit their workload's tags; API and read-only MCP tools."
     - kind: added
-      description: "Flux-aware panel: the origin of every object, a Flux view with reconcile and suspend/resume, and writes that Flux would revert refused for editors (admins can override, audited)."
+      description: "\"Test connection\" in every form that reaches an external service: clusters, Helm repos, image registries, GitOps sources, S3 backup targets, notification channels, SMTP, OIDC and the AI provider."
     - kind: added
-      description: "GitOps: sync history, drift check (\"Check for changes\"), manual sync mode, pinning a tag or a commit, commit status in the git host, and editing a source in place."
-    - kind: added
-      description: "GitOps: deleting a source can also delete what it applied, with the prune rules."
-    - kind: added
-      description: "Notifications for failing GitOps sources and Flux objects."
+      description: "Chart: extraEnv for server environment variables (air-gapped Trivy databases, an egress proxy)."
     - kind: changed
-      description: "GitOps prune only deletes what the source applied (server-side inventory and tracking annotation) and keeps Namespaces, PVCs and PVs unless marked bayplan.io/prune: enabled."
+      description: "User menu with account, administration, help and the server version; add and edit forms open as centered windows from a \"+ Add\" button, and \"Add cluster\" opens in place on the dashboard."
+    - kind: changed
+      description: "Alpine 3.25 in every image, kubectl 1.37.4, Go 1.27.5, Helm SDK 3.22.2, Kubernetes client 0.37.4 and updated frontend libraries."
     - kind: fixed
-      description: "GitOps: manifests are applied in dependency order and a custom resource can come with its CRD; a broken YAML file no longer lets the prune delete its objects."
+      description: "Key rotation and restores: settings saved after a re-encryption, all-in-one restores with rotated keys and backups of a TLS database work; configuration backups keep the target each run went to."
     - kind: fixed
-      description: "GitOps: a paused source no longer syncs on webhooks or a queued sync; a failed source delete keeps its schedule."
+      description: "Chart: the Let's Encrypt issuer without ingress.className is accepted by cert-manager."
+    - kind: fixed
+      description: "Log streams survive multi-byte characters and stay bounded; rollouts respect the attention grace periods; audit rows are kept when the tab closes."
     - kind: security
-      description: "Images: Alpine packages refreshed at least daily at build time, which brings openssl 3.5.10-r0 (CVE-2026-107494)."
+      description: "Helm releases and Flux credentials can no longer be written into the panel's or the agent's protected namespace."
     - kind: security
-      description: "YAML editor: only a cluster admin can set the GitOps source label or tracking annotation."
+      description: "Cloud metadata addresses are refused on every outbound request, Helm chart downloads and behind an egress proxy included; a stored secret is never reused against a new destination on test or save."
+    - kind: security
+      description: "Go 1.27.5 and golang.org/x/net 0.64.0 (GO-2026-7052, GO-2026-7051); Trivy 0.77.0 in the image."
   artifacthub.io/links: |
     - name: Website
       url: https://bayplan.io

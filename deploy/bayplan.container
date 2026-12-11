@@ -5,7 +5,7 @@ Requires=bayplan-db.service
 
 [Container]
 # `latest` is always the last published release (never main). In production pin
-# a version (ghcr.io/bayplan/bayplan:0.2 follows the 0.2.x patches) and change
+# a version (ghcr.io/bayplan/bayplan:0.3 follows the 0.3.x patches) and change
 # it on purpose: migrations only go forward. With AutoUpdate=registry,
 # `podman auto-update` (systemd timer podman-auto-update.timer) pulls a new
 # digest of that tag and restarts the unit.
