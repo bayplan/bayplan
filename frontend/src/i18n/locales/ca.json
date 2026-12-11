@@ -1294,7 +1294,6 @@
     "order": "Ordre",
     "add": "Afegir enllaç",
     "editTitle": "Editar enllaç",
-    "new": "Nou",
     "empty": "No hi ha extensions configurades.",
     "confirmDelete": "Esborrar l'enllaç \"{{name}}\"?",
     "error": "No s'ha pogut desar l'extensió",
@@ -1604,5 +1603,13 @@
     "deleteSourceIntro": "Les Kustomizations i HelmReleases que fan servir aquest origen deixen d'actualitzar-se.",
     "deleteSecret": "Esborrar també el seu Secret de credencials",
     "deleteSecretHint": "Només si el va crear Bayplan per a aquest origen."
+  },
+  "connTest": {
+    "test": "Prova la connexió",
+    "testing": "S'està provant…",
+    "ok": "Connexió correcta ({{ms}} ms)",
+    "failed": "La connexió ha fallat",
+    "smtpTo": "Envia el correu de prova a",
+    "smtpToHint": "Buit = la teva adreça. Provar no desa res."
   }
 }

@@ -821,6 +821,52 @@ list without having to look at it; for alerts on metrics there is Alertmanager.
   array is rebuilt). The delivery history stores denormalized names, is pruned to 30 days at
   startup and is **not** audit; actions on channels/rules are audited.
 
+### Connection tests (`api/conntest.go`)
+
+Every form that configures an external service has **Test connection**: SMTP and OIDC (Settings),
+notification channels, S3 backup targets, image registries, cloud credentials, Helm repos and
+GitOps sources (the AI provider has its own older test of the saved config). One contract,
+`respondConnTest`:
+
+- **The form is tested, not only what is saved**: a typo is caught before saving. Each route
+  takes the same body as create/edit plus an optional `id`; with it the input is applied over the
+  stored row with the **same merge as the edit** (`applyChannelInput`, `smtpFromInput`,
+  `targetInput.applyTo`…), so a blank secret means "the stored one" in both. **The stored secret
+  is only reused against the saved destination** (SMTP host/port/TLS, OIDC issuer, registry
+  server, S3 endpoint and region, channel URL for a stored header) and never with a TLS check the
+  saved item does not skip, nor a channel's header value under another header name: otherwise the route answers 400 asking for the secret
+  again (`storedSecretElsewhere`), because a test saves nothing and would hand a write-only
+  secret to any host typed in the form. Editing an image registry follows the same rule
+  (`reusesStoredPasswordElsewhere`): changing the server or turning TLS verification off with a
+  blank password is a 400, since the edit would validate against the new host and push the stored
+  password into its pull Secrets.
+- **A remote failure is the result, not an HTTP error**: 200 with `ok:false` and the service's
+  own (redacted) message; 400 only for an invalid form, validated exactly like saving. A timeout
+  is reworded ("no answer within …") because "context deadline exceeded" tells an admin nothing.
+- **No side effects beyond proving access**: S3 uses `backup.Probe` (HeadBucket + put/delete of
+  the probe object) and does **not** create a missing bucket, unlike `Validate` on save; GitOps
+  lists the remote refs (`Reconciler.Probe`, like `git ls-remote`) and never clones nor applies,
+  unlike Sync — it confirms a branch or tag; a pinned commit cannot be confirmed by ls-remote, so
+  only the access is checked and the commit is verified on the first sync. Editing a source, a
+  blank credential is reused only for the same repository (`ReusesStoredSecretElsewhere`, the rule
+  of `Reconciler.Update`); a draft notification channel (`ID 0`) is not written to the delivery history.
+- **OIDC checks the client secret too**, which discovery on save cannot: `oidc.CheckClient`
+  exchanges an authorization code that cannot exist. Providers authenticate the client before the
+  code, so `invalid_grant` means id+secret accepted and `invalid_client` means rejected
+  (`classifyProbeExchange`, unit tested); any other code is reported as "not confirmed" —
+  `invalid_request` included, since some providers check redirect_uri or PKCE before the client.
+  Both credential styles are tried (header and body: with auto-detection oauth2 returns the body
+  retry's error, and a basic-only provider looked rejected), and an `invalid_grant` is only
+  trusted if a **control exchange** with a secret that cannot be right is rejected as a client:
+  a provider that judges the code first answers `invalid_grant` to both, which is "not confirmed".
+  Not confirmed is a failed test (`ok:false`), never a green result.
+- **OCI Helm repos** have no index: they are tested with the Distribution API login handshake that
+  image registries use (`registries.Validate`), not with `helm registry login`, which would write
+  the credential to disk.
+- **Audited** as `<integration>.test` with success *or* failure, destination and error, never a
+  secret (the per-row channel test used to audit only successes). Permissions are those of the
+  integration's create route.
+
 ### Docker/Podman environments (`internal/dockerenv`, kind=docker)
 
 A Docker host is just another row in `clusters` with `kind='docker'` (migration `0016`), always
@@ -888,9 +934,21 @@ except the repositories (`helm_repos`, migration `0012`, password encrypted with
 Each HTTP repo's index is cached 10 min in memory and downloaded charts in `$TMPDIR/bayplan-helm`
 (like `bayplan-gitops` and `bayplan-trivy`, created through `privdir.Ensure`, which refuses a directory
 or symlink another user planted in a shared `/tmp`) (archives older than 7 days are pruned at startup and every 6 h; chart
-names are validated by `helm.ValidateChartName` before reaching `LocateChart`, which prefers a local path over the repo)
+names are validated by `helm.ValidateChartName`)
 (the container is read-only except `/tmp`). OCI repos have no index: the chart is named by
 reference and the versions are the registry's tags.
+Every Helm fetch (index, chart archive, OCI tags and pulls) goes through `guardedTransports`
+(one per TLS mode, shared, dialer with `netguard.Control`, TLS handshake / response header / idle
+timeouts): charts are downloaded with `downloader.ChartDownloader` + `guardedProviders`, **not**
+`ChartPathOptions.LocateChart`, which always uses `getter.All` (Helm's unguarded default getter)
+and prefers a local path over the repo. The OCI client gets an `http.Client` on the same
+transports, with the caller's context put on every request (`ctxTransport`: Helm's registry
+client sends `context.Background()`), which is the overall deadline. OCI credentials are **never
+logged in**: `helm registry login` stores them per host in a shared `registry.json`, so a repo
+without credentials on the same host reused another repo's account and deleting a repo left the
+login behind; each client carries its repo's credential in memory (`auth.StaticCredential` for the
+repo's host) and the old shared file is removed at startup. A literal metadata address in a repo
+URL is rejected on save (`parseRepoForm`).
 
 ### Lightweight GitOps (`internal/gitops`)
 
@@ -1420,6 +1478,11 @@ There are **two sources** of entries, deliberately redundant:
   adding a resource type, it goes in the sidebar; tabs are **not** reintroduced inside
   `ClusterView`, which would duplicate the same navigation in two places to keep in sync
   (`ui/Tabs` is still there for sub-tabs within a view).
+- **Create and edit forms open in a centered `Modal`** (`variant="center"`), from a primary
+  "+ Add…" button in the `PageHeader` actions (or the tab's `Toolbar` when tabs share a header);
+  the table keeps the full width. The form's error is shown inside the modal (a page-level alert
+  would be behind the overlay). Side drawers are for detail, logs and YAML, not for forms. A fixed
+  form in a side column is not reintroduced: it took 40% of the width even when unused.
 - **The namespace filter is multi-valued and does NOT classify namespaces.** It travels as a
   comma-separated list (`?ns=a,b` in the UI, `?namespace=a,b` in the API; helpers in
   `lib/namespaces.ts`, `parseNamespaces` in `api/resources.go`). The comma is safe because a name

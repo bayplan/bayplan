@@ -1,4 +1,5 @@
 import { api } from '../lib/api'
+import type { ConnTestResult } from './conntest'
 
 /** Private image registry (platform). The password never comes back. */
 export interface ImageRegistry {
@@ -50,6 +51,11 @@ export function createRegistry(payload: RegistryPayload) {
 export function updateRegistry(id: number, payload: RegistryPayload) {
   return api.patch<ImageRegistry>(`/registries/${id}`, payload).then((r) => r.data)
 }
+/** Checks the credential against the registry with the form's values. */
+export function testRegistry(payload: RegistryPayload, id?: number) {
+  return api.post<ConnTestResult>('/registries/test', { ...payload, id }, { timeout: 35_000 }).then((r) => r.data)
+}
+
 export function deleteRegistry(id: number) {
   return api.delete<{ secretsRemoved: number; secretsFailed: number }>(`/registries/${id}`).then((r) => r.data)
 }
