@@ -6,6 +6,19 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Chart: `extraEnv` adds environment variables to the server (air-gapped Trivy databases, an
+  egress proxy).
+
+### Fixed
+
+- Chart: the Let's Encrypt Issuer without `ingress.className` rendered an empty HTTP-01 solver,
+  which cert-manager rejects.
+- Releases: the chart is published only after the images; the images reuse the scan's package
+  date; the weekly scan no longer reports "clean" when an image could not be scanned, nor stops
+  before writing the report when a version lookup fails.
+
 ## [0.2.0] - 2026-12-02
 
 ### Upgrading
