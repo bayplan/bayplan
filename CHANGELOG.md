@@ -28,6 +28,16 @@ All published versions are listed here. The format follows
 
 ### Fixed
 
+- Escape on a confirmation opened from a dialog cancels only the confirmation, not the dialog too.
+- YAML editor: the "applied" success message is shown after an apply, and a dry-run result is
+  tied to the text that was validated, not to edits typed while it was running.
+- Scale: the replicas typed for a Deployment no longer show up in a StatefulSet with the same
+  name, are dropped after scaling, cancelling or switching tabs, and an emptied input no longer
+  means 0 replicas.
+- Logs: a followed stream keeps the last 5000 messages and appends them in batches, so a long
+  session no longer slows the page down or runs it out of memory.
+- Logs and terminal: switching container or shell no longer shows the new session as
+  disconnected when the previous one finishes closing.
 - Audit: actions that keep running after the tab is closed (Flux install, GitOps sync, restore)
   no longer lose their audit entry; the audit CSV export marks a file cut short by a read error
   and audits it as a failure.
