@@ -1606,6 +1606,23 @@
     "deleteSecret": "Excluir também o Secret de credenciais",
     "deleteSecretHint": "Apenas se o Bayplan o criou para esta fonte."
   },
+  "userMenu": {
+    "account": "Conta",
+    "help": "Ajuda",
+    "shortcuts": "Atalhos de teclado",
+    "sourceLocal": "Conta local",
+    "sourceSso": "Conta SSO",
+    "role": {
+      "admin": "Admin",
+      "editor": "Editor",
+      "readonly": "Somente leitura",
+      "perCluster": "Papéis por cluster"
+    },
+    "shortcutPalette": "Buscar (clusters, recursos, páginas)",
+    "shortcutNavigate": "Mover-se e abrir na busca",
+    "shortcutClose": "Fechar um diálogo ou menu",
+    "shortcutTags": "Na busca, buscar por tag (ex.: #env=prod)"
+  },
   "tags": {
     "title": "Tags",
     "searchTitle": "Busca por tag",

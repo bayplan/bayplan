@@ -1606,6 +1606,23 @@
     "deleteSecret": "認証情報の Secret も削除",
     "deleteSecretHint": "Bayplan がこのソース用に作成した場合のみ。"
   },
+  "userMenu": {
+    "account": "アカウント",
+    "help": "ヘルプ",
+    "shortcuts": "キーボードショートカット",
+    "sourceLocal": "ローカルアカウント",
+    "sourceSso": "SSO アカウント",
+    "role": {
+      "admin": "管理者",
+      "editor": "編集者",
+      "readonly": "読み取り専用",
+      "perCluster": "クラスターごとのロール"
+    },
+    "shortcutPalette": "検索 (クラスター、リソース、ページ)",
+    "shortcutNavigate": "検索内で移動して開く",
+    "shortcutClose": "ダイアログやメニューを閉じる",
+    "shortcutTags": "検索でタグ検索 (例: #env=prod)"
+  },
   "tags": {
     "title": "タグ",
     "searchTitle": "タグ検索",

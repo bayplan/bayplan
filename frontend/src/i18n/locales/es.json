@@ -1606,6 +1606,23 @@
     "deleteSecret": "Borrar también su Secret de credenciales",
     "deleteSecretHint": "Solo si lo creó Bayplan para este origen."
   },
+  "userMenu": {
+    "account": "Cuenta",
+    "help": "Ayuda",
+    "shortcuts": "Atajos de teclado",
+    "sourceLocal": "Cuenta local",
+    "sourceSso": "Cuenta SSO",
+    "role": {
+      "admin": "Admin",
+      "editor": "Editor",
+      "readonly": "Solo lectura",
+      "perCluster": "Roles por clúster"
+    },
+    "shortcutPalette": "Buscar (clústeres, recursos, páginas)",
+    "shortcutNavigate": "Moverse y abrir en la búsqueda",
+    "shortcutClose": "Cerrar un diálogo o menú",
+    "shortcutTags": "En la búsqueda, buscar por etiqueta (p. ej. #env=prod)"
+  },
   "tags": {
     "title": "Etiquetas",
     "searchTitle": "Búsqueda por etiqueta",

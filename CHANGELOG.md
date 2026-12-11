@@ -25,6 +25,10 @@ All published versions are listed here. The format follows
 
 ### Changed
 
+- User menu: account (profile, API tokens, password), the administration pages for admins
+  (settings, clusters, users, SSO groups, audit, and integrations in a submenu), help (API docs,
+  keyboard shortcuts) and the server version. The administration is now reachable from inside a
+  cluster without going back to the cluster list.
 - Admin and integration pages (users, SSO groups, clusters, Helm repos, cloud credentials, image
   registries, backup targets, notifications, extensions) and the per-cluster GitOps sources,
   registries and backups: the fixed "add" form in a side column is replaced by a "+ Add" button in
