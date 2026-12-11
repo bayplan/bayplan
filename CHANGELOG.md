@@ -6,6 +6,19 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+### Upgrading
+
+- Two database migrations run on start: `0038` (tags) and `0039`, which records each
+  configuration backup run's target (existing runs take their schedule's current target).
+- A stored secret is no longer kept when its destination changes: editing the URL, server,
+  issuer or endpoint of a notification channel, the SMTP settings, OIDC, a backup target or an
+  image registry (or turning TLS verification off) needs the secret typed again.
+- All-in-one installs: after a restore with rotated keys, `/data/encryption-key` holds
+  `<ID>:<key>` lines; a single `V1` key keeps the old one-line format.
+- Behind an egress proxy, set `HTTPS_PROXY`/`NO_PROXY` with the chart's new `extraEnv`.
+
 ### Added
 
 - Tags: `key` or `key=value` tags on clusters (global admin) and on the objects of each cluster
@@ -43,8 +56,6 @@ All published versions are listed here. The format follows
 
 ### Fixed
 
-- Logs: the 5000-message cap of a followed stream also holds while the browser tab is in the
-  background.
 - Saving the AI, identity provider or SMTP settings after `bayplan reencrypt` ran with the server
   up no longer writes the secrets back under the old key: every settings save re-encrypts them
   with the active key, so the old key can be removed safely.
@@ -65,8 +76,9 @@ All published versions are listed here. The format follows
 - Scale: the replicas typed for a Deployment no longer show up in a StatefulSet with the same
   name, are dropped after scaling, cancelling or switching tabs, and an emptied input no longer
   means 0 replicas.
-- Logs: a followed stream keeps the last 5000 messages and appends them in batches, so a long
-  session no longer slows the page down or runs it out of memory.
+- Logs: a followed stream keeps the last 5000 messages (also while the tab is in the background)
+  and appends them in batches, so a long session no longer slows the page down or runs it out of
+  memory.
 - Logs and terminal: switching container or shell no longer shows the new session as
   disconnected when the previous one finishes closing.
 - Audit: actions that keep running after the tab is closed (Flux install, GitOps sync, restore)
