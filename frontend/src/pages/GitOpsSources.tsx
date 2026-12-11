@@ -1,12 +1,12 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Eye, GitBranch, GitCommitHorizontal, GitCompare, KeyRound, Pause, Pencil, Play, RefreshCw, Tag, Trash2, X } from 'lucide-react'
+import { Copy, Eye, GitBranch, GitCommitHorizontal, GitCompare, KeyRound, Pause, Pencil, Play, Plus, RefreshCw, Tag, Trash2, X } from 'lucide-react'
 import * as gitopsApi from '../api/gitops'
 import { listClusters } from '../api/clusters'
 import { SearchInput } from '../components/SearchInput'
-import { Age, Alert, Badge, Button, Card, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Textarea, Toolbar, useConfirm, type BadgeTone, type DataTableColumn } from '../components/ui'
+import { Age, Alert, Badge, Button, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Textarea, Toolbar, useConfirm, type BadgeTone, type DataTableColumn } from '../components/ui'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { splitNamespaces } from '../lib/namespaces'
@@ -61,15 +61,18 @@ export function GitOpsSources() {
   // The open detail follows the list's refreshes (a check or sync updates it).
   const detail = detailSnap ? (sourcesQuery.data?.find((x) => x.id === detailSnap.id) ?? detailSnap) : null
   const [editing, setEditing] = useState<gitopsApi.GitSource | null>(null)
-  // Bumped after a successful create so the form remounts empty.
-  const [createKey, setCreateKey] = useState(0)
+  // The create form lives in a centered modal opened from the header: as a
+  // side column it took a third of the width even when unused.
+  const [creating, setCreating] = useState(false)
+  const createFormId = useId()
+  const editFormId = useId()
 
   const createMutation = useMutation({
     mutationFn: (p: gitopsApi.CreateGitSourcePayload) => gitopsApi.createGitSource(clusterId, p),
     onSuccess: (res) => {
       invalidate()
       setWebhook({ source: res, rotated: false })
-      setCreateKey((k) => k + 1)
+      setCreating(false)
     },
   })
   const updateMutation = useMutation({
@@ -278,11 +281,17 @@ export function GitOpsSources() {
         />
       )}
       {editing && (
-        <Modal onClose={() => setEditing(null)} size="md" title={t('gitops.editTitle', { name: editing.name })}>
+        <Modal
+          variant="center"
+          onClose={() => setEditing(null)}
+          size="md"
+          title={t('gitops.editTitle', { name: editing.name })}
+          footer={<FormFooter formId={editFormId} pending={updateMutation.isPending} label={t('gitops.save')} onCancel={() => setEditing(null)} />}
+        >
           <SourceForm
+            formId={editFormId}
             source={editing}
             isAdmin={isAdmin}
-            pending={updateMutation.isPending}
             error={updateMutation.isError ? apiErrorText(updateMutation.error, t('gitops.error')) : null}
             onSubmit={(payload) => {
               const { name: _name, ...rest } = payload
@@ -359,6 +368,22 @@ export function GitOpsSources() {
         title={t('gitops.title')}
         description={t('gitops.hint')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: cluster?.displayName ?? t('cluster.title'), to: `/clusters/${clusterId}` }, { label: t('nav.sectionGitops') }, { label: t('gitops.title') }]}
+        actions={
+          canWrite && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                // A new form must not open with the last failed attempt's error.
+                createMutation.reset()
+                setCreating(true)
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('gitops.addTitle')}
+            </Button>
+          )
+        }
       />
 
       {/* Two controllers applying the same objects fight each other: each
@@ -393,52 +418,49 @@ export function GitOpsSources() {
         )}
       </Toolbar>
 
-      {/* Side by side only from 2xl, with a fixed-width form: the table has
-          seven columns and, next to a 2fr form, lost its last ones (interval,
-          actions) to the clip below ~1600px. */}
-      <div className="grid gap-8 2xl:grid-cols-[minmax(0,1fr)_28rem]">
-        <div className="min-w-0">
-          <DataTable
-            columns={columns}
-            data={filtered}
-            rowKey={(s) => String(s.id)}
-            filtered={query !== ''}
-            isLoading={sourcesQuery.isPending}
-            error={sourcesQuery.isError ? apiErrorText(sourcesQuery.error, t('gitops.error')) : undefined}
-            emptyMessage={t('gitops.empty')}
-            actions={rowActions}
-            state={tableState}
-            onStateChange={setTableState}
-          />
-        </div>
+      <DataTable
+        columns={columns}
+        data={filtered}
+        rowKey={(s) => String(s.id)}
+        filtered={query !== ''}
+        isLoading={sourcesQuery.isPending}
+        error={sourcesQuery.isError ? apiErrorText(sourcesQuery.error, t('gitops.error')) : undefined}
+        emptyMessage={t('gitops.empty')}
+        actions={rowActions}
+        state={tableState}
+        onStateChange={setTableState}
+      />
 
-        {canWrite && (
-          <Card className="h-fit min-w-0 p-5">
-            <h2 className="text-sm font-semibold">{t('gitops.addTitle')}</h2>
-            <SourceForm
-              key={createKey}
-              defaultNamespace={namespaces.length === 1 ? namespaces[0] : ''}
-              isAdmin={isAdmin}
-              pending={createMutation.isPending}
-              error={createMutation.isError ? apiErrorText(createMutation.error, t('gitops.error')) : null}
-              onSubmit={async (payload) => {
-                // The banner is easy to skip: ask once more at the moment it matters.
-                if (
-                  cluster?.status.flux &&
-                  !(await confirm({
-                    title: t('flux.gitopsConfirmTitle'),
-                    description: t('flux.gitopsConfirm', { name: payload.name }),
-                    confirmLabel: t('flux.gitopsConfirmButton'),
-                    danger: true,
-                  }))
-                )
-                  return
-                createMutation.mutate(payload)
-              }}
-            />
-          </Card>
-        )}
-      </div>
+      {creating && (
+        <Modal
+          variant="center"
+          onClose={() => setCreating(false)}
+          size="md"
+          title={t('gitops.addTitle')}
+          footer={<FormFooter formId={createFormId} pending={createMutation.isPending} label={t('gitops.add')} onCancel={() => setCreating(false)} />}
+        >
+          <SourceForm
+            formId={createFormId}
+            defaultNamespace={namespaces.length === 1 ? namespaces[0] : ''}
+            isAdmin={isAdmin}
+            error={createMutation.isError ? apiErrorText(createMutation.error, t('gitops.error')) : null}
+            onSubmit={async (payload) => {
+              // The banner is easy to skip: ask once more at the moment it matters.
+              if (
+                cluster?.status.flux &&
+                !(await confirm({
+                  title: t('flux.gitopsConfirmTitle'),
+                  description: t('flux.gitopsConfirm', { name: payload.name }),
+                  confirmLabel: t('flux.gitopsConfirmButton'),
+                  danger: true,
+                }))
+              )
+                return
+              createMutation.mutate(payload)
+            }}
+          />
+        </Modal>
+      )}
     </div>
   )
 }
@@ -713,23 +735,39 @@ function SyncHistory({ clusterId, sourceId }: { clusterId: number; sourceId: num
 
 type SourceFormPayload = gitopsApi.CreateGitSourcePayload & { clearToken?: boolean }
 
+/** Cancel + submit pinned in the modal footer, so the long form scrolls under them. */
+function FormFooter({ formId, pending, label, onCancel }: { formId: string; pending: boolean; label: string; onCancel: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <Button variant="secondary" onClick={onCancel} disabled={pending}>
+        {t('clusterAdmin.cancel')}
+      </Button>
+      <Button type="submit" form={formId} variant="primary" disabled={pending}>
+        {label}
+      </Button>
+    </>
+  )
+}
+
 /**
  * Form shared by "add" and "edit". On edit the name is fixed (it is the
  * identity the cluster sees) and the credential and known_hosts are never sent
  * back by the server: left empty they keep the stored value.
  */
 function SourceForm({
+  formId,
   source,
   defaultNamespace = '',
   isAdmin,
-  pending,
   error,
   onSubmit,
 }: {
+  /** The modal's footer submits it through this id. */
+  formId: string
   source?: gitopsApi.GitSource
   defaultNamespace?: string
   isAdmin: boolean
-  pending: boolean
   error: string | null
   onSubmit: (payload: SourceFormPayload) => void | Promise<void>
 }) {
@@ -777,7 +815,10 @@ function SourceForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+    <form id={formId} onSubmit={handleSubmit} className="space-y-3">
+      {/* At the top: the form scrolls inside its modal, and an error at the
+          bottom would be out of sight. */}
+      {error && <Alert tone="danger">{error}</Alert>}
       <Field label={t('cluster.columns.name')} hint={editing ? t('gitops.nameLocked') : undefined}>
         <Input mono value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" placeholder="my-app" disabled={editing} />
       </Field>
@@ -896,10 +937,6 @@ function SourceForm({
         disabled={!isAdmin}
         onChange={(e) => setForm((f) => ({ ...f, applyAsAdmin: e.target.checked }))}
       />
-      {error && <Alert tone="danger">{error}</Alert>}
-      <Button type="submit" variant="primary" disabled={pending} className="w-full">
-        {editing ? t('gitops.save') : t('gitops.add')}
-      </Button>
     </form>
   )
 }

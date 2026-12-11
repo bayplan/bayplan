@@ -1294,7 +1294,6 @@
     "order": "Reihenfolge",
     "add": "Link hinzufügen",
     "editTitle": "Link bearbeiten",
-    "new": "Neu",
     "empty": "Keine Erweiterungen konfiguriert.",
     "confirmDelete": "Link „{{name}}“ löschen?",
     "error": "Die Erweiterung konnte nicht gespeichert werden",

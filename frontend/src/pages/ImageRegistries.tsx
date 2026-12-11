@@ -1,9 +1,9 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import * as registriesApi from '../api/registries'
-import { Alert, Badge, Button, Card, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Alert, Badge, Button, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { SearchInput } from '../components/SearchInput'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
@@ -70,15 +70,21 @@ export function ImageRegistries() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [editTarget, setEditTarget] = useState<registriesApi.ImageRegistry | null>(null)
+  // The create form lives in a modal opened from the header, like the edit
+  // one: as a fixed side column it took 40% of the width even when unused.
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const createFormId = useId()
 
   const createMutation = useMutation({
     mutationFn: registriesApi.createRegistry,
     onSuccess: () => {
       invalidate()
       setForm(EMPTY)
-      setError(null)
+      setCreateError(null)
+      setCreating(false)
     },
-    onError: (err) => setError(apiErrorText(err, t('registries.error'))),
+    onError: (err) => setCreateError(apiErrorText(err, t('registries.error'))),
   })
   const deleteMutation = useMutation({
     mutationFn: registriesApi.deleteRegistry,
@@ -132,6 +138,20 @@ export function ImageRegistries() {
         title={t('registries.title')}
         description={t('registries.description')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('registries.title') }]}
+        actions={
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              // A new form must not open with the last failed attempt's error.
+              createMutation.reset()
+              setCreating(true)
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('registries.add')}
+          </Button>
+        }
       />
       {error && (
         <Alert tone="danger" className="mb-4">
@@ -143,65 +163,78 @@ export function ImageRegistries() {
           {notice}
         </Alert>
       )}
-      <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-        <div className="min-w-0">
-          <Toolbar>
-            <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
-            {search && (
-              <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
-                {t('common.clearFilters')}
+      <div className="min-w-0">
+        <Toolbar>
+          <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
+          {search && (
+            <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
+              {t('common.clearFilters')}
+            </Button>
+          )}
+        </Toolbar>
+        <DataTable
+          columns={columns}
+          data={registries}
+          rowKey={(r) => String(r.id)}
+          isLoading={query.isPending}
+          error={query.isError ? apiErrorText(query.error, t('common.error')) : undefined}
+          filtered={search !== ''}
+          emptyMessage={t('registries.empty')}
+          state={tableState}
+          onStateChange={setTableState}
+          actions={(r) => (
+            <RowActions>
+              <MenuItem onSelect={() => setEditTarget(r)}>
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                {t('clusterAdmin.edit')}
+              </MenuItem>
+              <MenuItem
+                danger
+                onSelect={async () => {
+                  if (!(await confirm({ title: t('registries.confirmDelete', { name: r.name, count: r.bindingCount }), danger: true, confirmLabel: t('clusterAdmin.delete') }))) return
+                  deleteMutation.mutate(r.id)
+                }}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {t('clusterAdmin.delete')}
+              </MenuItem>
+            </RowActions>
+          )}
+        />
+      </div>
+      {creating && (
+        <Modal
+          variant="center"
+          onClose={() => setCreating(false)}
+          size="md"
+          title={t('registries.add')}
+          description={t('registries.addHint')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
+                {t('clusterAdmin.cancel')}
               </Button>
-            )}
-          </Toolbar>
-          <DataTable
-            columns={columns}
-            data={registries}
-            rowKey={(r) => String(r.id)}
-            isLoading={query.isPending}
-            error={query.isError ? apiErrorText(query.error, t('common.error')) : undefined}
-            filtered={search !== ''}
-            emptyMessage={t('registries.empty')}
-            state={tableState}
-            onStateChange={setTableState}
-            actions={(r) => (
-              <RowActions>
-                <MenuItem onSelect={() => setEditTarget(r)}>
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  {t('clusterAdmin.edit')}
-                </MenuItem>
-                <MenuItem
-                  danger
-                  onSelect={async () => {
-                    if (!(await confirm({ title: t('registries.confirmDelete', { name: r.name, count: r.bindingCount }), danger: true, confirmLabel: t('clusterAdmin.delete') }))) return
-                    deleteMutation.mutate(r.id)
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  {t('clusterAdmin.delete')}
-                </MenuItem>
-              </RowActions>
-            )}
-          />
-        </div>
-        <Card className="h-fit min-w-0 p-5">
-          <h2 className="text-sm font-semibold">{t('registries.add')}</h2>
-          <p className="mt-1 text-xs text-fg-muted">{t('registries.addHint')}</p>
+              <Button type="submit" form={createFormId} variant="primary" disabled={createMutation.isPending}>
+                {createMutation.isPending ? t('registries.validating') : t('registries.add')}
+              </Button>
+            </>
+          }
+        >
           <form
+            id={createFormId}
             onSubmit={(e: FormEvent) => {
               e.preventDefault()
-              setError(null)
+              setCreateError(null)
               setNotice(null)
               createMutation.mutate(toPayload(form, false))
             }}
-            className="mt-3 space-y-3"
+            className="space-y-3"
           >
+            {createError && <Alert tone="danger">{createError}</Alert>}
             <RegistryFields form={form} setForm={setForm} editing={false} />
-            <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-              {createMutation.isPending ? t('registries.validating') : t('registries.add')}
-            </Button>
           </form>
-        </Card>
-      </div>
+        </Modal>
+      )}
       {editTarget && (
         <EditRegistryModal
           registry={editTarget}
@@ -228,6 +261,7 @@ function EditRegistryModal({ registry, onClose, onSaved }: { registry: registrie
   })
   return (
     <Modal
+      variant="center"
       onClose={onClose}
       size="md"
       title={t('clusterAdmin.editTitle', { name: registry.name })}

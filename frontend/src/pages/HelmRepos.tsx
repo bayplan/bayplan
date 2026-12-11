@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import * as helmApi from '../api/helm'
-import { Alert, Badge, Button, Card, Checkbox, DataTable, Field, Input, MenuItem, PageHeader, RowActions, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Alert, Badge, Button, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { SearchInput } from '../components/SearchInput'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
@@ -23,6 +23,11 @@ export function HelmRepos() {
   const [filters, setFilters] = useUrlState(['q'] as const)
   const [form, setForm] = useState<helmApi.CreateHelmRepoPayload>({ name: '', url: '', username: '', password: '', insecureSkipTLS: false })
   const [error, setError] = useState<string | null>(null)
+  // The create form lives in a modal opened from the header: as a fixed side
+  // column it took 40% of the width even when unused.
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const createFormId = useId()
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ['helm-repos'] })
 
   const createMutation = useMutation({
@@ -30,9 +35,10 @@ export function HelmRepos() {
     onSuccess: () => {
       invalidate()
       setForm({ name: '', url: '', username: '', password: '', insecureSkipTLS: false })
-      setError(null)
+      setCreateError(null)
+      setCreating(false)
     },
-    onError: (err) => setError(apiErrorText(err, t('helm.error'))),
+    onError: (err) => setCreateError(apiErrorText(err, t('helm.error'))),
   })
   const deleteMutation = useMutation({
     mutationFn: helmApi.deleteHelmRepo,
@@ -42,7 +48,7 @@ export function HelmRepos() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    setError(null)
+    setCreateError(null)
     createMutation.mutate({ ...form, username: form.username || undefined, password: form.password || undefined })
   }
 
@@ -55,8 +61,8 @@ export function HelmRepos() {
       key: 'url',
       header: 'URL',
       // max-w-0 + w-full: the column takes the leftover width and the URL gets
-      // truncated; without it a long URL sets the table's minimum width and pushes
-      // it out of its grid column.
+      // truncated; without it a long URL sets the table's minimum width and the
+      // page scrolls sideways.
       cellClassName: 'max-w-0 w-full font-mono text-xs text-fg-muted',
       render: (r) => (
         <span className="flex flex-wrap items-center gap-1">
@@ -79,51 +85,80 @@ export function HelmRepos() {
         title={t('helm.reposTitle')}
         description={t('helm.reposHint')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('helm.reposTitle') }]}
+        actions={
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              // A new form must not open with the last failed attempt's error.
+              createMutation.reset()
+              setCreating(true)
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('helm.addRepo')}
+          </Button>
+        }
       />
       {error && (
         <Alert tone="danger" className="mb-4">
           {error}
         </Alert>
       )}
-      <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-        <div className="min-w-0">
-          <Toolbar>
-            <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
-            {search && (
-              <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
-                {t('common.clearFilters')}
+      <div className="min-w-0">
+        <Toolbar>
+          <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
+          {search && (
+            <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
+              {t('common.clearFilters')}
+            </Button>
+          )}
+        </Toolbar>
+        <DataTable
+          columns={columns}
+          data={repos}
+          rowKey={(r) => String(r.id)}
+          isLoading={reposQuery.isPending}
+          error={reposQuery.isError ? apiErrorText(reposQuery.error, t('common.error')) : undefined}
+          filtered={search !== ''}
+          emptyMessage={t('helm.noRepos')}
+          state={tableState}
+          onStateChange={setTableState}
+          actions={(r) => (
+            <RowActions>
+              <MenuItem
+                danger
+                onSelect={async () => {
+                  if (!(await confirm({ title: t('helm.confirmDeleteRepo', { name: r.name }), danger: true, confirmLabel: t('clusterAdmin.delete') }))) return
+                  deleteMutation.mutate(r.id)
+                }}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {t('clusterAdmin.delete')}
+              </MenuItem>
+            </RowActions>
+          )}
+        />
+      </div>
+      {creating && (
+        <Modal
+          variant="center"
+          onClose={() => setCreating(false)}
+          size="md"
+          title={t('helm.addRepo')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
+                {t('clusterAdmin.cancel')}
               </Button>
-            )}
-          </Toolbar>
-          <DataTable
-            columns={columns}
-            data={repos}
-            rowKey={(r) => String(r.id)}
-            isLoading={reposQuery.isPending}
-            error={reposQuery.isError ? apiErrorText(reposQuery.error, t('common.error')) : undefined}
-            filtered={search !== ''}
-            emptyMessage={t('helm.noRepos')}
-            state={tableState}
-            onStateChange={setTableState}
-            actions={(r) => (
-              <RowActions>
-                <MenuItem
-                  danger
-                  onSelect={async () => {
-                    if (!(await confirm({ title: t('helm.confirmDeleteRepo', { name: r.name }), danger: true, confirmLabel: t('clusterAdmin.delete') }))) return
-                    deleteMutation.mutate(r.id)
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  {t('clusterAdmin.delete')}
-                </MenuItem>
-              </RowActions>
-            )}
-          />
-        </div>
-        <Card className="h-fit min-w-0 p-5">
-          <h2 className="text-sm font-semibold">{t('helm.addRepo')}</h2>
-          <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+              <Button type="submit" form={createFormId} variant="primary" disabled={createMutation.isPending}>
+                {createMutation.isPending ? t('helm.checkingRepo') : t('helm.addRepo')}
+              </Button>
+            </>
+          }
+        >
+          <form id={createFormId} onSubmit={handleSubmit} className="space-y-3">
+            {createError && <Alert tone="danger">{createError}</Alert>}
             <Field label={t('cluster.columns.name')}>
               <Input mono value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" placeholder="bitnami" />
             </Field>
@@ -139,12 +174,9 @@ export function HelmRepos() {
               </Field>
             </div>
             <Checkbox label={t('clusterAdmin.insecure')} checked={form.insecureSkipTLS ?? false} onChange={(e) => setForm((f) => ({ ...f, insecureSkipTLS: e.target.checked }))} />
-            <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-              {createMutation.isPending ? t('helm.checkingRepo') : t('helm.addRepo')}
-            </Button>
           </form>
-        </Card>
-      </div>
+        </Modal>
+      )}
     </div>
   )
 }
