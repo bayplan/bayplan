@@ -96,9 +96,22 @@ func (m *Metrics) InstrumentHTTP(next http.Handler) http.Handler {
 		if route == "" {
 			route = "unmatched"
 		}
-		m.httpRequestsTotal.WithLabelValues(route, r.Method, strconv.Itoa(rec.status)).Inc()
-		m.httpRequestDuration.WithLabelValues(route, r.Method).Observe(time.Since(start).Seconds())
+		method := methodLabel(r.Method)
+		m.httpRequestsTotal.WithLabelValues(route, method, strconv.Itoa(rec.status)).Inc()
+		m.httpRequestDuration.WithLabelValues(route, method).Observe(time.Since(start).Seconds())
 	})
+}
+
+// methodLabel bounds the method label: the server accepts any token as a
+// method, before authentication, and each new value would be a new series
+// kept for good (unbounded memory, from anyone).
+func methodLabel(m string) string {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
+		http.MethodDelete, http.MethodOptions, http.MethodConnect, http.MethodTrace:
+		return m
+	}
+	return "OTHER"
 }
 
 // statusRecorder captures the response status code without breaking

@@ -376,8 +376,17 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := session.RevokeAllForUser(r.Context(), h.DB, sess.UserID); err != nil {
+	// A password change is how a user cuts off a stolen session or token:
+	// if that part fails, say so instead of answering success. Detached so a
+	// closed tab does not cancel it halfway.
+	if err := session.RevokeAllForUser(context.WithoutCancel(r.Context()), h.DB, sess.UserID); err != nil {
 		h.Logger.Error("change-password: failed to revoke sessions", "error", err)
+		audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{
+			UserID: &sess.UserID, IP: middleware.ClientIP(r), Action: "auth.password_changed", Result: audit.ResultFailure,
+			Detail: map[string]any{"error": "password changed, but other sessions and API tokens were not revoked"},
+		})
+		http.Error(w, "the password was changed, but other sessions and API tokens could not be revoked: try again", http.StatusInternalServerError)
+		return
 	}
 	if err := h.Sessions.Create(r.Context(), w, r, sess.UserID); err != nil {
 		h.Logger.Error("change-password: failed to create new session", "error", err)

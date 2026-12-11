@@ -24,8 +24,23 @@ All published versions are listed here. The format follows
 - "Add cluster" on the dashboard opens the add window right there (form, then the agent or cloud
   step) instead of sending the admin to the cluster list first.
 
+### Fixed
+
+- A cluster backup no longer includes the protected namespace's Namespace object, which made a
+  full restore fail.
+
 ### Security
 
+- Helm install, upgrade, rollback and uninstall refuse the protected namespace (the panel's own,
+  or the agent's), like every other write; so do the credentials Secret of a Flux form and a
+  manifest without `metadata.namespace` when the panel runs in `default`.
+- The in-panel assistant no longer names to the AI provider clusters where the AI is not allowed,
+  and a padded kind (`"secrets "`) no longer gets past its refusal to read Secrets and ConfigMaps.
+- HTTP metrics: unknown request methods share one `OTHER` label instead of creating a new series
+  per value, from unauthenticated requests.
+- `/readyz` no longer returns the database driver's error text (user, database, host).
+- Changing the password fails visibly when other sessions and API tokens could not be revoked.
+- Docker hosts: pulling an image without a tag pulls `latest`, not every tag of the repository.
 - Helm chart downloads (install, upgrade, chart view) and every OCI Helm request now refuse cloud
   metadata addresses and have timeouts, like the index fetch already did; a literal metadata
   address in a repository URL is rejected on save.
