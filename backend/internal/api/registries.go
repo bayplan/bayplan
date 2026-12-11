@@ -138,6 +138,15 @@ func (h *RegistriesHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toRegistryResponse(*created))
 }
 
+// reusesStoredPasswordElsewhere reports whether reg, edited from the saved
+// server and TLS mode without a new password, would use the stored password
+// against another server or without the TLS check it was saved with. Both
+// sides are normalised (reg after Validate, saved as stored).
+func reusesStoredPasswordElsewhere(reg *registries.Registry, savedServer string, savedInsecure, passwordTyped bool) bool {
+	return !passwordTyped && reg.Password != "" &&
+		(!strings.EqualFold(reg.Server, savedServer) || (reg.InsecureSkipTLS && !savedInsecure))
+}
+
 // Test: POST /api/registries/test {...registry, id?}. Checks the credential
 // against the registry with the form's values, without saving nor syncing any
 // pull secret. See conntest.go.
@@ -167,13 +176,13 @@ func (h *RegistriesHandler) Test(w http.ResponseWriter, r *http.Request) {
 		reg.Name = *in.Name
 	}
 	savedServer, savedInsecure := reg.Server, reg.InsecureSkipTLS
-	if !in.applyTo(reg) && in.ID > 0 && reg.Password != "" &&
-		(!strings.EqualFold(reg.Server, savedServer) || (reg.InsecureSkipTLS && !savedInsecure)) {
-		storedSecretElsewhere(w, "server")
-		return
-	}
+	typed := in.applyTo(reg)
 	if err := reg.Validate(true); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if in.ID > 0 && reusesStoredPasswordElsewhere(reg, savedServer, savedInsecure, typed) {
+		storedSecretElsewhere(w, "server")
 		return
 	}
 	respondConnTest(w, r, h.DB, h.Logger, "registry.test",
@@ -209,9 +218,18 @@ func (h *RegistriesHandler) Update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	in.applyTo(reg)
+	savedServer, savedInsecure := reg.Server, reg.InsecureSkipTLS
+	typed := in.applyTo(reg)
 	if err := reg.Validate(true); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	// Same rule as Test, and as GitOps sources: a blank password means "the
+	// stored one" only for the saved server. Otherwise the edit would send it
+	// to the new host (Validate) and write it into the pull Secrets for it
+	// (SyncRegistry) without the admin ever typing it there.
+	if reusesStoredPasswordElsewhere(reg, savedServer, savedInsecure, typed) {
+		http.Error(w, "changing the server or skipping TLS verification requires entering the password again", http.StatusBadRequest)
 		return
 	}
 	if err := registries.Validate(r.Context(), reg); err != nil {

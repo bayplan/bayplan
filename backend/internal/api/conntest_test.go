@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bayplan/bayplan/internal/gitops"
+	"github.com/bayplan/bayplan/internal/registries"
 	"github.com/bayplan/bayplan/internal/settings"
 )
 
@@ -117,5 +118,31 @@ func TestParseRepoForm(t *testing.T) {
 	}
 	if _, err := parseRepoForm(&repoForm{URL: "https://charts.example.com"}, true); err == nil {
 		t.Error("create requires a name")
+	}
+	for _, raw := range []string{"oci://169.254.169.254/charts", "https://[fe80::1%25eth0]/charts", "oci://[fd00:ec2::254]/c"} {
+		if _, err := parseRepoForm(&repoForm{URL: raw}, false); err == nil {
+			t.Errorf("%s: a metadata address must be rejected", raw)
+		}
+	}
+}
+
+func TestReusesStoredPasswordElsewhere(t *testing.T) {
+	cases := []struct {
+		server   string
+		insecure bool
+		typed    bool
+		want     bool
+	}{
+		{"ghcr.io", false, false, false}, // same server, stored password
+		{"GHCR.io", false, false, false}, // case only
+		{"evil.example.com", false, false, true},
+		{"ghcr.io", true, false, true},          // TLS check turned off
+		{"evil.example.com", true, true, false}, // password typed again
+	}
+	for _, c := range cases {
+		reg := &registries.Registry{Server: c.server, InsecureSkipTLS: c.insecure, Password: "stored"}
+		if got := reusesStoredPasswordElsewhere(reg, "ghcr.io", false, c.typed); got != c.want {
+			t.Errorf("%+v: got %v, want %v", c, got, c.want)
+		}
 	}
 }

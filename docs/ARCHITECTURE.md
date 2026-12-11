@@ -835,7 +835,10 @@ GitOps sources (the AI provider has its own older test of the saved config). One
   server, S3 endpoint and region, channel URL for a stored header) and never with a TLS check the
   saved item does not skip, nor a channel's header value under another header name: otherwise the route answers 400 asking for the secret
   again (`storedSecretElsewhere`), because a test saves nothing and would hand a write-only
-  secret to any host typed in the form.
+  secret to any host typed in the form. Editing an image registry follows the same rule
+  (`reusesStoredPasswordElsewhere`): changing the server or turning TLS verification off with a
+  blank password is a 400, since the edit would validate against the new host and push the stored
+  password into its pull Secrets.
 - **A remote failure is the result, not an HTTP error**: 200 with `ok:false` and the service's
   own (redacted) message; 400 only for an invalid form, validated exactly like saving. A timeout
   is reworded ("no answer within …") because "context deadline exceeded" tells an admin nothing.
@@ -930,9 +933,21 @@ except the repositories (`helm_repos`, migration `0012`, password encrypted with
 Each HTTP repo's index is cached 10 min in memory and downloaded charts in `$TMPDIR/bayplan-helm`
 (like `bayplan-gitops` and `bayplan-trivy`, created through `privdir.Ensure`, which refuses a directory
 or symlink another user planted in a shared `/tmp`) (archives older than 7 days are pruned at startup and every 6 h; chart
-names are validated by `helm.ValidateChartName` before reaching `LocateChart`, which prefers a local path over the repo)
+names are validated by `helm.ValidateChartName`)
 (the container is read-only except `/tmp`). OCI repos have no index: the chart is named by
 reference and the versions are the registry's tags.
+Every Helm fetch (index, chart archive, OCI tags and pulls) goes through `guardedTransports`
+(one per TLS mode, shared, dialer with `netguard.Control`, TLS handshake / response header / idle
+timeouts): charts are downloaded with `downloader.ChartDownloader` + `guardedProviders`, **not**
+`ChartPathOptions.LocateChart`, which always uses `getter.All` (Helm's unguarded default getter)
+and prefers a local path over the repo. The OCI client gets an `http.Client` on the same
+transports, with the caller's context put on every request (`ctxTransport`: Helm's registry
+client sends `context.Background()`), which is the overall deadline. OCI credentials are **never
+logged in**: `helm registry login` stores them per host in a shared `registry.json`, so a repo
+without credentials on the same host reused another repo's account and deleting a repo left the
+login behind; each client carries its repo's credential in memory (`auth.StaticCredential` for the
+repo's host) and the old shared file is removed at startup. A literal metadata address in a repo
+URL is rejected on save (`parseRepoForm`).
 
 ### Lightweight GitOps (`internal/gitops`)
 

@@ -21,3 +21,21 @@ func TestProbeRefusesMetadataURL(t *testing.T) {
 		t.Fatalf("want ErrMetadata, got %v", err)
 	}
 }
+
+func TestSameOrigin(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"https://charts.example.com/stable", "https://charts.example.com/stable/x-1.0.0.tgz", true},
+		{"https://charts.example.com", "https://CHARTS.example.com/x.tgz", true},
+		{"https://charts.example.com", "https://cdn.example.net/x.tgz", false},
+		{"https://charts.example.com", "http://charts.example.com/x.tgz", false},
+		{"https://charts.example.com", "https://charts.example.com:8443/x.tgz", false},
+	}
+	for _, c := range cases {
+		if got := sameOrigin(c.a, c.b); got != c.want {
+			t.Errorf("sameOrigin(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}

@@ -29,6 +29,7 @@ import (
 	"helm.sh/helm/v3/pkg/getter"
 	"helm.sh/helm/v3/pkg/registry"
 	"helm.sh/helm/v3/pkg/repo"
+	"oras.land/oras-go/v2/registry/remote/auth"
 
 	"github.com/bayplan/bayplan/internal/crypto"
 	"github.com/bayplan/bayplan/internal/netguard"
@@ -145,6 +146,10 @@ func NewRepos(pool *pgxpool.Pool, keyring *crypto.Keyring) (*Repos, error) {
 		return nil, fmt.Errorf("helm: %w", err)
 	}
 	r := &Repos{pool: pool, keyring: keyring, cacheDir: dir, indexes: map[int64]*cachedIndex{}}
+	// Earlier versions logged OCI repos in to this shared file, per host;
+	// nothing reads it any more (see registryClient), so the logins left in it
+	// are removed rather than kept on disk.
+	_ = os.Remove(r.EnvSettings().RegistryConfig)
 	r.maybePruneCache(time.Now())
 	return r, nil
 }
@@ -392,12 +397,17 @@ func (r *Repos) Search(ctx context.Context, rp Repo, query string, force bool) (
 	return out, nil
 }
 
+// ociTimeout bounds one OCI operation (tag listing); see ociHTTPClient.
+const ociTimeout = 60 * time.Second
+
 // OCITags lists the versions (tags) of a chart in an OCI registry.
 func (r *Repos) OCITags(ctx context.Context, rp Repo, chart string) ([]string, error) {
 	if err := ValidateChartName(chart, true); err != nil {
 		return nil, err
 	}
-	client, err := r.registryClient(rp)
+	ctx, cancel := context.WithTimeout(ctx, ociTimeout)
+	defer cancel()
+	client, err := r.registryClient(ctx, rp)
 	if err != nil {
 		return nil, err
 	}
@@ -406,15 +416,31 @@ func (r *Repos) OCITags(ctx context.Context, rp Repo, chart string) ([]string, e
 	if err != nil {
 		return nil, fmt.Errorf("helm: failed to list tags of %s: %w", ref, err)
 	}
-	_ = ctx
 	return tags, nil
 }
 
-// registryClient builds the OCI client with the repo's credentials. Login is
-// done per host; Helm stores it in RegistryConfig (our /tmp).
-func (r *Repos) registryClient(rp Repo) (*registry.Client, error) {
-	settings := r.EnvSettings()
-	opts := []registry.ClientOption{registry.ClientOptCredentialsFile(settings.RegistryConfig)}
+// registryClient builds the OCI client for one repo: guarded transport (see
+// ociHTTPClient) and the repo's own credentials held in memory, scoped to the
+// repo's host. No Login: Helm's login writes the credential per HOST to a
+// shared credentials file, so a repo without credentials on the same host
+// reused another repo's account, and deleting a repo left its login behind.
+// With our authorizer the file is never read nor written.
+func (r *Repos) registryClient(ctx context.Context, rp Repo) (*registry.Client, error) {
+	hc := ociHTTPClient(ctx, rp.InsecureSkipTLS)
+	authz := auth.Client{Client: hc}
+	authz.SetUserAgent("bayplan")
+	if rp.Username != "" {
+		entry, err := r.Entry(rp)
+		if err != nil {
+			return nil, err
+		}
+		authz.Credential = auth.StaticCredential(ociHost(rp.URL), auth.Credential{Username: entry.Username, Password: entry.Password})
+	}
+	opts := []registry.ClientOption{
+		registry.ClientOptHTTPClient(hc),
+		registry.ClientOptAuthorizer(authz),
+		registry.ClientOptCredentialsFile(r.EnvSettings().RegistryConfig),
+	}
 	if rp.InsecureSkipTLS {
 		opts = append(opts, registry.ClientOptPlainHTTP())
 	}
@@ -422,18 +448,39 @@ func (r *Repos) registryClient(rp Repo) (*registry.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("helm: failed to create OCI client: %w", err)
 	}
-	if rp.Username != "" {
-		entry, err := r.Entry(rp)
-		if err != nil {
-			return nil, err
-		}
-		host := strings.TrimPrefix(rp.URL, "oci://")
-		if i := strings.IndexByte(host, '/'); i >= 0 {
-			host = host[:i]
-		}
-		if err := client.Login(host, registry.LoginOptBasicAuth(entry.Username, entry.Password), registry.LoginOptInsecure(rp.InsecureSkipTLS)); err != nil {
-			return nil, fmt.Errorf("helm: failed to authenticate against %s: %w", host, err)
-		}
-	}
 	return client, nil
+}
+
+// ociHost is the registry host[:port] of an oci:// repo URL.
+func ociHost(u string) string {
+	host := strings.TrimPrefix(u, "oci://")
+	if i := strings.IndexByte(host, '/'); i >= 0 {
+		host = host[:i]
+	}
+	return host
+}
+
+// ociHTTPClient is the HTTP client of the OCI registry client: the guarded
+// transports (metadata refused at connect time, TLS handshake and response
+// header timeouts), not the unguarded one Helm builds by default. Helm's
+// registry client sends every request with context.Background(), so ctx is
+// put on each request here: it is the overall deadline and the caller's
+// cancellation. No http.Client.Timeout: it lives in the request context the
+// transport would replace.
+func ociHTTPClient(ctx context.Context, insecureSkipTLS bool) *http.Client {
+	tr := guardedTransports[0]
+	if insecureSkipTLS {
+		tr = guardedTransports[1]
+	}
+	return &http.Client{Transport: ctxTransport{ctx: ctx, base: tr}}
+}
+
+// ctxTransport sends every request with ctx instead of its own context.
+type ctxTransport struct {
+	ctx  context.Context
+	base http.RoundTripper
+}
+
+func (t ctxTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return t.base.RoundTrip(req.WithContext(t.ctx))
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/bayplan/bayplan/internal/helm"
 	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/middleware"
+	"github.com/bayplan/bayplan/internal/netguard"
 	"github.com/bayplan/bayplan/internal/registries"
 )
 
@@ -103,6 +104,12 @@ func parseRepoForm(body *repoForm, requireName bool) (*url.URL, error) {
 	// in it would leak to both. The credentials go in their own fields.
 	if u.User != nil {
 		return nil, errors.New("do not put credentials in the url: use the username and password fields")
+	}
+	// A clear 400 on save for a literal metadata address; the dialers refuse
+	// it anyway at connect time (and a DNS name resolving there), but an OCI
+	// repo is saved without any request that would surface it.
+	if netguard.HostIsMetadata(u.Hostname()) {
+		return nil, errors.New("the url points to a link-local address (cloud metadata); not allowed")
 	}
 	return u, nil
 }
@@ -278,7 +285,7 @@ func (h *HelmHandler) ChartInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ref := helm.ChartRef{Repo: rp, Chart: r.PathValue("chart"), Version: r.URL.Query().Get("version")}
-	info, err := h.Client.Chart(ref)
+	info, err := h.Client.Chart(r.Context(), ref)
 	if errors.Is(err, helm.ErrInvalidInput) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

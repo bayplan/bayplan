@@ -182,9 +182,9 @@ func validate(ctx context.Context, r *Registry, urlScheme string) error {
 	// (cloud metadata), and it is checked at connect time so that a DNS name
 	// resolving there does not slip through. No redirects: the Distribution
 	// API does not need them and they would bypass the filter.
-	transport := &http.Transport{DialContext: guardedDialer().DialContext, Proxy: http.ProxyFromEnvironment}
+	transport := validateTransports[0]
 	if r.InsecureSkipTLS {
-		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit admin option
+		transport = validateTransports[1]
 	}
 	client := &http.Client{
 		Timeout:       20 * time.Second,
@@ -253,6 +253,25 @@ func validate(ctx context.Context, r *Registry, urlScheme string) error {
 		return fmt.Errorf("the registry rejects the credential (HTTP %d)", resp.StatusCode)
 	}
 	return nil
+}
+
+// validateTransports: one shared transport per TLS mode, built once. A new
+// transport per check (every save, edit and connection test) left its idle
+// keep-alive connections, and their goroutines, open until each registry hung
+// up; shared ones reuse them and close them after IdleConnTimeout.
+var validateTransports = [2]*http.Transport{newValidateTransport(false), newValidateTransport(true)}
+
+func newValidateTransport(insecureSkipTLS bool) *http.Transport {
+	t := &http.Transport{
+		DialContext:         guardedDialer().DialContext,
+		Proxy:               http.ProxyFromEnvironment,
+		TLSHandshakeTimeout: 10 * time.Second,
+		IdleConnTimeout:     90 * time.Second,
+	}
+	if insecureSkipTLS {
+		t.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit admin option
+	}
+	return t
 }
 
 // registryErrorMessage extracts the message from the known error formats
