@@ -121,7 +121,7 @@ func guardedDialer() *net.Dialer {
 			if err != nil {
 				return err
 			}
-			if ip := net.ParseIP(host); ip != nil && netguard.IsMetadata(ip) {
+			if netguard.HostIsMetadata(host) {
 				return errLinkLocal
 			}
 			return nil
@@ -234,11 +234,17 @@ func sendEmail(ctx context.Context, cfg settings.SMTP, to []string, m Message) e
 	addr := net.JoinHostPort(cfg.Host, fmt.Sprint(port))
 	tlsCfg := &tls.Config{ServerName: cfg.Host, InsecureSkipVerify: cfg.InsecureSkipVerify} //nolint:gosec // explicit admin option
 
-	dialer := &net.Dialer{Timeout: sendTimeout}
+	// The guarded dialer, like the webhooks: the SMTP host is typed by an
+	// admin and the connection test returns the server's first line, so a
+	// cloud metadata address must not be reachable through it.
+	dialer := guardedDialer()
 	var conn net.Conn
 	var err error
 	if port == 465 {
-		conn, err = tls.DialWithDialer(dialer, "tcp", addr, tlsCfg)
+		// tls.Dialer and not tls.DialWithDialer: the latter ignores ctx, so a
+		// cancelled request (or the connection test's own timeout) did not stop
+		// the TLS handshake.
+		conn, err = (&tls.Dialer{NetDialer: dialer, Config: tlsCfg}).DialContext(ctx, "tcp", addr)
 	} else {
 		conn, err = dialer.DialContext(ctx, "tcp", addr)
 	}
@@ -286,6 +292,17 @@ func sendEmail(ctx context.Context, cfg settings.SMTP, to []string, m Message) e
 		return fmt.Errorf("SMTP: %w", err)
 	}
 	return c.Quit()
+}
+
+// SendTestEmail sends the test message to one address with an SMTP
+// configuration that may not be saved yet (Settings → Outgoing mail → Test).
+// It goes through the same code as the email channels, so a success here means
+// the channels will work too.
+func SendTestEmail(ctx context.Context, cfg settings.SMTP, to string) error {
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	defer cancel()
+	msg := Message{Event: EventTest, Severity: k8s.SeverityWarning, Rule: "test", At: time.Now()}
+	return sendEmail(ctx, cfg, []string{to}, msg)
 }
 
 // sanitizeHeader prevents header injection: a pod name carries no line breaks,

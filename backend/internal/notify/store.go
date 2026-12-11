@@ -33,6 +33,10 @@ func NewStore(pool *pgxpool.Pool, keyring *crypto.Keyring) *Store {
 
 const channelColumns = `id, name, type, config, secret_encrypted, key_id, enabled, created_at, updated_at`
 
+// errBadChannel marks a row that was read but could not be decoded, as
+// opposed to a database error: EnabledChannels skips the former.
+var errBadChannel = errors.New("notify: unusable channel")
+
 func (s *Store) scanChannel(row pgx.Row, withSecret bool) (Channel, error) {
 	var c Channel
 	var cfg, sec []byte
@@ -41,16 +45,16 @@ func (s *Store) scanChannel(row pgx.Row, withSecret bool) (Channel, error) {
 		return Channel{}, err
 	}
 	if err := json.Unmarshal(cfg, &c.Config); err != nil {
-		return Channel{}, fmt.Errorf("notify: corrupt config in channel %d: %w", c.ID, err)
+		return Channel{}, fmt.Errorf("%w: corrupt config in channel %d: %w", errBadChannel, c.ID, err)
 	}
 	c.SecretSet = len(sec) > 0
 	if withSecret && len(sec) > 0 && keyID != nil {
 		plain, err := s.keyring.Decrypt(crypto.KeyID(*keyID), sec)
 		if err != nil {
-			return Channel{}, fmt.Errorf("notify: failed decrypting channel %q: %w", c.Name, err)
+			return Channel{}, fmt.Errorf("%w: failed decrypting channel %q: %w", errBadChannel, c.Name, err)
 		}
 		if err := json.Unmarshal(plain, &c.Secret); err != nil {
-			return Channel{}, fmt.Errorf("notify: corrupt secret in channel %d: %w", c.ID, err)
+			return Channel{}, fmt.Errorf("%w: corrupt secret in channel %d: %w", errBadChannel, c.ID, err)
 		}
 	}
 	return c, nil
@@ -62,16 +66,29 @@ func (s *Store) Channels(ctx context.Context) ([]Channel, error) {
 }
 
 // EnabledChannels returns the enabled channels WITH their secret, for sending.
-func (s *Store) EnabledChannels(ctx context.Context) (map[int64]Channel, error) {
-	list, err := s.channels(ctx, `SELECT `+channelColumns+` FROM notification_channels WHERE enabled ORDER BY name`, true)
+// A channel that cannot be decoded (secret undecryptable after a lost key,
+// corrupt JSON) is left out and reported in broken instead of failing the
+// whole load: one bad channel must not silence the alerts of every other one.
+// err is only for the query itself.
+func (s *Store) EnabledChannels(ctx context.Context) (out map[int64]Channel, broken []error, err error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+channelColumns+` FROM notification_channels WHERE enabled ORDER BY name`)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make(map[int64]Channel, len(list))
-	for _, c := range list {
+	defer rows.Close()
+	out = map[int64]Channel{}
+	for rows.Next() {
+		c, err := s.scanChannel(rows, true)
+		if errors.Is(err, errBadChannel) {
+			broken = append(broken, err)
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
 		out[c.ID] = c
 	}
-	return out, nil
+	return out, broken, rows.Err()
 }
 
 func (s *Store) channels(ctx context.Context, q string, withSecret bool) ([]Channel, error) {
@@ -272,6 +289,12 @@ func (s *Store) UpdateRule(ctx context.Context, r *Rule) error {
 		   min_duration_seconds = $9, cooldown_seconds = $10, notify_resolved = $11, channel_ids = $12, updated_at = now() WHERE id = $1`, args...)
 	if isUniqueViolation(err) {
 		return ErrDuplicate
+	}
+	// Same as CreateRule: a cluster id that does not exist is the caller's
+	// mistake (400), not a server error.
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		return ErrClusterNotFound
 	}
 	if err != nil {
 		return err

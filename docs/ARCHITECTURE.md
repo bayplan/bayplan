@@ -178,6 +178,12 @@ namespace filter (nodes, capacity and versions mean nothing scoped to one).
   and the panel is always red, which is the fastest way to make nobody believe it. The exceptions
   without a grace period are on purpose: a `CrashLoopBackOff` or a deployment with 0 available
   replicas count from the very first moment.
+- The graces (and `Issue.Since`, which the notify engine's minimum duration counts from) start
+  when the condition began, **not at the object's creation**: a pod's `NotReady` from its `Ready`
+  condition's last transition, a StatefulSet/DaemonSet from the earliest of its pods that went out
+  of service (`PodsNotReadySince`; neither has a timestamp of its own). With the creation date,
+  every rollout of an old object fired at once. Only when no pod is out of service (the missing
+  replicas cannot even be created) does the creation date remain the reference.
 - **`Capacity` is what is RESERVED (sum of requests), not consumption.** Confusing the two leads
   to errors in both directions. The UI labels it as such and must keep doing so. REAL consumption
   lives separately, in `k8s/metrics.go` (`GET /api/clusters/{id}/metrics` and `/metrics/pods`): it
@@ -349,7 +355,8 @@ they would be cluster admin through the back door. **On an agent cluster the pro
 `TestAgentNamespaceMatchesProtected` keeps it equal to the manifest's):** its Secret holds the agent
 key and its ServiceAccount is the identity the panel reads and impersonates through, so a workload an
 editor runs under that SA would be cluster admin outside the panel's audit. `GuardNamespace` rejects (403,
-`ErrProtectedNamespace`) apply/delete/restart/scale/rollback/exec/pull secrets in it,
+`ErrProtectedNamespace`) apply/delete/restart/scale/rollback/exec/pull secrets, Helm releases and Flux form credentials in it
+(a manifest without namespace counts as the one it lands in, `default` included; backups skip its Namespace object too),
 `ResourceYAML` always masks its Secrets (**masking a Secret also drops the annotations that carry a
 copy of it**: `kubectl.kubernetes.io/last-applied-configuration` holds the `stringData` in clear for
 anything created with `kubectl apply`, `objectset.rio.cattle.io/applied` and kapp's
@@ -581,7 +588,8 @@ backup. The UI says everywhere that PVCs are not backed up: that is what Velero 
   `bayplan.io/redacted` annotation; `Restore` rejects them by that annotation (in `data` the
   marker would be base64 and would pass as a real value, which is the bug there was). Restoring is
   server-side apply with the user's identity (admins group) and a prior dry-run, like the YAML
-  editor.
+  editor. The real restore is detached from the request's cancellation (closing the tab must not
+  leave half the objects applied); the dry-run is not.
 - The S3 client is built **only** with the target's credential (never `LoadDefaultConfig`),
   path-style if there is a custom endpoint, and `Validate` creates the bucket if it does not
   exist (and says so if it cannot). `backup_test.go` tests Pack/Unpack, validation, upload,
@@ -820,6 +828,52 @@ list without having to look at it; for alerts on metrics there is Alertmanager.
   array is rebuilt). The delivery history stores denormalized names, is pruned to 30 days at
   startup and is **not** audit; actions on channels/rules are audited.
 
+### Connection tests (`api/conntest.go`)
+
+Every form that configures an external service has **Test connection**: SMTP and OIDC (Settings),
+notification channels, S3 backup targets, image registries, cloud credentials, Helm repos and
+GitOps sources (the AI provider has its own older test of the saved config). One contract,
+`respondConnTest`:
+
+- **The form is tested, not only what is saved**: a typo is caught before saving. Each route
+  takes the same body as create/edit plus an optional `id`; with it the input is applied over the
+  stored row with the **same merge as the edit** (`applyChannelInput`, `smtpFromInput`,
+  `targetInput.applyTo`…), so a blank secret means "the stored one" in both. **The stored secret
+  is only reused against the saved destination** (SMTP host/port/TLS, OIDC issuer, registry
+  server, S3 endpoint and region, channel URL for a stored header) and never with a TLS check the
+  saved item does not skip, nor a channel's header value under another header name: otherwise the route answers 400 asking for the secret
+  again (`storedSecretElsewhere`), because a test saves nothing and would hand a write-only
+  secret to any host typed in the form. Editing an image registry follows the same rule
+  (`reusesStoredPasswordElsewhere`): changing the server or turning TLS verification off with a
+  blank password is a 400, since the edit would validate against the new host and push the stored
+  password into its pull Secrets.
+- **A remote failure is the result, not an HTTP error**: 200 with `ok:false` and the service's
+  own (redacted) message; 400 only for an invalid form, validated exactly like saving. A timeout
+  is reworded ("no answer within …") because "context deadline exceeded" tells an admin nothing.
+- **No side effects beyond proving access**: S3 uses `backup.Probe` (HeadBucket + put/delete of
+  the probe object) and does **not** create a missing bucket, unlike `Validate` on save; GitOps
+  lists the remote refs (`Reconciler.Probe`, like `git ls-remote`) and never clones nor applies,
+  unlike Sync — it confirms a branch or tag; a pinned commit cannot be confirmed by ls-remote, so
+  only the access is checked and the commit is verified on the first sync. Editing a source, a
+  blank credential is reused only for the same repository (`ReusesStoredSecretElsewhere`, the rule
+  of `Reconciler.Update`); a draft notification channel (`ID 0`) is not written to the delivery history.
+- **OIDC checks the client secret too**, which discovery on save cannot: `oidc.CheckClient`
+  exchanges an authorization code that cannot exist. Providers authenticate the client before the
+  code, so `invalid_grant` means id+secret accepted and `invalid_client` means rejected
+  (`classifyProbeExchange`, unit tested); any other code is reported as "not confirmed" —
+  `invalid_request` included, since some providers check redirect_uri or PKCE before the client.
+  Both credential styles are tried (header and body: with auto-detection oauth2 returns the body
+  retry's error, and a basic-only provider looked rejected), and an `invalid_grant` is only
+  trusted if a **control exchange** with a secret that cannot be right is rejected as a client:
+  a provider that judges the code first answers `invalid_grant` to both, which is "not confirmed".
+  Not confirmed is a failed test (`ok:false`), never a green result.
+- **OCI Helm repos** have no index: they are tested with the Distribution API login handshake that
+  image registries use (`registries.Validate`), not with `helm registry login`, which would write
+  the credential to disk.
+- **Audited** as `<integration>.test` with success *or* failure, destination and error, never a
+  secret (the per-row channel test used to audit only successes). Permissions are those of the
+  integration's create route.
+
 ### Docker/Podman environments (`internal/dockerenv`, kind=docker)
 
 A Docker host is just another row in `clusters` with `kind='docker'` (migration `0016`), always
@@ -887,9 +941,21 @@ except the repositories (`helm_repos`, migration `0012`, password encrypted with
 Each HTTP repo's index is cached 10 min in memory and downloaded charts in `$TMPDIR/bayplan-helm`
 (like `bayplan-gitops` and `bayplan-trivy`, created through `privdir.Ensure`, which refuses a directory
 or symlink another user planted in a shared `/tmp`) (archives older than 7 days are pruned at startup and every 6 h; chart
-names are validated by `helm.ValidateChartName` before reaching `LocateChart`, which prefers a local path over the repo)
+names are validated by `helm.ValidateChartName`)
 (the container is read-only except `/tmp`). OCI repos have no index: the chart is named by
 reference and the versions are the registry's tags.
+Every Helm fetch (index, chart archive, OCI tags and pulls) goes through `guardedTransports`
+(one per TLS mode, shared, dialer with `netguard.Control`, TLS handshake / response header / idle
+timeouts): charts are downloaded with `downloader.ChartDownloader` + `guardedProviders`, **not**
+`ChartPathOptions.LocateChart`, which always uses `getter.All` (Helm's unguarded default getter)
+and prefers a local path over the repo. The OCI client gets an `http.Client` on the same
+transports, with the caller's context put on every request (`ctxTransport`: Helm's registry
+client sends `context.Background()`), which is the overall deadline. OCI credentials are **never
+logged in**: `helm registry login` stores them per host in a shared `registry.json`, so a repo
+without credentials on the same host reused another repo's account and deleting a repo left the
+login behind; each client carries its repo's credential in memory (`auth.StaticCredential` for the
+repo's host) and the old shared file is removed at startup. A literal metadata address in a repo
+URL is rejected on save (`parseRepoForm`).
 
 ### Lightweight GitOps (`internal/gitops`)
 
@@ -1260,8 +1326,9 @@ that should not be reverted without thinking:
 - **The backend does not interpret the content**: it stores it and returns it as-is. Validation
   and normalization are done by `hooks/usePreferences.tsx`, field by field with a fallback to
   the default value, because the document can carry keys from a previous version or garbage
-  written via SQL. There is a size cap, though (`maxPreferencesBytes`): it is client JSON stored
-  without looking.
+  written via SQL. There are size caps, though (`maxPreferencesBytes` per request and
+  `maxPreferencesDocBytes` on the merged document, checked in the same `UPDATE`; 413 when it
+  would be exceeded): it is client JSON stored without looking, and every merge can add keys.
 - **The server is the source of truth; `localStorage` is only a startup cache** so that the page
   does not flicker before `/api/auth/me` responds. With everything in the browser no default value
   could be enforced.
@@ -1304,6 +1371,10 @@ has a bug, it is fixed with a **new** migration — never by editing the already
 as a historical record with a comment explaining what went wrong.)
 
 ### `audit_log`
+
+`audit.Log` writes detached from the caller's cancellation (with its own timeout): handlers
+audit with `r.Context()`, and an action that ran detached (Flux install, GitOps sync, restore)
+must keep its row when the tab is closed.
 
 Append-only: a `BEFORE UPDATE OR DELETE` trigger (`audit_log_immutable`) blocks every row
 mutation, even from the app's own DB role. It is partitioned by month; the backend only
@@ -1419,6 +1490,11 @@ There are **two sources** of entries, deliberately redundant:
   adding a resource type, it goes in the sidebar; tabs are **not** reintroduced inside
   `ClusterView`, which would duplicate the same navigation in two places to keep in sync
   (`ui/Tabs` is still there for sub-tabs within a view).
+- **Create and edit forms open in a centered `Modal`** (`variant="center"`), from a primary
+  "+ Add…" button in the `PageHeader` actions (or the tab's `Toolbar` when tabs share a header);
+  the table keeps the full width. The form's error is shown inside the modal (a page-level alert
+  would be behind the overlay). Side drawers are for detail, logs and YAML, not for forms. A fixed
+  form in a side column is not reintroduced: it took 40% of the width even when unused.
 - **The namespace filter is multi-valued and does NOT classify namespaces.** It travels as a
   comma-separated list (`?ns=a,b` in the UI, `?namespace=a,b` in the API; helpers in
   `lib/namespaces.ts`, `parseNamespaces` in `api/resources.go`). The comma is safe because a name

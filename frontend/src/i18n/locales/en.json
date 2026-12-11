@@ -1294,7 +1294,6 @@
     "order": "Order",
     "add": "Add link",
     "editTitle": "Edit link",
-    "new": "New",
     "empty": "No extensions configured.",
     "confirmDelete": "Delete the link \"{{name}}\"?",
     "error": "Could not save the extension",
@@ -1604,5 +1603,13 @@
     "deleteSourceIntro": "The Kustomizations and HelmReleases that use this source stop updating.",
     "deleteSecret": "Also delete its credentials Secret",
     "deleteSecretHint": "Only if Bayplan created it for this source."
+  },
+  "connTest": {
+    "test": "Test connection",
+    "testing": "Testing…",
+    "ok": "Connection OK ({{ms}} ms)",
+    "failed": "Connection failed",
+    "smtpTo": "Send the test email to",
+    "smtpToHint": "Empty = your own email address. Nothing is saved when testing."
   }
 }

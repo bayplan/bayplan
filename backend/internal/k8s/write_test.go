@@ -17,8 +17,8 @@ func TestParseManifests(t *testing.T) {
 		t.Fatalf("objs: %+v", objs)
 	}
 	// JSON works too (the decoder is YAML-or-JSON).
-	objs, err = ParseManifests(`{"apiVersion":"v1","kind":"Secret","metadata":{"generateName":"s-"}}`)
-	if err != nil || len(objs) != 1 || objs[0].GetGenerateName() != "s-" {
+	objs, err = ParseManifests(`{"apiVersion":"v1","kind":"Secret","metadata":{"name":"s"}}`)
+	if err != nil || len(objs) != 1 || objs[0].GetName() != "s" {
 		t.Fatalf("json: %v %+v", err, objs)
 	}
 }
@@ -27,6 +27,7 @@ func TestParseManifestsRejectsNonManifests(t *testing.T) {
 	cases := map[string]string{
 		"values.yaml":    "replicaCount: 2\nimage:\n  tag: 1.0\n",
 		"no name":        "apiVersion: v1\nkind: ConfigMap\nmetadata: {}\n",
+		"generateName":   "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  generateName: a-\n",
 		"no kind":        "apiVersion: v1\nmetadata:\n  name: x\n",
 		"empty":          "---\n",
 		"broken yaml":    "apiVersion: v1\nkind: [\n",

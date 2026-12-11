@@ -155,8 +155,10 @@ jobs:
     # an OCI artifact to GHCR, next to the images:
     # `helm install bayplan oci://ghcr.io/<owner>/charts/bayplan`. Signed with
     # cosign like the images.
+    # After the images: a chart whose appVersion names images that a failed
+    # scan or test kept from being pushed would only pull-fail on install.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [chart, release-check]
+    needs: [chart, release-check, images]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -189,6 +191,8 @@ jobs:
     # to a token that can write packages. The build cache is shared with the
     # images job, which then rebuilds almost nothing.
     runs-on: ubuntu-latest
+    outputs:
+      date: ${{ steps.today.outputs.date }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -218,8 +222,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=agent
       - name: Trivy
         env:
-          TRIVY_VERSION: 0.76.2
-          TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+          TRIVY_VERSION: 0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
         run: |
           set -euo pipefail
           curl -fsSLo trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
@@ -265,9 +269,10 @@ jobs:
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # Same date as image-scan, so the published layer is the one scanned.
+      # image-scan's date, not today's: a run that crosses midnight UTC would
+      # otherwise rebuild the packages layer the scan never saw.
       - id: today
-        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+        run: echo "date=${{ needs.image-scan.outputs.date }}" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -364,8 +369,8 @@ jobs:
           persist-credentials: false
       - name: Trivy
         env:
-          TRIVY_VERSION: 0.76.2
-          TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+          TRIVY_VERSION: 0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
         run: |
           set -euo pipefail
           curl -fsSLo trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"

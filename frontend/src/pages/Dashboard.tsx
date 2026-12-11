@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQueries, useQuery } from '@tanstack/react-query'
@@ -41,6 +41,10 @@ const POLL_MS = 15000
 type StateFilter = '' | 'connected' | 'issues' | 'disconnected'
 type KindFilter = '' | 'kubernetes' | 'docker'
 type View = 'cards' | 'table'
+
+// The add-cluster window (form + agent/cloud step) lives with the cluster
+// admin page; loaded only when an admin opens it from here.
+const AddClusterFlow = lazy(() => import('./ClusterAdmin').then((m) => ({ default: m.AddClusterFlow })))
 
 const FILTER_KEYS = ['q', 'state', 'kind', 'view'] as const
 
@@ -405,16 +409,17 @@ function ClusterTable({ rows, isAdmin, filtered, loading }: { rows: ClusterRow[]
   )
 }
 
-function AddClusterCard() {
+function AddClusterCard({ onAdd }: { onAdd: () => void }) {
   const { t } = useTranslation()
   return (
-    <Link
-      to="/admin/clusters"
+    <button
+      type="button"
+      onClick={onAdd}
       className={cn(cardClassName, 'flex min-h-40 flex-col items-center justify-center gap-2 border-dashed p-5 text-fg-muted transition-colors hover:border-primary hover:text-fg')}
     >
       <Plus className="h-6 w-6" aria-hidden="true" />
       <span className="text-sm font-medium">{t('clusterAdmin.addTitle')}</span>
-    </Link>
+    </button>
   )
 }
 
@@ -486,6 +491,8 @@ function DashboardView({
   const kind = filters.kind === 'kubernetes' || filters.kind === 'docker' ? (filters.kind as KindFilter) : ''
   const q = filters.q.trim().toLowerCase()
   const hasFilter = q !== '' || state !== '' || kind !== ''
+  // "Add cluster" opens the same window as the cluster admin page, here.
+  const [adding, setAdding] = useState(false)
 
   const visible = rows.filter((r) => {
     if (q && !r.cluster.displayName.toLowerCase().includes(q) && !(r.cluster.description ?? '').toLowerCase().includes(q)) return false
@@ -526,12 +533,10 @@ function DashboardView({
               </Button>
             </Link>
             {isAdmin && (
-              <Link to="/admin/clusters" className="inline-flex">
-                <Button size="sm" variant="primary">
-                  <Plus aria-hidden="true" />
-                  {t('clusterAdmin.addTitle')}
-                </Button>
-              </Link>
+              <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
+                <Plus aria-hidden="true" />
+                {t('clusterAdmin.addTitle')}
+              </Button>
             )}
           </>
         }
@@ -591,12 +596,10 @@ function DashboardView({
             description={isAdmin ? t('dashboard.emptyAdminHint') : t('dashboard.emptyUserHint')}
             action={
               isAdmin ? (
-                <Link to="/admin/clusters" className="inline-flex">
-                  <Button variant="primary">
-                    <Plus aria-hidden="true" />
-                    {t('dashboard.addFirst')}
-                  </Button>
-                </Link>
+                <Button variant="primary" onClick={() => setAdding(true)}>
+                  <Plus aria-hidden="true" />
+                  {t('dashboard.addFirst')}
+                </Button>
               ) : undefined
             }
           />
@@ -622,9 +625,14 @@ function DashboardView({
             {visible.map((r) => (
               <ClusterCard key={r.cluster.id} row={r} isAdmin={isAdmin} />
             ))}
-            {isAdmin && !hasFilter && <AddClusterCard />}
+            {isAdmin && !hasFilter && <AddClusterCard onAdd={() => setAdding(true)} />}
           </div>
         </>
+      )}
+      {adding && (
+        <Suspense fallback={null}>
+          <AddClusterFlow onClose={() => setAdding(false)} />
+        </Suspense>
       )}
     </div>
   )

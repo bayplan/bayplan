@@ -38,7 +38,7 @@ type extraIssueSource interface {
 // storeAPI is what the engine uses from the Store, as an interface for tests.
 type storeAPI interface {
 	Rules(ctx context.Context, onlyEnabled bool) ([]Rule, error)
-	EnabledChannels(ctx context.Context) (map[int64]Channel, error)
+	EnabledChannels(ctx context.Context) (channels map[int64]Channel, broken []error, err error)
 	RecordDelivery(ctx context.Context, d Delivery) error
 	Prune(ctx context.Context, keep time.Duration) error
 	LoadState(ctx context.Context) ([]StateRow, error)
@@ -324,7 +324,6 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) {
 				toSend = append(toSend, pending{rule: r, st: st, event: EventResolved})
 			}
 		}
-		delete(e.state, key)
 		resolvedKeys = append(resolvedKeys, key)
 	}
 	// 3. Active: meet minimum duration and cooldown. On the first tick after
@@ -345,8 +344,33 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) {
 				continue
 			}
 			toSend = append(toSend, pending{rule: r, st: st, event: EventFiring})
-			st.lastSent[r.ID] = now
-			st.sent[r.ID] = true
+		}
+	}
+
+	// The channels are loaded BEFORE marking anything as sent or resolved: if
+	// they cannot be read (database down), nothing is committed and the next
+	// tick tries again, instead of an alert being recorded as sent and then
+	// kept quiet by the cooldown.
+	var channels map[int64]Channel
+	if len(toSend) > 0 {
+		var broken []error
+		channels, broken, err = e.store.EnabledChannels(ctx)
+		if err != nil {
+			e.logger.Error("notify: failed loading channels", "error", err)
+			e.persist(ctx, current, nil)
+			return
+		}
+		for _, b := range broken {
+			e.logger.Error("notify: skipping channel", "error", b)
+		}
+	}
+	for _, key := range resolvedKeys {
+		delete(e.state, key)
+	}
+	for _, p := range toSend {
+		if p.event == EventFiring {
+			p.st.lastSent[p.rule.ID] = now
+			p.st.sent[p.rule.ID] = true
 		}
 	}
 	e.persist(ctx, current, resolvedKeys)
@@ -355,11 +379,6 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) {
 	}
 
 	// 4. Send.
-	channels, err := e.store.EnabledChannels(ctx)
-	if err != nil {
-		e.logger.Error("notify: failed loading channels", "error", err)
-		return
-	}
 	smtpCfg := e.smtpConfig(ctx)
 	base := e.publicURL(ctx)
 	for _, p := range toSend {
@@ -412,9 +431,14 @@ type pending struct {
 }
 
 // Test sends a test message through a channel and records it in the history.
+// A channel not saved yet (ID 0, the "Test" button of the form) is not
+// recorded: the history lists deliveries of existing channels.
 func (e *Engine) Test(ctx context.Context, ch Channel) error {
 	msg := Message{Event: EventTest, Severity: k8s.SeverityWarning, Rule: "test", At: time.Now(), URL: e.publicURL(ctx)}
 	err := redactErr(e.sender.Send(ctx, ch, e.smtpConfig(ctx), msg))
+	if ch.ID == 0 {
+		return err
+	}
 	d := Delivery{RuleName: "—", ChannelID: &ch.ID, ChannelName: ch.Name, Event: EventTest, Title: msg.Title(), OK: err == nil}
 	if err != nil {
 		d.Error = err.Error()

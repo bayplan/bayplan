@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -40,8 +41,6 @@ type Entry struct {
 	Detail        map[string]any
 }
 
-// Log inserts the audit entry. A failure writing the audit trail must not take
-// down the request that produced it: it is logged and execution continues.
 type sourceKey struct{}
 
 // WithSource marks every entry logged under ctx as initiated from another
@@ -58,6 +57,16 @@ func Source(ctx context.Context) string {
 	return source
 }
 
+// logTimeout bounds the insert once it no longer follows the caller's ctx.
+const logTimeout = 10 * time.Second
+
+// Log inserts the audit entry. A failure writing the audit trail must not take
+// down the request that produced it: it is logged and execution continues.
+//
+// The insert does not follow the caller's cancellation: handlers that run an
+// action detached from the request (Flux install, GitOps sync, a restore...)
+// audit with r.Context(), and closing the tab must not drop the audit row of
+// an action that did happen. Values (WithSource) are still read from ctx.
 func Log(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, e Entry) {
 	if source := Source(ctx); source != "" {
 		// Copied, not written into: callers sometimes reuse the map.
@@ -77,6 +86,8 @@ func Log(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, e Entry) 
 		}
 	}
 
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), logTimeout)
+	defer cancel()
 	_, err := pool.Exec(ctx,
 		`INSERT INTO audit_log (user_id, actor_username, ip, action, cluster, namespace, resource, result, detail)
 		 VALUES ($1, COALESCE(NULLIF($2, ''), (SELECT username FROM users WHERE id = $1)),

@@ -238,7 +238,16 @@ func (h *AIHandler) gather(ctx context.Context, id int64, req explainRequest, ki
 		Body: ai.Clip(clean, explainMaxYAML),
 	})
 
-	if events := h.objectEvents(id, req, kindName); len(events) > 0 {
+	// A workload's pods and intermediate owners, by ownerReferences (not by
+	// name prefix: "api" is not "api-gateway"). On error the workload is
+	// explained without them.
+	var workloadPods []k8s.PodSummary
+	var workloadOwners []string
+	if workloadKinds[req.Kind] {
+		workloadPods, workloadOwners, _ = h.K8s.WorkloadPods(id, req.Kind, req.Namespace, req.Name)
+	}
+
+	if events := h.objectEvents(id, req, kindName, workloadPods, workloadOwners); len(events) > 0 {
 		sections = append(sections, ai.Section{
 			Title: "Recent events", Summary: fmt.Sprintf("%d events of the object and its pods", len(events)),
 			Body: ai.RedactText(strings.Join(events, "\n")),
@@ -250,7 +259,7 @@ func (h *AIHandler) gather(ctx context.Context, id int64, req explainRequest, ki
 	case req.Kind == "pods":
 		pod = req.Name
 	case workloadKinds[req.Kind]:
-		pod = h.troubledPod(id, req.Namespace, req.Name)
+		pod = troubledPod(workloadPods)
 		if pod != "" {
 			if podYAML, err := h.K8s.ResourceYAML(id, "pods", req.Namespace, pod, true); err == nil {
 				if clean, err := ai.RedactManifest(podYAML); err == nil {
@@ -268,7 +277,14 @@ func (h *AIHandler) gather(ctx context.Context, id int64, req explainRequest, ki
 	return sections, 0, nil
 }
 
-func (h *AIHandler) objectEvents(id int64, req explainRequest, kindName string) []string {
+func (h *AIHandler) objectEvents(id int64, req explainRequest, kindName string, pods []k8s.PodSummary, owners []string) []string {
+	related := map[string]bool{kindName + "/" + req.Name: true}
+	for _, p := range pods {
+		related["Pod/"+p.Name] = true
+	}
+	for _, o := range owners {
+		related[o] = true
+	}
 	var namespaces []string
 	if req.Namespace != "" {
 		namespaces = []string{req.Namespace}
@@ -279,13 +295,8 @@ func (h *AIHandler) objectEvents(id int64, req explainRequest, kindName string) 
 	}
 	var out []string
 	for _, e := range result.Items {
-		kind, name, _ := strings.Cut(e.InvolvedObject, "/")
-		match := kind == kindName && name == req.Name
-		// A workload's ReplicaSets and pods are named after it.
-		if workloadKinds[req.Kind] && strings.HasPrefix(name, req.Name+"-") {
-			match = true
-		}
-		if match {
+		// The object itself, its pods and its ReplicaSets/Jobs, exactly.
+		if related[e.InvolvedObject] {
 			out = append(out, fmt.Sprintf("%s %s %s %s x%d: %s", e.LastSeen.UTC().Format(time.RFC3339), e.Type, e.Reason, e.InvolvedObject, e.Count, e.Message))
 		}
 	}
@@ -299,16 +310,9 @@ func (h *AIHandler) objectEvents(id int64, req explainRequest, kindName string) 
 
 // troubledPod picks the workload's pod in the worst state: not running first,
 // then the one with most restarts.
-func (h *AIHandler) troubledPod(id int64, namespace, workload string) string {
-	pods, err := h.K8s.ListPods(id, []string{namespace})
-	if err != nil {
-		return ""
-	}
+func troubledPod(pods []k8s.PodSummary) string {
 	best, bestScore := "", -1
 	for _, p := range pods {
-		if !strings.HasPrefix(p.Name, workload+"-") {
-			continue
-		}
 		score := int(p.Restarts)
 		if p.Status != "Running" {
 			score += 1000

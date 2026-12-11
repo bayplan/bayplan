@@ -1,14 +1,15 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import * as backupsApi from '../api/backups'
-import { Alert, Badge, Button, Card, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Alert, Badge, Button, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { SearchInput } from '../components/SearchInput'
 import { ServerBackupCard } from '../components/ServerBackupCard'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { apiErrorText } from '../lib/errors'
+import { useConnectionTest } from '../components/ConnectionTest'
 
 interface TargetForm {
   name: string
@@ -78,15 +79,22 @@ export function BackupTargets() {
   const [form, setForm] = useState<TargetForm>(EMPTY)
   const [error, setError] = useState<string | null>(null)
   const [editTarget, setEditTarget] = useState<backupsApi.BackupTarget | null>(null)
+  // The create form lives in a modal opened from the header, like the edit
+  // one: as a fixed side column it took 40% of the width even when unused.
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const createFormId = useId()
+  const createTest = useConnectionTest(() => backupsApi.testTarget(toPayload(form, false)), JSON.stringify(form), !form.bucket)
 
   const createMutation = useMutation({
     mutationFn: backupsApi.createTarget,
     onSuccess: () => {
       invalidate()
       setForm(EMPTY)
-      setError(null)
+      setCreateError(null)
+      setCreating(false)
     },
-    onError: (err) => setError(apiErrorText(err, t('backups.error'))),
+    onError: (err) => setCreateError(apiErrorText(err, t('backups.error'))),
   })
   const deleteMutation = useMutation({
     mutationFn: backupsApi.deleteTarget,
@@ -127,71 +135,100 @@ export function BackupTargets() {
         title={t('backups.targetsTitle')}
         description={t('backups.targetsHint')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('backups.targetsTitle') }]}
+        actions={
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              // A new form must not open with the last failed attempt's error.
+              createMutation.reset()
+              setCreating(true)
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('backups.addTarget')}
+          </Button>
+        }
       />
       {error && (
         <Alert tone="danger" className="mb-4">
           {error}
         </Alert>
       )}
-      <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-        <div className="min-w-0">
-          <Toolbar>
-            <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
-            {search && (
-              <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
-                {t('common.clearFilters')}
+      <div className="min-w-0">
+        <Toolbar>
+          <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
+          {search && (
+            <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
+              {t('common.clearFilters')}
+            </Button>
+          )}
+        </Toolbar>
+        <DataTable
+          columns={columns}
+          data={targets}
+          rowKey={(x) => String(x.id)}
+          isLoading={query.isPending}
+          error={query.isError ? apiErrorText(query.error, t('common.error')) : undefined}
+          filtered={search !== ''}
+          emptyMessage={t('backups.noTargets')}
+          state={tableState}
+          onStateChange={setTableState}
+          actions={(x) => (
+            <RowActions>
+              <MenuItem onSelect={() => setEditTarget(x)}>
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                {t('clusterAdmin.edit')}
+              </MenuItem>
+              <MenuItem
+                danger
+                disabled={x.scheduleCount > 0}
+                title={x.scheduleCount > 0 ? t('backups.targetInUse') : undefined}
+                onSelect={async () => {
+                  if (!(await confirm({ title: t('backups.confirmDeleteTarget', { name: x.name }), danger: true, confirmLabel: t('clusterAdmin.delete') }))) return
+                  deleteMutation.mutate(x.id)
+                }}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {t('clusterAdmin.delete')}
+              </MenuItem>
+            </RowActions>
+          )}
+        />
+      </div>
+      {creating && (
+        <Modal
+          variant="center"
+          onClose={() => setCreating(false)}
+          size="md"
+          title={t('backups.addTarget')}
+          footer={
+            <>
+              {createTest.button}
+              <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
+                {t('clusterAdmin.cancel')}
               </Button>
-            )}
-          </Toolbar>
-          <DataTable
-            columns={columns}
-            data={targets}
-            rowKey={(x) => String(x.id)}
-            isLoading={query.isPending}
-            error={query.isError ? apiErrorText(query.error, t('common.error')) : undefined}
-            filtered={search !== ''}
-            emptyMessage={t('backups.noTargets')}
-            state={tableState}
-            onStateChange={setTableState}
-            actions={(x) => (
-              <RowActions>
-                <MenuItem onSelect={() => setEditTarget(x)}>
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  {t('clusterAdmin.edit')}
-                </MenuItem>
-                <MenuItem
-                  danger
-                  disabled={x.scheduleCount > 0}
-                  title={x.scheduleCount > 0 ? t('backups.targetInUse') : undefined}
-                  onSelect={async () => {
-                    if (!(await confirm({ title: t('backups.confirmDeleteTarget', { name: x.name }), danger: true, confirmLabel: t('clusterAdmin.delete') }))) return
-                    deleteMutation.mutate(x.id)
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  {t('clusterAdmin.delete')}
-                </MenuItem>
-              </RowActions>
-            )}
-          />
-        </div>
-        <Card className="h-fit min-w-0 p-5">
-          <h2 className="text-sm font-semibold">{t('backups.addTarget')}</h2>
+              <Button type="submit" form={createFormId} variant="primary" disabled={createMutation.isPending}>
+                {createMutation.isPending ? t('backups.validating') : t('backups.addTarget')}
+              </Button>
+            </>
+          }
+        >
           <form
+            id={createFormId}
             onSubmit={(e: FormEvent) => {
               e.preventDefault()
-              setError(null)
+              setCreateError(null)
               createMutation.mutate(toPayload(form, false))
             }}
-            className="mt-3 space-y-3"
+            className="space-y-3"
           >
+            {createError && <Alert tone="danger">{createError}</Alert>}
             <TargetFields form={form} setForm={setForm} editing={false} />
-            <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-              {createMutation.isPending ? t('backups.validating') : t('backups.addTarget')}
-            </Button>
+            {createTest.result}
           </form>
-        </Card>
-      </div>
+        </Modal>
+      )}
       <ServerBackupCard targets={query.data ?? []} />
       {editTarget && (
         <EditTargetModal
@@ -212,6 +249,7 @@ function EditTargetModal({ target, onClose, onSaved }: { target: backupsApi.Back
   const formId = useId()
   const [form, setForm] = useState<TargetForm>({ ...EMPTY, name: target.name, endpoint: target.endpoint ?? '', region: target.region, bucket: target.bucket, prefix: target.prefix ?? '', accessKeyId: target.accessKeyId, pathStyle: target.pathStyle, insecureSkipTLS: target.insecureSkipTLS })
   const [error, setError] = useState<string | null>(null)
+  const test = useConnectionTest(() => backupsApi.testTarget(toPayload(form, true), target.id), JSON.stringify(form), !form.bucket)
   const mutation = useMutation({
     mutationFn: (p: backupsApi.BackupTargetPayload) => backupsApi.updateTarget(target.id, p),
     onSuccess: onSaved,
@@ -219,11 +257,13 @@ function EditTargetModal({ target, onClose, onSaved }: { target: backupsApi.Back
   })
   return (
     <Modal
+      variant="center"
       onClose={onClose}
       size="md"
       title={t('clusterAdmin.editTitle', { name: target.name })}
       footer={
         <>
+          {test.button}
           <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
             {t('clusterAdmin.cancel')}
           </Button>
@@ -244,6 +284,7 @@ function EditTargetModal({ target, onClose, onSaved }: { target: backupsApi.Back
       >
         <TargetFields form={form} setForm={setForm} editing />
         {error && <Alert tone="danger">{error}</Alert>}
+        {test.result}
       </form>
     </Modal>
   )
