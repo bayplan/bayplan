@@ -1619,6 +1619,7 @@
     },
     "shortcutPalette": "搜索(集群、资源、页面)",
     "shortcutNavigate": "在搜索中移动并打开",
-    "shortcutClose": "关闭对话框或菜单"
+    "shortcutClose": "关闭对话框或菜单",
+    "shortcutTags": "在搜索中按标签搜索(例如 #env=prod)"
   }
 }

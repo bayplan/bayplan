@@ -1619,6 +1619,7 @@
     },
     "shortcutPalette": "Cerca (clústers, recursos, pàgines)",
     "shortcutNavigate": "Moure's i obrir a la cerca",
-    "shortcutClose": "Tanca un diàleg o menú"
+    "shortcutClose": "Tanca un diàleg o menú",
+    "shortcutTags": "A la cerca, cercar per etiqueta (p. ex. #env=prod)"
   }
 }

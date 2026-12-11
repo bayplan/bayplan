@@ -266,6 +266,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const mod = isMac ? '⌘' : 'Ctrl'
   const rows: [string[], string][] = [
     [[mod, 'K'], t('userMenu.shortcutPalette')],
+    [['#'], t('userMenu.shortcutTags')],
     [['↑', '↓', '↵'], t('userMenu.shortcutNavigate')],
     [['Esc'], t('userMenu.shortcutClose')],
   ]

@@ -1619,6 +1619,7 @@
     },
     "shortcutPalette": "Suchen (Cluster, Ressourcen, Seiten)",
     "shortcutNavigate": "In der Suche bewegen und öffnen",
-    "shortcutClose": "Dialog oder Menü schließen"
+    "shortcutClose": "Dialog oder Menü schließen",
+    "shortcutTags": "In der Suche nach Tag suchen (z. B. #env=prod)"
   }
 }

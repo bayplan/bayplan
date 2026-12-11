@@ -1619,6 +1619,7 @@
     },
     "shortcutPalette": "検索 (クラスター、リソース、ページ)",
     "shortcutNavigate": "検索内で移動して開く",
-    "shortcutClose": "ダイアログやメニューを閉じる"
+    "shortcutClose": "ダイアログやメニューを閉じる",
+    "shortcutTags": "検索でタグ検索 (例: #env=prod)"
   }
 }
