@@ -35,6 +35,7 @@ import { OriginNotice } from '../components/OriginNotice'
 import { canForce, isEditGuarded, isGuarded } from '../lib/origin'
 import { useFluxOverride } from '../hooks/useFluxOverride'
 import type { Origin } from '../api/flux'
+import type { TFunction } from 'i18next'
 
 // xterm is only downloaded when the Terminal tab is opened.
 const TerminalPanel = lazy(() => import('../components/TerminalPanel').then((m) => ({ default: m.TerminalPanel })))
@@ -387,7 +388,7 @@ function SummaryTab({ kind, row }: { kind: string; row: Row }) {
   )
 }
 
-function formatValue(key: string, value: unknown, t: (k: string, o?: Record<string, unknown>) => string, locale: string | undefined) {
+function formatValue(key: string, value: unknown, t: TFunction, locale: string | undefined) {
   if (key === 'createdAt' && typeof value === 'string') {
     return (
       <>

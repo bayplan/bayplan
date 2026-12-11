@@ -6,6 +6,17 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencies: Alpine 3.25.0 in every image (server, agent, bundled Postgres `18.7-alpine3.25`),
+  Node 24.24.0 build stage, kubectl v1.37.4, Helm SDK 3.22.2, Kubernetes client 0.37.4, AWS SDK,
+  go-oidc 3.22.0, go-git 5.19.4, i18next 27 / react-i18next 18, React Flow 13 and the other
+  frontend packages; govulncheck 1.11.0 in CI.
+
+### Removed
+
+- The Trivy exceptions for kubectl: v1.37.4 is built with fixed dependencies.
+
 ### Security
 
 - Go 1.27.5 (GO-2026-7052, HTTP/2) and `golang.org/x/net` 0.64.0 (GO-2026-7051, IDNA); Trivy 0.77.0

@@ -33,6 +33,7 @@ import { apiErrorText } from '../lib/errors'
 import { formatBytes, formatCpu, percent } from '../lib/format'
 import { capacityTone, clusterConnection, connectionLabelKey, connectionTone, type ClusterConnection } from '../lib/status'
 import { cn } from '../lib/cn'
+import type { TFunction } from 'i18next'
 
 // Refreshing the aggregated summary every few seconds is cheap: it comes from
 // the backend's informer cache, it does not hit the cluster's API server.
@@ -479,7 +480,7 @@ function DashboardView({
   error?: string
   filters: Record<(typeof FILTER_KEYS)[number], string>
   setFilters: (patch: Partial<Record<(typeof FILTER_KEYS)[number], string>>) => void
-  t: (k: string, o?: Record<string, unknown>) => string
+  t: TFunction
 }) {
   const view: View = filters.view === 'table' ? 'table' : 'cards'
   const state = (['connected', 'issues', 'disconnected'] as StateFilter[]).includes(filters.state as StateFilter) ? (filters.state as StateFilter) : ''

@@ -12,7 +12,7 @@
 # issue the weekly security-scan workflow opens.
 
 # --- Stage 1: frontend build ---
-FROM --platform=$BUILDPLATFORM docker.io/node:24.22.3-alpine3.24 AS frontend-build
+FROM --platform=$BUILDPLATFORM docker.io/node:24.24.0-alpine3.25 AS frontend-build
 WORKDIR /src/frontend
 COPY frontend/package*.json ./
 RUN npm ci
@@ -25,7 +25,7 @@ RUN npm run build
 # silently downloads the right toolchain from proxy.golang.org, so the image can
 # no longer be built without internet access. Keep it aligned with the Go
 # version used in CI.
-FROM --platform=$BUILDPLATFORM docker.io/golang:1.27.5-alpine3.24 AS backend-build
+FROM --platform=$BUILDPLATFORM docker.io/golang:1.27.5-alpine3.25 AS backend-build
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
@@ -39,9 +39,9 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-
 # --- Stage 3: minimal final image ---
 # kubectl for the web shell (internal/kubectl). Pinned version and verified
 # checksum: the binary runs on the server with the user's identity.
-FROM --platform=$BUILDPLATFORM docker.io/alpine:3.24.4 AS kubectl-dl
+FROM --platform=$BUILDPLATFORM docker.io/alpine:3.25.0 AS kubectl-dl
 ARG TARGETARCH=amd64
-ARG KUBECTL_VERSION=v1.37.3
+ARG KUBECTL_VERSION=v1.37.4
 RUN apk add --no-cache curl && \
     curl -fsSLo /kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" && \
     curl -fsSLo /kubectl.sha256 "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl.sha256" && \
@@ -49,7 +49,7 @@ RUN apk add --no-cache curl && \
 
 # Trivy for image scanning (internal/scan). Pinned version and checksum
 # verified against the release's checksums.txt.
-FROM --platform=$BUILDPLATFORM docker.io/alpine:3.24.4 AS trivy-dl
+FROM --platform=$BUILDPLATFORM docker.io/alpine:3.25.0 AS trivy-dl
 ARG TARGETARCH=amd64
 ARG TRIVY_VERSION=0.77.0
 RUN apk add --no-cache curl && \
@@ -61,7 +61,7 @@ RUN apk add --no-cache curl && \
 
 # Alpine 3.24 is supported until May 2028; bump it before then (3.20, the
 # previous base, went EOL in April 2026).
-FROM docker.io/alpine:3.24.4
+FROM docker.io/alpine:3.25.0
 LABEL org.opencontainers.image.title="Bayplan" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/bayplan/bayplan"

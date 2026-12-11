@@ -10,7 +10,7 @@
 services:
   # Same name as in Quadlet, so env.example's DATABASE_URL (@bayplan-db) works as is.
   bayplan-db:
-    image: docker.io/library/postgres:18.7-alpine3.24
+    image: docker.io/library/postgres:18.7-alpine3.25
     restart: unless-stopped
     environment:
       POSTGRES_DB: bayplan

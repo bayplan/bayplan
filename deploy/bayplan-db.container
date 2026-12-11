@@ -3,7 +3,7 @@ Description=Bayplan - Postgres
 After=network-online.target
 
 [Container]
-Image=docker.io/library/postgres:18.7-alpine3.24
+Image=docker.io/library/postgres:18.7-alpine3.25
 ContainerName=bayplan-db
 Network=bayplan-internal.network
 # No PublishPort: Postgres is not reachable outside the internal network.

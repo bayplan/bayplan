@@ -114,7 +114,7 @@ postgresql:
   enabled: true
   # Exact version: a floating tag would change under a running install. Keep
   # the major (16): a new major does not start on the old data directory.
-  image: docker.io/library/postgres:18.7-alpine3.24
+  image: docker.io/library/postgres:18.7-alpine3.25
   password: ""        # empty = generated and kept, like the encryption key
   storage: 5Gi
   storageClassName: ""
