@@ -24,6 +24,10 @@ interface LogsPanelProps {
 // "at the bottom": a scroll halfway through a line must not pause following.
 const FOLLOW_THRESHOLD_PX = 8
 
+// Messages kept from a followed stream. Without a cap a chatty pod left open
+// grew the array (and the <pre>) without bound until the tab ran out of memory.
+const MAX_LOG_MESSAGES = 5000
+
 export function LogsPanel({ clusterId, namespace, pod, container, onClose, openSocket, subtitle, inline }: LogsPanelProps) {
   const { t } = useTranslation()
   const [lines, setLines] = useState<string[]>([])
@@ -39,14 +43,36 @@ export function LogsPanel({ clusterId, namespace, pod, container, onClose, openS
     // appended the second one's logs to the first's, as if they were one.
     setLines([])
     setFollow(true)
+    setConnected(false)
     const ws = openSocket ? openSocket() : openLogsSocket(clusterId, namespace, pod, container)
+    // Messages are buffered and flushed once per frame: copying the whole
+    // array for every line made a fast stream quadratic and re-rendered per line.
+    let pending: string[] = []
+    let frame = 0
+    const flush = () => {
+      frame = 0
+      const batch = pending
+      pending = []
+      setLines((prev) => {
+        const next = prev.concat(batch)
+        return next.length > MAX_LOG_MESSAGES ? next.slice(-MAX_LOG_MESSAGES) : next
+      })
+    }
     ws.onopen = () => setConnected(true)
     ws.onmessage = (ev) => {
-      setLines((prev) => [...prev, String(ev.data)])
+      pending.push(String(ev.data))
+      if (!frame) frame = requestAnimationFrame(flush)
     }
     ws.onclose = () => setConnected(false)
     ws.onerror = () => setConnected(false)
-    return () => ws.close()
+    return () => {
+      // Detach before closing: the old socket's close event arrives
+      // asynchronously and, after a container switch, marked the NEW stream
+      // as disconnected.
+      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null
+      if (frame) cancelAnimationFrame(frame)
+      ws.close()
+    }
     // openSocket is deliberately excluded: it is a new function on every render
     // and would reopen the stream continuously; the resource identity is
     // already in the other dependencies.
