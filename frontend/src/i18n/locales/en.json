@@ -1347,7 +1347,8 @@
     "backToList": "Back to the list",
     "noEvents": "No recent events for this resource.",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "controlledBy": "Controlled by"
   },
   "topology": {
     "title": "Topology",
@@ -1604,5 +1605,50 @@
     "deleteSourceIntro": "The Kustomizations and HelmReleases that use this source stop updating.",
     "deleteSecret": "Also delete its credentials Secret",
     "deleteSecretHint": "Only if Bayplan created it for this source."
+  },
+  "tags": {
+    "title": "Tags",
+    "searchTitle": "Tag search",
+    "searchHelp": "Clusters and objects whose Bayplan tags match, across every cluster you can see.",
+    "searchEmpty": "Type a tag selector to search",
+    "filterPlaceholder": "Tags: env=prod",
+    "filterLabel": "Filter by tag",
+    "filterHelp": "Comma-separated terms that must all hold: key, key=value, key!=value or !key.",
+    "search": "Search",
+    "allKinds": "All kinds",
+    "clustersOnly": "Clusters only",
+    "kind": "Kind",
+    "cluster": "Cluster",
+    "clusters_one": "{{count}} cluster",
+    "clusters_other": "{{count}} clusters",
+    "objects_one": "{{count}} object",
+    "objects_other": "{{count}} objects",
+    "truncated": "Showing the first {{count}}: narrow the selector to see the rest.",
+    "missing": "No longer in the cluster; its tags will be removed after 7 days unless it comes back.",
+    "edit": "Tags",
+    "editTitle": "Tags of {{name}}",
+    "editorHelp": "Tags are kept in Bayplan, not on the object: they do not change the cluster or what GitOps applies.",
+    "add": "Add a tag",
+    "addHint": "key or key=value; Enter to add. A key already there gets the new value.",
+    "none": "No tags",
+    "remove": "Remove {{tag}}",
+    "save": "Save",
+    "saveError": "Could not save the tags",
+    "invalid": "Invalid tag: letters, digits, '-', '_' and '.', up to 63 characters, as key or key=value.",
+    "tooMany": "At most {{max}} tags.",
+    "paletteSearch": "Search tag “{{tag}}”",
+    "inheritedFrom": "from {{kind}} {{name}}",
+    "editOnOwner": "Tags (on its workload)",
+    "paletteInUse": "Tags in use",
+    "paletteHint": "Type # to search by tag (e.g. #env=prod)",
+    "paletteNoTags": "No tags in use match"
+  },
+  "connTest": {
+    "test": "Test connection",
+    "testing": "Testing…",
+    "ok": "Connection OK ({{ms}} ms)",
+    "failed": "Connection failed",
+    "smtpTo": "Send the test email to",
+    "smtpToHint": "Empty = your own email address. Nothing is saved when testing."
   }
 }

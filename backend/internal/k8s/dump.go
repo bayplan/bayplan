@@ -97,6 +97,11 @@ func (m *Manager) DumpResources(id int64, opts DumpOptions) (items []DumpItem, s
 			if k.namespaced && protected != "" && acc.GetNamespace() == protected {
 				continue
 			}
+			// Nor its Namespace object: a restore would apply it and the
+			// protected-namespace guard would refuse the whole batch.
+			if kind == "namespaces" && protected != "" && acc.GetName() == protected {
+				continue
+			}
 			// The `default` ServiceAccounts and the token/Helm Secrets are managed
 			// by the cluster: restoring them would cause conflicts or duplicates.
 			if kind == KindServiceAccounts && acc.GetName() == "default" {

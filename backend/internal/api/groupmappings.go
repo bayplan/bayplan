@@ -215,7 +215,10 @@ func (h *GroupMappingHandler) resolveScope(w http.ResponseWriter, r *http.Reques
 			http.Error(w, "the given cluster does not exist", http.StatusUnprocessableEntity)
 			return nil, false
 		}
-		return &scopeRef, true
+		// Canonical, as in GrantRole: scope_ref is compared as text with
+		// c.id::text, so "07" would match no cluster.
+		canonical := strconv.FormatInt(clusterID, 10)
+		return &canonical, true
 	case "namespace":
 		http.Error(w, "the 'namespace' scope is not supported yet (it is not applied in any read)", http.StatusUnprocessableEntity)
 		return nil, false

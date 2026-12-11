@@ -73,6 +73,9 @@ spec:
             - name: AGENT_CA_FILE
               value: /etc/bayplan/agent-ca/ca.crt
             {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
             {{- if .Values.localCluster.enabled }}
             - name: LOCAL_CLUSTER
               value: "true"

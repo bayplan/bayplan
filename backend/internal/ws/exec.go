@@ -161,6 +161,10 @@ func (h *ExecHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		TTY:           true,
 		TerminalSizes: sizes,
 	}, sess.Username)
+	// Nobody reads stdin any more: a keystroke arriving now would block the
+	// reader goroutine above in stdinWriter.Write forever (a pipe write waits
+	// for its reader). Closing the read side makes that write fail instead.
+	_ = stdinReader.CloseWithError(io.ErrClosedPipe)
 
 	result := audit.ResultSuccess
 	if execErr != nil {

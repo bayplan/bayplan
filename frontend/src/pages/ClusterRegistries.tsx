@@ -1,14 +1,14 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { RefreshCw, Trash2, X } from 'lucide-react'
+import { Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import * as registriesApi from '../api/registries'
 import * as resources from '../api/resources'
 import { listClusters } from '../api/clusters'
 import { useAuth } from '../hooks/useAuth'
 import { SearchInput } from '../components/SearchInput'
-import { Age, Alert, Badge, Button, Card, Checkbox, DataTable, Field, Input, MenuItem, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Age, Alert, Badge, Button, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { NotFound } from './NotFound'
@@ -52,15 +52,25 @@ export function ClusterRegistries() {
   const [form, setForm] = useState({ registryId: '', namespace: '', attachDefaultSA: true })
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // The bind form lives in a modal opened from the header: as a fixed side
+  // column it took 40% of the width even when unused.
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const createFormId = useId()
+  const noRegistries = registriesQuery.data?.length === 0
 
   const createMutation = useMutation({
     mutationFn: () => registriesApi.createBinding(clusterId, { registryId: Number(form.registryId), namespace: form.namespace.trim(), attachDefaultSA: form.attachDefaultSA }),
     onSuccess: (b) => {
       invalidate()
       setForm((f) => ({ ...f, namespace: '' }))
+      setCreateError(null)
+      setCreating(false)
+      // The binding exists even if its first sync failed: the modal closes and
+      // the failure is reported on the page, where the row shows it too.
       setError(b.lastError ? t('registries.bindSyncFailed', { error: b.lastError }) : null)
     },
-    onError: (err) => setError(apiErrorText(err, t('registries.error'))),
+    onError: (err) => setCreateError(apiErrorText(err, t('registries.error'))),
   })
   const syncMutation = useMutation({
     mutationFn: (bid: number) => registriesApi.syncBinding(clusterId, bid),
@@ -156,6 +166,22 @@ export function ClusterRegistries() {
         title={t('registries.clusterTitle')}
         description={t('registries.clusterHint')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: cluster?.displayName ?? t('cluster.title'), to: `/clusters/${clusterId}` }, { label: t('registries.clusterTitle') }]}
+        actions={
+          canWrite && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                // A new form must not open with the last failed attempt's error.
+                createMutation.reset()
+                setCreating(true)
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('registries.bind')}
+            </Button>
+          )
+        }
       />
       {error && (
         <Alert tone="danger" className="mb-4">
@@ -176,75 +202,88 @@ export function ClusterRegistries() {
           </Button>
         )}
       </Toolbar>
-      <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-        <div className="min-w-0">
-          <DataTable
-            columns={columns}
-            data={filtered}
-            rowKey={(b) => String(b.id)}
-            filtered={query !== ''}
-            isLoading={bindingsQuery.isPending}
-            error={bindingsQuery.isError ? apiErrorText(bindingsQuery.error, t('registries.error')) : undefined}
-            emptyMessage={t('registries.noBindings')}
-            actions={rowActions}
-            state={tableState}
-            onStateChange={setTableState}
-          />
-        </div>
-        {canWrite && (
-          <Card className="h-fit min-w-0 p-5">
-            <h2 className="text-sm font-semibold">{t('registries.bind')}</h2>
-            {registriesQuery.data && registriesQuery.data.length === 0 ? (
-              <p className="mt-2 text-xs text-fg-muted">
-                {t('registries.noRegistries')}{' '}
-                {isGlobalAdmin && (
-                  <Link to="/admin/registries" className="underline">
-                    {t('registries.title')}
-                  </Link>
-                )}
-              </p>
-            ) : (
-              <form
-                onSubmit={(e: FormEvent) => {
-                  e.preventDefault()
-                  setError(null)
-                  setNotice(null)
-                  createMutation.mutate()
-                }}
-                className="mt-3 space-y-3"
-              >
-                <Field label={t('registries.registry')}>
-                  <Select value={form.registryId} onChange={(e) => setForm((f) => ({ ...f, registryId: e.target.value }))} required>
-                    <option value="">—</option>
-                    {(registriesQuery.data ?? []).map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name} · {r.server}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label={t('cluster.columns.namespace')}>
-                  <Input mono list="registry-namespaces" value={form.namespace} onChange={(e) => setForm((f) => ({ ...f, namespace: e.target.value }))} required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" />
-                </Field>
-                <datalist id="registry-namespaces">
-                  {(namespacesQuery.data ?? []).map((ns) => (
-                    <option key={ns.name} value={ns.name} />
-                  ))}
-                </datalist>
-                <Checkbox
-                  label={t('registries.attachDefaultSA')}
-                  hint={t('registries.attachDefaultSAHint')}
-                  checked={form.attachDefaultSA}
-                  onChange={(e) => setForm((f) => ({ ...f, attachDefaultSA: e.target.checked }))}
-                />
-                <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
+      <div className="min-w-0">
+        <DataTable
+          columns={columns}
+          data={filtered}
+          rowKey={(b) => String(b.id)}
+          filtered={query !== ''}
+          isLoading={bindingsQuery.isPending}
+          error={bindingsQuery.isError ? apiErrorText(bindingsQuery.error, t('registries.error')) : undefined}
+          emptyMessage={t('registries.noBindings')}
+          actions={rowActions}
+          state={tableState}
+          onStateChange={setTableState}
+        />
+      </div>
+      {creating && (
+        <Modal
+          variant="center"
+          onClose={() => setCreating(false)}
+          size="md"
+          title={t('registries.bind')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
+                {t('clusterAdmin.cancel')}
+              </Button>
+              {!noRegistries && (
+                <Button type="submit" form={createFormId} variant="primary" disabled={createMutation.isPending}>
                   {createMutation.isPending ? t('registries.syncing') : t('registries.bind')}
                 </Button>
-              </form>
-            )}
-          </Card>
-        )}
-      </div>
+              )}
+            </>
+          }
+        >
+          {noRegistries ? (
+            <p className="text-sm text-fg-muted">
+              {t('registries.noRegistries')}{' '}
+              {isGlobalAdmin && (
+                <Link to="/admin/registries" className="underline">
+                  {t('registries.title')}
+                </Link>
+              )}
+            </p>
+          ) : (
+            <form
+              id={createFormId}
+              onSubmit={(e: FormEvent) => {
+                e.preventDefault()
+                setCreateError(null)
+                setNotice(null)
+                createMutation.mutate()
+              }}
+              className="space-y-3"
+            >
+              {createError && <Alert tone="danger">{createError}</Alert>}
+              <Field label={t('registries.registry')}>
+                <Select value={form.registryId} onChange={(e) => setForm((f) => ({ ...f, registryId: e.target.value }))} required>
+                  <option value="">—</option>
+                  {(registriesQuery.data ?? []).map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} · {r.server}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={t('cluster.columns.namespace')}>
+                <Input mono list="registry-namespaces" value={form.namespace} onChange={(e) => setForm((f) => ({ ...f, namespace: e.target.value }))} required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" />
+              </Field>
+              <datalist id="registry-namespaces">
+                {(namespacesQuery.data ?? []).map((ns) => (
+                  <option key={ns.name} value={ns.name} />
+                ))}
+              </datalist>
+              <Checkbox
+                label={t('registries.attachDefaultSA')}
+                hint={t('registries.attachDefaultSAHint')}
+                checked={form.attachDefaultSA}
+                onChange={(e) => setForm((f) => ({ ...f, attachDefaultSA: e.target.checked }))}
+              />
+            </form>
+          )}
+        </Modal>
+      )}
     </div>
   )
 }

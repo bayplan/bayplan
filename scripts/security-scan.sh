@@ -51,7 +51,6 @@ set +e
 GOTOOLCHAIN="$GOVULN_TOOLCHAIN" GOBIN="$govuln_bin" go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" >/tmp/govulncheck.txt 2>&1 &&
   (cd backend && GOTOOLCHAIN="$GOVULN_TOOLCHAIN" "$govuln_bin/govulncheck" ./... >/tmp/govulncheck.txt 2>&1)
 govuln_rc=$?
-set -e
 case $govuln_rc in
   0) echo "No vulnerability reachable from the code." >>"$out" ;;
   3) found=1
@@ -79,6 +78,8 @@ for image in "$@"; do
     # passing it off as clean.
     reason=$(grep -v '^\s*$' /tmp/trivy.err | tail -1)
     echo "- \`$image\`: NOT scanned (${reason:-not published yet, or no access to the registry})" >>"$out"
+    # Unchecked is not clean: the report must not close the open issue.
+    found=1
     continue
   fi
   rows=$(jq -r '.Results[]? | .Target as $t | .Vulnerabilities[]? |
@@ -96,6 +97,7 @@ pinned_kubectl=$(sed -n 's/^ARG KUBECTL_VERSION=//p' deploy/Containerfile)
 pinned_trivy=$(sed -n 's/^ARG TRIVY_VERSION=//p' deploy/Containerfile)
 latest_kubectl=$(curl -fsSL https://dl.k8s.io/release/stable.txt 2>/dev/null || echo unknown)
 latest_trivy=$(curl -fsSL https://api.github.com/repos/aquasecurity/trivy/releases/latest 2>/dev/null | jq -r .tag_name | sed 's/^v//')
+latest_trivy=${latest_trivy:-unknown}
 {
   echo "| Tool | Pinned | Latest |"
   echo "|---|---|---|"

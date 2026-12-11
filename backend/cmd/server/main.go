@@ -47,6 +47,7 @@ import (
 	"github.com/bayplan/bayplan/internal/scan"
 	"github.com/bayplan/bayplan/internal/session"
 	"github.com/bayplan/bayplan/internal/settings"
+	"github.com/bayplan/bayplan/internal/tags"
 	"github.com/bayplan/bayplan/internal/tlsserve"
 	"github.com/bayplan/bayplan/internal/web"
 	"github.com/bayplan/bayplan/internal/ws"
@@ -361,6 +362,9 @@ func run() error {
 	}
 	scanSvc := scan.NewService(scan.NewStore(pool), scanRunner, registryCreds, logger)
 	scanSvc.Start(ctx)
+	// Tags of objects deleted outside the panel: marked when missing from a
+	// synced cache, removed after a grace period (internal/tags/sweeper.go).
+	(&tags.Sweeper{DB: pool, Cache: k8sManager, Logger: logger}).Start(ctx)
 	imagesHandler := &api.ImagesHandler{DB: pool, Logger: logger, K8s: k8sManager, Scan: scanSvc}
 	dockerHandler := &api.DockerHandler{DB: pool, Logger: logger, K8s: k8sManager, Docker: dockerManager}
 	kubectlRunner := kubectl.New(cfg.KubectlPath)

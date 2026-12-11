@@ -68,7 +68,7 @@ func (s *Service) Run(ctx context.Context, sc Schedule, trigger string) (Run, er
 	s.mu.Lock()
 	if s.running[sc.ID] {
 		s.mu.Unlock()
-		return Run{}, errors.New("a backup is already in progress for this schedule")
+		return Run{}, ErrInProgress
 	}
 	s.running[sc.ID] = true
 	s.mu.Unlock()

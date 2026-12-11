@@ -46,7 +46,9 @@ func (h *HealthHandler) Readyz(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.DB.Ping(ctx); err != nil {
 		ready = false
-		resp["db"] = "error: " + err.Error()
+		// The detail only goes to the log: this endpoint is public, and the
+		// driver's error names the DB user, database and internal host.
+		resp["db"] = "error"
 		h.Logger.Warn("readyz: database ping failed", "error", err)
 	} else {
 		resp["db"] = "ok"

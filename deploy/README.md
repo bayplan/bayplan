@@ -171,7 +171,8 @@ helm upgrade --install bayplan oci://registry.example.com/charts/bayplan … \
   goes with `helm pull oci://ghcr.io/bayplan/charts/bayplan --version 0.2.0` + `helm push`.
 - Image scanning: `TRIVY_DB_REPOSITORY=registry.example.com/aquasecurity/trivy-db:2` and
   `TRIVY_JAVA_DB_REPOSITORY=registry.example.com/aquasecurity/trivy-java-db:1` in the server's
-  environment. Without them the scan fails and says so; nothing else depends on it.
+  environment (chart: `extraEnv`, a list of `{name, value}`). Without them the scan fails and says
+  so; nothing else depends on it.
 - metrics-server: installing it from the panel uses the official manifest unedited
   (`registry.k8s.io`); offline, download it from the cluster's overview, change the image and
   apply it with kubectl.

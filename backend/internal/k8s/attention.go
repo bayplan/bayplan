@@ -137,13 +137,107 @@ func PodIssue(pod *corev1.Pod, now time.Time) *Issue {
 
 	ready, total := podReadyCounts(pod)
 	if total > 0 && ready < total {
+		// Measured from when the pod stopped being ready, not from its
+		// creation: a pod that has been running for a month and failed its
+		// readiness probe a minute ago is inside the grace, and its Since is
+		// what the notify engine's minimum duration counts from.
+		since, notReady := podNotReadySince(pod)
+		if !notReady {
+			since = pod.CreationTimestamp.Time // condition lagging the statuses
+		}
+		if now.Sub(since) < podGrace {
+			return nil
+		}
 		base.Severity = SeverityWarning
 		base.Reason = "NotReady"
 		base.Detail = fmt.Sprintf("%d/%d containers ready", ready, total)
+		base.Since = since
 		return &base
 	}
 
 	return nil
+}
+
+// podNotReadySince says whether the pod is out of service (not Ready, or
+// being deleted) and since when: the Ready condition's last transition, the
+// deletion request for a terminating pod, and the creation time as the last
+// resort (a pod that never reported the condition has never been ready).
+func podNotReadySince(pod *corev1.Pod) (time.Time, bool) {
+	created := pod.CreationTimestamp.Time
+	if pod.DeletionTimestamp != nil {
+		// DeletionTimestamp is the deadline (request + grace period).
+		at := pod.DeletionTimestamp.Time
+		if g := pod.DeletionGracePeriodSeconds; g != nil {
+			at = at.Add(-time.Duration(*g) * time.Second)
+		}
+		return laterOf(at, created), true
+	}
+	for _, cond := range pod.Status.Conditions {
+		if cond.Type != corev1.PodReady {
+			continue
+		}
+		if cond.Status == corev1.ConditionTrue {
+			return time.Time{}, false
+		}
+		return laterOf(cond.LastTransitionTime.Time, created), true
+	}
+	return created, true
+}
+
+func laterOf(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// WorkloadKey identifies a pod's owning StatefulSet or DaemonSet in the map
+// PodsNotReadySince returns.
+func WorkloadKey(kind, namespace, name string) string {
+	return kind + "/" + namespace + "/" + name
+}
+
+// PodsNotReadySince indexes, per owning StatefulSet/DaemonSet (WorkloadKey),
+// the earliest moment one of its current pods went out of service. Neither
+// workload carries a timestamp of its own for "replicas missing since", and
+// their creation date says nothing about a rollout of an object that is a
+// year old: without this, every rollout would fire at once, skipping the
+// rollout grace and the notify minimum duration.
+func PodsNotReadySince(pods []*corev1.Pod) map[string]time.Time {
+	out := map[string]time.Time{}
+	for _, p := range pods {
+		var key string
+		for _, ref := range p.OwnerReferences {
+			if ref.Controller != nil && *ref.Controller && (ref.Kind == "StatefulSet" || ref.Kind == "DaemonSet") {
+				key = WorkloadKey(ref.Kind, p.Namespace, ref.Name)
+				break
+			}
+		}
+		if key == "" {
+			continue
+		}
+		since, notReady := podNotReadySince(p)
+		if !notReady {
+			continue
+		}
+		if prev, ok := out[key]; !ok || since.Before(prev) {
+			out[key] = since
+		}
+	}
+	return out
+}
+
+// workloadSince is the reference for the rollout grace of a StatefulSet or
+// DaemonSet: when its pods started failing (podsSince, from
+// PodsNotReadySince) if any pod is out of service. Otherwise the replicas
+// that are missing do not exist at all (the controller cannot create them:
+// quota, admission), which no timestamp records; the creation date is kept
+// there, as the only known reference, since that state is not a passing one.
+func workloadSince(created, podsSince time.Time) time.Time {
+	if podsSince.IsZero() {
+		return created
+	}
+	return laterOf(podsSince, created)
 }
 
 // DeploymentIssue returns the deployment's problem, or nil if it is fine.
@@ -209,7 +303,10 @@ func DeploymentIssue(d *appsv1.Deployment, now time.Time) *Issue {
 // order, so one with 10 replicas legitimately takes much longer to be complete.
 // That is why there is no "0 available = immediate error" case here: everything
 // goes through the rollout grace.
-func StatefulSetIssue(s *appsv1.StatefulSet, now time.Time) *Issue {
+//
+// podsSince is PodsNotReadySince's entry for it (zero if none): see
+// workloadSince.
+func StatefulSetIssue(s *appsv1.StatefulSet, podsSince, now time.Time) *Issue {
 	want := int32(1)
 	if s.Spec.Replicas != nil {
 		want = *s.Spec.Replicas
@@ -220,7 +317,7 @@ func StatefulSetIssue(s *appsv1.StatefulSet, now time.Time) *Issue {
 
 	base := Issue{
 		Kind: "StatefulSet", Namespace: s.Namespace, Name: s.Name,
-		Since: s.CreationTimestamp.Time,
+		Since: workloadSince(s.CreationTimestamp.Time, podsSince),
 	}
 	if s.Status.ReadyReplicas >= want || now.Sub(base.Since) < rolloutGrace {
 		return nil
@@ -238,8 +335,9 @@ func StatefulSetIssue(s *appsv1.StatefulSet, now time.Time) *Issue {
 }
 
 // DaemonSetIssue uses the resource's own vocabulary: there are no desired
-// replicas, there is one pod per eligible node.
-func DaemonSetIssue(d *appsv1.DaemonSet, now time.Time) *Issue {
+// replicas, there is one pod per eligible node. podsSince: as in
+// StatefulSetIssue.
+func DaemonSetIssue(d *appsv1.DaemonSet, podsSince, now time.Time) *Issue {
 	base := Issue{
 		Kind: "DaemonSet", Namespace: d.Namespace, Name: d.Name,
 		Since: d.CreationTimestamp.Time,
@@ -259,6 +357,7 @@ func DaemonSetIssue(d *appsv1.DaemonSet, now time.Time) *Issue {
 	if d.Status.DesiredNumberScheduled == 0 {
 		return nil
 	}
+	base.Since = workloadSince(d.CreationTimestamp.Time, podsSince)
 	if d.Status.NumberReady >= d.Status.DesiredNumberScheduled || now.Sub(base.Since) < rolloutGrace {
 		return nil
 	}

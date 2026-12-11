@@ -100,6 +100,14 @@ export function Modal({ onClose, variant = 'drawer', size = 'lg', title, descrip
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        // A Radix dialog layered above (useConfirm's AlertDialog) handles
+        // Escape in the capture phase and calls preventDefault; without this
+        // check the same keystroke that cancels the confirmation also closed
+        // the Modal underneath. The role check covers a layer above that did
+        // not prevent the default.
+        if (event.defaultPrevented) return
+        const above = document.querySelector('[role="alertdialog"]')
+        if (above && !panelRef.current?.contains(above)) return
         event.stopPropagation()
         onCloseRef.current()
         return

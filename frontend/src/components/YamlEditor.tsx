@@ -68,8 +68,10 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
   // edit afterwards may target other objects, so it asks again.
   const withFluxOverride = useFluxOverride()
   const [overrideConfirmedFor, setOverrideConfirmedFor] = useState<string | null>(null)
-  const applyText = (dryRun: boolean) => {
-    const sent = text
+  // The text travels as the mutation's variables: onSuccess must tie the
+  // result to what was SENT, not to whatever the editor holds when the
+  // response arrives (the user may have kept typing meanwhile).
+  const applyText = (sent: string, dryRun: boolean) => {
     return withFluxOverride((o) => {
       if (o) setOverrideConfirmedFor(sent)
       return resources.applyYAML(clusterId, sent, defaultNamespace ?? namespace ?? '', dryRun, o || overrideConfirmedFor === sent)
@@ -89,10 +91,10 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
   }, [query.data, isNew, editing])
 
   const dryRunMutation = useMutation({
-    mutationFn: () => applyText(true),
-    onSuccess: (res) => {
+    mutationFn: (sent: string) => applyText(sent, true),
+    onSuccess: (res, sent) => {
       setPreview(res)
-      setPreviewFor(text)
+      setPreviewFor(sent)
       setError(null)
     },
     onError: (err) => {
@@ -102,7 +104,7 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
   })
 
   const applyMutation = useMutation({
-    mutationFn: () => applyText(false),
+    mutationFn: (sent: string) => applyText(sent, false),
     onSuccess: (res) => {
       setApplied(res)
       setPreview(null)
@@ -126,42 +128,47 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
   const dirty = isNew || text !== (query.data ?? '')
   const previewValid = preview !== null && previewFor === text
 
+  const messages = (error || (previewValid && preview) || applied) && (
+    <div className="w-full space-y-2">
+      {error && <Alert tone="danger">{error}</Alert>}
+      {previewValid && preview && (
+        <div className="rounded-md bg-neutral-soft px-3 py-2 text-xs">
+          <p className="font-medium">{t('yaml.dryRunOk')}</p>
+          <ul className="mt-1 space-y-0.5">
+            {preview.applied.map((a) => (
+              <li key={`${a.kind}/${a.namespace}/${a.name}`} className="flex items-center gap-2 font-mono">
+                <Badge tone={a.operation === 'created' ? 'success' : 'warning'}>{t(`yaml.op.${a.operation}`)}</Badge>
+                {a.kind} {a.namespace ? `${a.namespace}/` : ''}
+                {a.name}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {applied && <Alert tone="success">{t('yaml.applied', { count: applied.applied.length })}</Alert>}
+    </div>
+  )
+
+  // A successful apply leaves edit mode, so the footer also renders outside
+  // it while there is an "applied" result: otherwise the success message was
+  // never seen.
   const footer =
     canWrite && editing ? (
       <>
-        {(error || (previewValid && preview) || applied) && (
-          <div className="w-full space-y-2">
-            {error && <Alert tone="danger">{error}</Alert>}
-            {previewValid && preview && (
-              <div className="rounded-md bg-neutral-soft px-3 py-2 text-xs">
-                <p className="font-medium">{t('yaml.dryRunOk')}</p>
-                <ul className="mt-1 space-y-0.5">
-                  {preview.applied.map((a) => (
-                    <li key={`${a.kind}/${a.namespace}/${a.name}`} className="flex items-center gap-2 font-mono">
-                      <Badge tone={a.operation === 'created' ? 'success' : 'warning'}>{t(`yaml.op.${a.operation}`)}</Badge>
-                      {a.kind} {a.namespace ? `${a.namespace}/` : ''}
-                      {a.name}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {applied && <Alert tone="success">{t('yaml.applied', { count: applied.applied.length })}</Alert>}
-          </div>
-        )}
+        {messages}
         {!isNew && (
           <Button variant="ghost" size="sm" onClick={reset} disabled={!dirty && !editing}>
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             {t('yaml.discard')}
           </Button>
         )}
-        <Button size="sm" onClick={() => dryRunMutation.mutate()} disabled={!dirty || dryRunMutation.isPending || !text.trim()}>
+        <Button size="sm" onClick={() => dryRunMutation.mutate(text)} disabled={!dirty || dryRunMutation.isPending || !text.trim()}>
           {dryRunMutation.isPending ? t('yaml.validating') : t('yaml.dryRun')}
         </Button>
         <Button
           size="sm"
           variant="primary"
-          onClick={() => applyMutation.mutate()}
+          onClick={() => applyMutation.mutate(text)}
           disabled={!previewValid || applyMutation.isPending}
           title={previewValid ? undefined : t('yaml.dryRunFirst')}
         >
@@ -169,6 +176,8 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
           {applyMutation.isPending ? t('yaml.applying') : t('yaml.apply')}
         </Button>
       </>
+    ) : canWrite && applied ? (
+      messages
     ) : undefined
 
   const toolbar = (
@@ -189,7 +198,13 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
           {copied ? <Check className="text-success" aria-hidden="true" /> : <Copy aria-hidden="true" />}
         </Button>
         {canWrite && !editing && !isNew && (
-          <Button size="sm" onClick={() => setEditing(true)}>
+          <Button
+            size="sm"
+            onClick={() => {
+              setApplied(null)
+              setEditing(true)
+            }}
+          >
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             {t('yaml.edit')}
           </Button>

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -14,7 +16,11 @@ import (
 	"helm.sh/helm/v3/pkg/chart"
 	"helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
+	"helm.sh/helm/v3/pkg/downloader"
+	"helm.sh/helm/v3/pkg/getter"
+	"helm.sh/helm/v3/pkg/registry"
 	"helm.sh/helm/v3/pkg/release"
+	"helm.sh/helm/v3/pkg/repo"
 	"helm.sh/helm/v3/pkg/storage/driver"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/client-go/discovery"
@@ -222,11 +228,12 @@ type ChartRef struct {
 // a leading dot, separators, spaces, ':' or '@').
 var chartSegment = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*$`)
 
-// ValidateChartName rejects chart names that are not a plain name. It matters
-// because the SDK's LocateChart looks for a LOCAL path with that name before
-// asking the repo (Helm issue #7862), and the name comes from the URL: with
-// "../../etc" (or even "etc" if the server's cwd is /) the panel would read
-// and return values.yaml/README of the server's own directories. OCI repos
+// ValidateChartName rejects chart names that are not a plain name. The name
+// comes from the URL and is joined into OCI references and index lookups. It
+// also mattered while charts were fetched with the SDK's LocateChart, which
+// looks for a LOCAL path with that name before asking the repo (Helm issue
+// #7862): with "../../etc" the panel would read and return values.yaml/README
+// of the server's own directories; kept as defence in depth. OCI repos
 // may nest the chart ("team/chart"), so "/" is allowed there between valid
 // segments.
 func ValidateChartName(name string, oci bool) error {
@@ -245,8 +252,19 @@ func ValidateChartName(name string, oci bool) error {
 	return nil
 }
 
+// chartFetchTimeout bounds one chart download. Helm's OCI client takes no
+// context, so for OCI it is the deadline of the context its requests carry
+// (see ociHTTPClient); HTTP fetches are bounded by the getter's own timeout.
+const chartFetchTimeout = 2 * time.Minute
+
 // loadChart downloads (or takes from cache) the chart and loads it.
-func (c *Client) loadChart(ref ChartRef) (*chart.Chart, error) {
+//
+// Not ChartPathOptions.LocateChart: it always fetches through getter.All,
+// Helm's default HTTP getter with its own transport, so installs, upgrades
+// and the chart view reached cloud metadata addresses that the index fetch
+// and the connection test refuse. Same steps here with guardedProviders and,
+// for OCI, the guarded registry client.
+func (c *Client) loadChart(ctx context.Context, ref ChartRef) (*chart.Chart, error) {
 	if err := ValidateChartName(ref.Chart, ref.Repo.IsOCI()); err != nil {
 		return nil, err
 	}
@@ -256,32 +274,47 @@ func (c *Client) loadChart(ref ChartRef) (*chart.Chart, error) {
 	}
 	c.repos.maybePruneCache(time.Now())
 	settings := c.repos.EnvSettings()
-	cpo := action.ChartPathOptions{Version: ref.Version, Username: entry.Username, Password: entry.Password, InsecureSkipTLSverify: ref.Repo.InsecureSkipTLS}
+	if err := os.MkdirAll(settings.RepositoryCache, 0o700); err != nil {
+		return nil, fmt.Errorf("helm: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, chartFetchTimeout)
+	defer cancel()
+	insecure := ref.Repo.InsecureSkipTLS
+	dl := downloader.ChartDownloader{
+		Out:              io.Discard,
+		Getters:          guardedProviders(insecure),
+		Options:          []getter.Option{getter.WithInsecureSkipVerifyTLS(insecure)},
+		RepositoryConfig: settings.RepositoryConfig,
+		RepositoryCache:  settings.RepositoryCache,
+	}
 	name := ref.Chart
 	if ref.Repo.IsOCI() {
 		name = strings.TrimSuffix(ref.Repo.URL, "/") + "/" + ref.Chart
-		rc, err := c.repos.registryClient(ref.Repo)
+		rc, err := c.repos.registryClient(ctx, ref.Repo)
 		if err != nil {
 			return nil, err
 		}
-		// LocateChart needs the registry client for oci://; it is injected via
-		// a temporary Install, which is the SDK's only public door.
-		tmp := action.NewInstall(new(action.Configuration))
-		tmp.SetRegistryClient(rc)
-		tmp.ChartPathOptions = cpo
-		path, err := tmp.ChartPathOptions.LocateChart(name, settings)
+		dl.RegistryClient = rc
+		dl.Getters = append(dl.Getters, getter.Provider{Schemes: []string{registry.OCIScheme}, New: getter.NewOCIGetter})
+		dl.Options = append(dl.Options, getter.WithRegistryClient(rc))
+		path, _, err := dl.DownloadTo(name, ref.Version, settings.RepositoryCache)
 		if err != nil {
 			return nil, fmt.Errorf("%w: could not fetch %s: %v", ErrInvalidInput, name, err)
 		}
 		return loader.Load(path)
 	}
-	cpo.RepoURL = ref.Repo.URL
-	// A valid name can still match a directory relative to the server's cwd
-	// ("etc", "tmp"), and LocateChart would load it instead of the repo's.
-	if _, err := os.Stat(name); err == nil {
-		return nil, fmt.Errorf("%w: chart name %q collides with a local path", ErrInvalidInput, name)
+	chartURL, err := repo.FindChartInAuthAndTLSAndPassRepoURL(ref.Repo.URL, entry.Username, entry.Password, name, ref.Version,
+		"", "", "", insecure, false, dl.Getters)
+	if err != nil {
+		return nil, fmt.Errorf("%w: could not fetch chart %s (%s): %v", ErrInvalidInput, name, ref.Version, err)
 	}
-	path, err := cpo.LocateChart(name, settings)
+	// The index may point the archive at another host: the repo's password
+	// goes only to the repo's own scheme and host (port included), the rule
+	// LocateChart applied.
+	if sameOrigin(ref.Repo.URL, chartURL) {
+		dl.Options = append(dl.Options, getter.WithBasicAuth(entry.Username, entry.Password))
+	}
+	path, _, err := dl.DownloadTo(chartURL, ref.Version, settings.RepositoryCache)
 	if err != nil {
 		return nil, fmt.Errorf("%w: could not fetch chart %s (%s): %v", ErrInvalidInput, name, ref.Version, err)
 	}
@@ -292,9 +325,16 @@ func (c *Client) loadChart(ref ChartRef) (*chart.Chart, error) {
 	return ch, nil
 }
 
+// sameOrigin reports whether two URLs share scheme and host:port.
+func sameOrigin(a, b string) bool {
+	u1, err1 := url.Parse(a)
+	u2, err2 := url.Parse(b)
+	return err1 == nil && err2 == nil && u1.Scheme == u2.Scheme && strings.EqualFold(u1.Host, u2.Host)
+}
+
 // Chart returns a chart's metadata, default values.yaml and README.
-func (c *Client) Chart(ref ChartRef) (ChartInfo, error) {
-	ch, err := c.loadChart(ref)
+func (c *Client) Chart(ctx context.Context, ref ChartRef) (ChartInfo, error) {
+	ch, err := c.loadChart(ctx, ref)
 	if err != nil {
 		return ChartInfo{}, err
 	}
@@ -334,7 +374,7 @@ type InstallOptions struct {
 // server without creating anything (equivalent to `helm install
 // --dry-run=server`).
 func (c *Client) Install(ctx context.Context, cfg *rest.Config, ref ChartRef, opts InstallOptions) (ReleaseSummary, string, error) {
-	ch, err := c.loadChart(ref)
+	ch, err := c.loadChart(ctx, ref)
 	if err != nil {
 		return ReleaseSummary{}, "", err
 	}
@@ -373,7 +413,7 @@ func (c *Client) Install(ctx context.Context, cfg *rest.Config, ref ChartRef, op
 // with the given values (no ReuseValues): the UI starts from the current
 // values, so what arrives is the complete truth.
 func (c *Client) Upgrade(ctx context.Context, cfg *rest.Config, ref ChartRef, opts InstallOptions) (ReleaseSummary, string, error) {
-	ch, err := c.loadChart(ref)
+	ch, err := c.loadChart(ctx, ref)
 	if err != nil {
 		return ReleaseSummary{}, "", err
 	}

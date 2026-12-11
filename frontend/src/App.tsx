@@ -26,6 +26,7 @@ const ChangePassword = page(() => import('./pages/ChangePassword'), 'ChangePassw
 const Profile = page(() => import('./pages/Profile'), 'Profile')
 const Dashboard = page(() => import('./pages/Dashboard'), 'Dashboard')
 const FleetAttention = page(() => import('./pages/FleetAttention'), 'FleetAttention')
+const TagSearch = page(() => import('./pages/TagSearch'), 'TagSearch')
 const ClusterOverview = page(() => import('./pages/ClusterOverview'), 'ClusterOverview')
 const ClusterView = page(() => import('./pages/ClusterView'), 'ClusterView')
 const ClusterResources = lazy(() => import('./pages/ClusterResources').then((m) => ({ default: m.ClusterResources })))
@@ -125,6 +126,7 @@ function App() {
         >
           <Route path="/" element={<Dashboard />} />
           <Route path="/fleet/attention" element={<FleetAttention />} />
+          <Route path="/tags" element={<TagSearch />} />
           <Route path="/change-password" element={<ChangePassword />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/api-docs" element={<ApiDocs />} />

@@ -17,6 +17,9 @@ var (
 	ErrNotFound  = errors.New("backup: not found")
 	ErrDuplicate = errors.New("backup: already exists")
 	ErrInUse     = errors.New("backup: the target has schedules; delete them first")
+	// ErrInProgress: Run was called while another run of the same schedule
+	// is still going.
+	ErrInProgress = errors.New("a backup is already in progress for this schedule")
 )
 
 // Store persists targets, schedules and runs.

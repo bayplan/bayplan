@@ -103,6 +103,7 @@ export function NamespaceQuotaModal({
 
   return (
     <Modal
+      variant="center"
       onClose={onClose}
       size="md"
       title={t('quota.title')}
