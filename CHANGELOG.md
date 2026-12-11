@@ -16,6 +16,11 @@ All published versions are listed here. The format follows
 - "Add cluster" on the dashboard opens the add window right there (form, then the agent or cloud
   step) instead of sending the admin to the cluster list first.
 
+### Security
+
+- Go 1.27.5 (GO-2026-7052, HTTP/2) and `golang.org/x/net` 0.64.0 (GO-2026-7051, IDNA); Trivy 0.77.0
+  in the image (CVE-2026-116591 in its zstd dependency).
+
 ## [0.2.0] - 2026-12-02
 
 ### Upgrading
