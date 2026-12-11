@@ -1347,7 +1347,8 @@
     "backToList": "Tornar a la llista",
     "noEvents": "Sense esdeveniments recents per a aquest recurs.",
     "yes": "Sí",
-    "no": "No"
+    "no": "No",
+    "controlledBy": "Controlat per"
   },
   "topology": {
     "title": "Topologia",
@@ -1604,5 +1605,67 @@
     "deleteSourceIntro": "Les Kustomizations i HelmReleases que fan servir aquest origen deixen d'actualitzar-se.",
     "deleteSecret": "Esborrar també el seu Secret de credencials",
     "deleteSecretHint": "Només si el va crear Bayplan per a aquest origen."
+  },
+  "userMenu": {
+    "account": "Compte",
+    "help": "Ajuda",
+    "shortcuts": "Dreceres de teclat",
+    "sourceLocal": "Compte local",
+    "sourceSso": "Compte SSO",
+    "role": {
+      "admin": "Admin",
+      "editor": "Editor",
+      "readonly": "Només lectura",
+      "perCluster": "Rols per clúster"
+    },
+    "shortcutPalette": "Cerca (clústers, recursos, pàgines)",
+    "shortcutNavigate": "Moure's i obrir a la cerca",
+    "shortcutClose": "Tanca un diàleg o menú",
+    "shortcutTags": "A la cerca, cercar per etiqueta (p. ex. #env=prod)"
+  },
+  "tags": {
+    "title": "Etiquetes",
+    "searchTitle": "Cerca per etiqueta",
+    "searchHelp": "Clústers i objectes les etiquetes de Bayplan dels quals coincideixen, en tots els clústers que pots veure.",
+    "searchEmpty": "Escriu un selector d'etiquetes per cercar",
+    "filterPlaceholder": "Etiquetes: env=prod",
+    "filterLabel": "Filtra per etiqueta",
+    "filterHelp": "Termes separats per comes que s'han de complir tots: clau, clau=valor, clau!=valor o !clau.",
+    "search": "Cerca",
+    "allKinds": "Tots els tipus",
+    "clustersOnly": "Només clústers",
+    "kind": "Tipus",
+    "cluster": "Clúster",
+    "clusters_one": "{{count}} clúster",
+    "clusters_other": "{{count}} clústers",
+    "objects_one": "{{count}} objecte",
+    "objects_other": "{{count}} objectes",
+    "truncated": "Es mostren els {{count}} primers: acota el selector per veure la resta.",
+    "missing": "Ja no és al clúster; les seves etiquetes s'esborraran al cap de 7 dies si no torna.",
+    "edit": "Etiquetes",
+    "editTitle": "Etiquetes de {{name}}",
+    "editorHelp": "Les etiquetes es desen a Bayplan, no a l'objecte: no canvien el clúster ni el que aplica GitOps.",
+    "add": "Afegeix una etiqueta",
+    "addHint": "clau o clau=valor; Retorn per afegir. Si la clau ja hi és, pren el valor nou.",
+    "none": "Sense etiquetes",
+    "remove": "Treu {{tag}}",
+    "save": "Desa",
+    "saveError": "No s'han pogut desar les etiquetes",
+    "invalid": "Etiqueta no vàlida: lletres, xifres, '-', '_' i '.', fins a 63 caràcters, com a clau o clau=valor.",
+    "tooMany": "Com a màxim {{max}} etiquetes.",
+    "paletteSearch": "Cerca l'etiqueta «{{tag}}»",
+    "inheritedFrom": "de {{kind}} {{name}}",
+    "editOnOwner": "Etiquetes (al seu workload)",
+    "paletteInUse": "Etiquetes en ús",
+    "paletteHint": "Escriu # per cercar per etiqueta (p. ex. #env=prod)",
+    "paletteNoTags": "Cap etiqueta en ús no coincideix"
+  },
+  "connTest": {
+    "test": "Prova la connexió",
+    "testing": "S'està provant…",
+    "ok": "Connexió correcta ({{ms}} ms)",
+    "failed": "La connexió ha fallat",
+    "smtpTo": "Envia el correu de prova a",
+    "smtpToHint": "Buit = la teva adreça. Provar no desa res."
   }
 }

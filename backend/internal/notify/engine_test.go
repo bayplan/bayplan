@@ -19,6 +19,7 @@ type fakeStore struct {
 	channels   map[int64]Channel
 	deliveries []Delivery
 	state      map[string]StateRow // issue_key/rule_id -> row, like the table
+	chErr      error               // EnabledChannels fails with it when set
 }
 
 func (f *fakeStore) LoadState(context.Context) ([]StateRow, error) {
@@ -46,8 +47,11 @@ func (f *fakeStore) SaveState(_ context.Context, upserts []StateRow, resolved []
 }
 
 func (f *fakeStore) Rules(context.Context, bool) ([]Rule, error) { return f.rules, nil }
-func (f *fakeStore) EnabledChannels(context.Context) (map[int64]Channel, error) {
-	return f.channels, nil
+func (f *fakeStore) EnabledChannels(context.Context) (map[int64]Channel, []error, error) {
+	if f.chErr != nil {
+		return nil, nil, f.chErr
+	}
+	return f.channels, nil, nil
 }
 func (f *fakeStore) RecordDelivery(_ context.Context, d Delivery) error {
 	f.deliveries = append(f.deliveries, d)
@@ -438,5 +442,72 @@ func TestEngineRestartBeforeSyncKeepsRestored(t *testing.T) {
 	e2.Tick(context.Background(), t0.Add(2*time.Hour+11*time.Minute))
 	if len(snd.sent) != 1 {
 		t.Fatalf("a restart must not resolve and re-fire: %v", snd.sent)
+	}
+}
+
+// A failure loading the channels must not record the alert as sent: the
+// cooldown would then keep it quiet. The next tick has to send it.
+func TestEngineRetriesWhenChannelsCannotBeLoaded(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	store := &fakeStore{
+		rules:    []Rule{{ID: 10, Name: "errors", Enabled: true, Severities: []string{"error"}, Cooldown: time.Hour, NotifyResolved: true, ChannelIDs: []int64{1}}},
+		channels: map[int64]Channel{1: {ID: 1, Name: "slack", Type: TypeSlack}},
+	}
+	src := &fakeSource{issues: map[int64][]k8s.Issue{}}
+	snd := &fakeSender{}
+	e := newTestEngine(store, src, snd)
+	e.Tick(context.Background(), t0) // startup tick, nothing broken yet
+
+	src.issues[1] = []k8s.Issue{crash(t0)}
+	store.chErr = errors.New("db down")
+	e.Tick(context.Background(), t0.Add(time.Minute))
+	if len(snd.sent) != 0 {
+		t.Fatalf("nothing can be sent without channels: %v", snd.sent)
+	}
+	store.chErr = nil
+	e.Tick(context.Background(), t0.Add(2*time.Minute))
+	if len(snd.sent) != 1 || snd.sent[0].event != EventFiring {
+		t.Fatalf("the alert must be sent once the channels load: %v", snd.sent)
+	}
+
+	// Same for the resolved: it must not be dropped with the state.
+	src.issues[1] = nil
+	store.chErr = errors.New("db down")
+	e.Tick(context.Background(), t0.Add(3*time.Minute))
+	store.chErr = nil
+	e.Tick(context.Background(), t0.Add(4*time.Minute))
+	if len(snd.sent) != 2 || snd.sent[1].event != EventResolved {
+		t.Fatalf("the resolved must be sent once the channels load: %v", snd.sent)
+	}
+}
+
+// The "Test" button of an unsaved channel (ID 0) sends but leaves no row in
+// the history; a saved one is recorded as before.
+func TestEngineTestRecordsOnlySavedChannels(t *testing.T) {
+	store := &fakeStore{}
+	snd := &fakeSender{}
+	e := newTestEngine(store, &fakeSource{}, snd)
+
+	if err := e.Test(context.Background(), Channel{Name: "draft", Type: TypeWebhook}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(snd.sent) != 1 || len(store.deliveries) != 0 {
+		t.Fatalf("unsaved channel: sent=%d deliveries=%d, want 1 and 0", len(snd.sent), len(store.deliveries))
+	}
+	if err := e.Test(context.Background(), Channel{ID: 7, Name: "saved", Type: TypeWebhook}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(store.deliveries) != 1 || *store.deliveries[0].ChannelID != 7 {
+		t.Fatalf("saved channel: deliveries=%v", store.deliveries)
+	}
+}
+
+// A zoned link-local literal is refused too (the zone used to defeat ParseIP).
+func TestGuardedDialerBlocksZonedLinkLocal(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, err := guardedDialer().DialContext(ctx, "tcp6", "[fe80::1%lo]:25")
+	if !errors.Is(err, errLinkLocal) {
+		t.Fatalf("expected errLinkLocal, got %v", err)
 	}
 }

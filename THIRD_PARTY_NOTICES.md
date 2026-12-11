@@ -170,7 +170,7 @@ Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-
 | k8s.io/kubectl | v0.37.1 | Apache-2.0 |
 | k8s.io/streaming | v0.37.4 | Apache-2.0 |
 | k8s.io/utils | v0.0.0-20260626114624-be93311217bd | Apache-2.0 |
-| oras.land/oras-go/v2 | v2.6.2 | Apache-2.0 |
+| oras.land/oras-go/v2 | v2.7.1 | Apache-2.0 |
 | sigs.k8s.io/json | v0.0.0-20250730193827-2d320260d730 | Apache-2.0 |
 | sigs.k8s.io/kustomize/api | v0.21.2 | Apache-2.0 |
 | sigs.k8s.io/kustomize/kyaml | v0.21.2 | Apache-2.0 |

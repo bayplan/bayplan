@@ -68,7 +68,7 @@ func (s *Service) Run(ctx context.Context, sc Schedule, trigger string) (Run, er
 	s.mu.Lock()
 	if s.running[sc.ID] {
 		s.mu.Unlock()
-		return Run{}, errors.New("a backup is already in progress for this schedule")
+		return Run{}, ErrInProgress
 	}
 	s.running[sc.ID] = true
 	s.mu.Unlock()
@@ -78,7 +78,7 @@ func (s *Service) Run(ctx context.Context, sc Schedule, trigger string) (Run, er
 		s.mu.Unlock()
 	}()
 
-	runID, err := s.Store.StartRun(ctx, sc.ID, trigger)
+	runID, err := s.Store.StartRun(ctx, sc.ID, sc.TargetID, trigger)
 	if err != nil {
 		return Run{}, err
 	}
@@ -88,6 +88,8 @@ func (s *Service) Run(ctx context.Context, sc Schedule, trigger string) (Run, er
 	}
 	if runErr != nil {
 		s.logger.Warn("backup: backup failed", "schedule", sc.Name, "cluster", sc.ClusterID, "error", runErr)
+	} else {
+		s.pruneSurplus(ctx, sc)
 	}
 	r, err := s.Store.Run(ctx, runID)
 	if err != nil {
@@ -126,21 +128,54 @@ func (s *Service) execute(ctx context.Context, sc Schedule, runID int64) (key st
 	if deleted, err := prune(ctx, target, folder, sc.Retention); err != nil {
 		s.logger.Warn("backup: failed to apply retention", "schedule", sc.Name, "error", err)
 	} else if len(deleted) > 0 {
-		_ = s.Store.PruneRuns(ctx, sc.ID, deleted)
+		_ = s.Store.PruneRuns(ctx, sc.ID, target.ID, deleted)
 	}
 	return key, int64(len(data)), len(items), skipped, nil
 }
 
-// Archive downloads a run's archive.
+// pruneSurplus applies the retention to the runs the bucket listing in
+// execute cannot see: those uploaded to an earlier target or under an
+// earlier schedule name (another folder). Each archive is deleted from the
+// target recorded in its run. Errors are logged: the backup itself succeeded.
+func (s *Service) pruneSurplus(ctx context.Context, sc Schedule) {
+	runs, err := s.Store.SurplusRuns(ctx, sc.ID, sc.Retention)
+	if err != nil {
+		s.logger.Warn("backup: failed to list runs beyond retention", "schedule", sc.Name, "error", err)
+		return
+	}
+	targets := map[int64]*Target{}
+	for _, r := range runs {
+		if r.TargetID != 0 {
+			t, ok := targets[r.TargetID]
+			if !ok {
+				if t, err = s.Store.Target(ctx, r.TargetID); err != nil {
+					s.logger.Warn("backup: failed to load the target of an old run", "schedule", sc.Name, "run", r.ID, "error", err)
+					continue
+				}
+				targets[r.TargetID] = t
+			}
+			if err := deleteObject(ctx, t, r.ObjectKey); err != nil {
+				s.logger.Warn("backup: failed to apply retention", "schedule", sc.Name, "run", r.ID, "error", err)
+				continue
+			}
+		}
+		// A run whose target was deleted has no reachable archive left: only
+		// its history row goes.
+		if err := s.Store.DeleteRun(ctx, r.ID); err != nil {
+			s.logger.Warn("backup: failed to prune run", "schedule", sc.Name, "run", r.ID, "error", err)
+		}
+	}
+}
+
+// Archive downloads a run's archive from the target it was uploaded to.
 func (s *Service) Archive(ctx context.Context, run Run) ([]byte, error) {
 	if run.ObjectKey == "" {
 		return nil, errors.New("this run produced no archive")
 	}
-	sc, err := s.Store.Schedule(ctx, run.ScheduleID)
-	if err != nil {
-		return nil, err
+	if run.TargetID == 0 {
+		return nil, errors.New("the backup target this run was uploaded to has been deleted")
 	}
-	target, err := s.Store.Target(ctx, sc.TargetID)
+	target, err := s.Store.Target(ctx, run.TargetID)
 	if err != nil {
 		return nil, err
 	}

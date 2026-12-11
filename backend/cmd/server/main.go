@@ -47,6 +47,7 @@ import (
 	"github.com/bayplan/bayplan/internal/scan"
 	"github.com/bayplan/bayplan/internal/session"
 	"github.com/bayplan/bayplan/internal/settings"
+	"github.com/bayplan/bayplan/internal/tags"
 	"github.com/bayplan/bayplan/internal/tlsserve"
 	"github.com/bayplan/bayplan/internal/web"
 	"github.com/bayplan/bayplan/internal/ws"
@@ -361,6 +362,9 @@ func run() error {
 	}
 	scanSvc := scan.NewService(scan.NewStore(pool), scanRunner, registryCreds, logger)
 	scanSvc.Start(ctx)
+	// Tags of objects deleted outside the panel: marked when missing from a
+	// synced cache, removed after a grace period (internal/tags/sweeper.go).
+	(&tags.Sweeper{DB: pool, Cache: k8sManager, Logger: logger}).Start(ctx)
 	imagesHandler := &api.ImagesHandler{DB: pool, Logger: logger, K8s: k8sManager, Scan: scanSvc}
 	dockerHandler := &api.DockerHandler{DB: pool, Logger: logger, K8s: k8sManager, Docker: dockerManager}
 	kubectlRunner := kubectl.New(cfg.KubectlPath)
@@ -520,13 +524,13 @@ func ensureEncryptionKey(cfg *config.Config, logger *slog.Logger, create bool) e
 			return fmt.Errorf("no encryption key: %s does not exist (is this the data volume of an initialized instance?) and the environment brings no ENCRYPTION_KEY_*: %w", path, err)
 		}
 	}
-	key, err := crypto.LoadOrCreateKeyFile(path)
+	active, keys, err := crypto.LoadOrCreateKeyFile(path)
 	if err != nil {
 		return err
 	}
-	cfg.EncryptionKeys = map[string]string{"V1": key}
-	cfg.EncryptionKeyActiveID = "V1"
-	logger.Info("using the encryption key from the data volume", "file", path)
+	cfg.EncryptionKeys = keys
+	cfg.EncryptionKeyActiveID = active
+	logger.Info("using the encryption key from the data volume", "file", path, "activeKeyId", active)
 	return nil
 }
 
@@ -712,14 +716,14 @@ func runRestore(cfg *config.Config, logger *slog.Logger, args []string) error {
 	if cfg.Embedded {
 		keyFile := filepath.Join(cfg.DataDir, "encryption-key")
 		if _, err := os.Stat(keyFile); errors.Is(err, os.ErrNotExist) {
-			key, ok := cfg.EncryptionKeys[cfg.EncryptionKeyActiveID]
-			if !ok {
+			if _, ok := cfg.EncryptionKeys[cfg.EncryptionKeyActiveID]; !ok {
 				return errors.New("restore: pass the encryption key of the backed-up instance (ENCRYPTION_KEY_V1 and ENCRYPTION_KEY_ACTIVE_ID=v1) or copy its encryption-key file into the volume: without it the restored credentials cannot be decrypted")
 			}
-			if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
-				return err
-			}
-			if err := os.WriteFile(keyFile, []byte(key+"\n"), 0o600); err != nil {
+			// Every key with its id, not only the active key's bytes: the
+			// restored rows carry their key_id, and the file used to be loaded
+			// as V1 whatever it held, so a V2 instance (or one with rows still
+			// under an older key) came back undecryptable.
+			if err := crypto.WriteKeyFile(keyFile, cfg.EncryptionKeyActiveID, cfg.EncryptionKeys); err != nil {
 				return err
 			}
 		}

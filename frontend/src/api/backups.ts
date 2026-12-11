@@ -1,6 +1,7 @@
 import { overrideParams } from './flux'
 import { api } from '../lib/api'
 import type { ApplyResult } from './resources'
+import type { ConnTestResult } from './conntest'
 
 export interface BackupTarget {
   id: number
@@ -97,6 +98,11 @@ export function createTarget(p: BackupTargetPayload) {
 export function updateTarget(id: number, p: BackupTargetPayload) {
   return api.patch<BackupTarget>(`/backup/targets/${id}`, p, { timeout: 90_000 }).then((r) => r.data)
 }
+/** Checks the bucket and write access with the form's values, without creating the bucket. */
+export function testTarget(p: BackupTargetPayload, id?: number) {
+  return api.post<ConnTestResult>('/backup/targets/test', { ...p, id }, { timeout: 80_000 }).then((r) => r.data)
+}
+
 export function deleteTarget(id: number) {
   return api.delete(`/backup/targets/${id}`)
 }

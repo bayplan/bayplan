@@ -1,14 +1,17 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, RefreshCw, RotateCcw, Trash2, Ban, CircleCheck, Wind } from 'lucide-react'
+import { Pencil, RefreshCw, RotateCcw, Trash2, Ban, CircleCheck, Wind, Tags } from 'lucide-react'
 import * as resources from '../api/resources'
 import { listClusters } from '../api/clusters'
 import { isExplainableKind } from '../api/ai'
 import { ExplainButton } from '../components/ExplainButton'
 import { YamlEditor } from '../components/YamlEditor'
 import { LogsPanel } from '../components/LogsPanel'
+import { TagChips } from '../components/TagChips'
+import { TagEditor } from '../components/TagEditor'
+import { listObjectTags, setObjectTags } from '../api/tags'
 import {
   Age,
   Alert,
@@ -153,6 +156,23 @@ export function ResourceDetail() {
   const canEdit = canWrite && !fluxLocked
   const canEditYaml = canWrite && !(isEditGuarded(origin) && !canForce(origin, isAdmin))
 
+  // Bayplan tags (kept in the panel, not on the object). Pods are not
+  // taggable: they are replaced under a new name on every rollout.
+  // A pod shows its workload's tags instead (PodSummary.owner); they are edited
+  // on the workload.
+  const taggable = kind !== 'pods'
+  const podOwner = kind === 'pods' ? (row?.owner as { kind: string; name: string } | undefined) : undefined
+  const tagsKind = podOwner?.kind ?? kind
+  const tagsName = podOwner?.name ?? name
+  const objectTagsQuery = useQuery({
+    queryKey: ['object-tags', clusterId, tagsKind],
+    queryFn: () => listObjectTags(clusterId, tagsKind),
+    enabled: valid && (taggable || podOwner !== undefined),
+  })
+  const objectTags = objectTagsQuery.data?.find((o) => o.name === tagsName && o.namespace === namespace)?.tags ?? []
+  const ownerLabel = podOwner ? t('tags.inheritedFrom', { kind: t(`cluster.tabs.${podOwner.kind}`, { defaultValue: podOwner.kind }), name: podOwner.name }) : undefined
+  const [editingTags, setEditingTags] = useState(false)
+
   const [replicasDraft, setReplicasDraft] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
@@ -236,11 +256,26 @@ export function ResourceDetail() {
             {tone && row && <Badge tone={tone}>{String(row.status ?? `${row.readyReplicas}/${row.replicas}`)}</Badge>}
             {unschedulable && <Badge tone="warning">{t('cluster.cordoned')}</Badge>}
             {origin && <OriginBadge origin={origin} clusterId={clusterId} />}
+            <TagChips tags={objectTags} inheritedFrom={ownerLabel} />
           </span>
         }
         actions={
           <>
             {isExplainableKind(kind) && <ExplainButton clusterId={clusterId} role={role} kind={kind} namespace={namespace || undefined} name={name} />}
+            {canWrite && podOwner && (
+              <Button size="sm" variant="ghost" title={ownerLabel} onClick={() => navigate(`/clusters/${clusterId}/${podOwner.kind}/${namespace}/${podOwner.name}`)}>
+                <Tags aria-hidden="true" />
+                {t('tags.editOnOwner')}
+              </Button>
+            )}
+            {/* Only once the current tags are loaded: the editor saves the whole
+                set, and starting from an empty list would erase them. */}
+            {canWrite && taggable && row && objectTagsQuery.isSuccess && (
+              <Button size="sm" variant="ghost" onClick={() => setEditingTags(true)} disabled={objectTagsQuery.isFetching}>
+                <Tags aria-hidden="true" />
+                {t('tags.edit')}
+              </Button>
+            )}
             {canEditYaml && view !== 'yaml' && (
               <Button size="sm" onClick={() => navigate(`${base}/yaml`)}>
                 <Pencil aria-hidden="true" />
@@ -313,6 +348,18 @@ export function ResourceDetail() {
         }
       />
 
+      {editingTags && (
+        <TagEditor
+          title={t('tags.editTitle', { name })}
+          initial={objectTags}
+          save={(tags, before) => setObjectTags(clusterId, kind, namespace, name, tags, before)}
+          onClose={() => setEditingTags(false)}
+          onSaved={() => {
+            void queryClient.invalidateQueries({ queryKey: ['object-tags', clusterId] })
+            void queryClient.invalidateQueries({ queryKey: ['tagKeys'] })
+          }}
+        />
+      )}
       {origin && <OriginNotice origin={origin} isAdmin={isAdmin} />}
       {actionError && (
         <Alert tone="danger" className="mb-3" onClose={() => setActionError(null)}>
@@ -341,7 +388,7 @@ export function ResourceDetail() {
             }
           />
         )}
-        {row && view === 'summary' && <SummaryTab kind={kind} row={row} />}
+        {row && view === 'summary' && <SummaryTab kind={kind} row={row} clusterId={clusterId} />}
         {row && view === 'yaml' && (
           <YamlEditor
             inline
@@ -370,17 +417,31 @@ export function ResourceDetail() {
 // Summary keys not listed as a field: they are already in the header.
 const HIDDEN_KEYS = new Set(['name', 'namespace', 'origin'])
 
-function SummaryTab({ kind, row }: { kind: string; row: Row }) {
+function SummaryTab({ kind, row, clusterId }: { kind: string; row: Row; clusterId: number }) {
   const { t, i18n } = useTranslation()
   const items: DescriptionItem[] = Object.entries(row)
     .filter(([k, v]) => !HIDDEN_KEYS.has(k) && v !== undefined && v !== null && v !== '')
-    .map(([k, v]) => ({
+    .map(([k, v]) => {
+      // A pod's workload (PodSummary.owner): a link, not raw JSON.
+      if (k === 'owner' && kind === 'pods') {
+        const o = v as { kind: string; name: string }
+        return {
+          label: t('detail.controlledBy'),
+          value: (
+            <Link to={`/clusters/${clusterId}/${o.kind}/${row.namespace ?? '-'}/${o.name}`} className="font-mono text-link hover:underline">
+              {t(`cluster.tabs.${o.kind}`, { defaultValue: o.kind })} {o.name}
+            </Link>
+          ),
+        }
+      }
+      return {
       // The column label if the table has one; otherwise the key as is:
       // better a field with a technical name than a field that is not shown.
       label: t(`cluster.columns.${k}`, { defaultValue: t(`resources.columns.${k}`, { defaultValue: k }) }),
       value: formatValue(k, v, t, i18n.resolvedLanguage),
       mono: typeof v === 'string' && (k.endsWith('IP') || k === 'node' || k === 'version' || k === 'image'),
-    }))
+      }
+    })
   return (
     <Card className="p-5">
       <DescriptionList items={items} columns={kind === 'pods' || kind === 'nodes' ? 3 : 2} />

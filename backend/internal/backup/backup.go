@@ -133,6 +133,9 @@ type Run struct {
 	Objects    int               `json:"objects"`
 	Skipped    map[string]string `json:"skipped,omitempty"`
 	Error      string            `json:"error,omitempty"`
+	// TargetID is where the archive was uploaded (0: that target was
+	// deleted). Not the schedule's target: that one can change afterwards.
+	TargetID int64 `json:"-"`
 }
 
 // Manifest is the index that goes inside the archive (manifest.json): what

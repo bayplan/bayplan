@@ -6,21 +6,126 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Tags: `key` or `key=value` tags on clusters (global admin) and on the objects of each cluster
+  (editor), kept in Bayplan rather than on the objects. Filter by tag in the cluster list and in
+  every resource list, and search across clusters in the new Tag search page (also from Ctrl+K:
+  type `#` or `tag:` for tag mode, with the tags in use as suggestions).
+  API routes under `/api/tags` and `/api/clusters/{id}/…/tags`; read-only MCP tools `find_by_tag`
+  and `list_tags`. Tags of objects deleted outside Bayplan are removed after 7 days.
+  Pods are not tagged themselves: they show, and can be filtered by, the tags of their workload.
+- Chart: `extraEnv` adds environment variables to the server (air-gapped Trivy databases, an
+  egress proxy).
+- "Test connection" in every form that connects to an external service: SMTP and OIDC (Settings),
+  notification channels, S3 backup targets, image registries, cloud credentials, Helm repos and
+  GitOps sources. It tests the typed values before saving (a blank secret reuses the stored one,
+  only against the saved destination), has no side effects (no bucket created, nothing cloned or
+  applied) and every run is audited as `<integration>.test`. OIDC also checks the client secret.
+
 ### Changed
 
 - Dependencies: Alpine 3.25.0 in every image (server, agent, bundled Postgres `18.7-alpine3.25`),
   Node 24.24.0 build stage, kubectl v1.37.4, Helm SDK 3.22.2, Kubernetes client 0.37.4, AWS SDK,
-  go-oidc 3.22.0, go-git 5.19.4, i18next 27 / react-i18next 18, React Flow 13 and the other
+  go-oidc 3.22.0, go-git 5.19.4, oras-go 2.7.1, i18next 27 / react-i18next 18, React Flow 13 and the other
   frontend packages; govulncheck 1.11.0 in CI.
+- User menu: account (profile, API tokens, password), the administration pages for admins
+  (settings, clusters, users, SSO groups, audit, and integrations in a submenu), help (API docs,
+  keyboard shortcuts) and the server version. The administration is now reachable from inside a
+  cluster without going back to the cluster list.
+- Admin and integration pages (users, SSO groups, clusters, Helm repos, cloud credentials, image
+  registries, backup targets, notifications, extensions) and the per-cluster GitOps sources,
+  registries and backups: the fixed "add" form in a side column is replaced by a "+ Add" button in
+  the header that opens it in a centered window; tables get the full width and edit forms are
+  centered too. Users get a "Grant role" action per row.
+- "Add cluster" on the dashboard opens the add window right there (form, then the agent or cloud
+  step) instead of sending the admin to the cluster list first.
 
-### Removed
+### Fixed
 
-- The Trivy exceptions for kubectl: v1.37.4 is built with fixed dependencies.
+- Saving the AI, identity provider or SMTP settings after `bayplan reencrypt` ran with the server
+  up no longer writes the secrets back under the old key: every settings save re-encrypts them
+  with the active key, so the old key can be removed safely.
+- All-in-one restore keeps the key ids: `/data/encryption-key` now stores `<ID>:<key>` lines when
+  the restored instance's keys are not just V1, and later starts load them with their ids. Before,
+  a restore with `ENCRYPTION_KEY_ACTIVE_ID=v2` started as V1 and could not decrypt anything. Bare
+  key files keep working as V1.
+- Backups and restores of Bayplan's own database pass the TLS and connection parameters of
+  `DATABASE_URL` (`sslrootcert`, `sslcert`, `sslkey`, `sslcrl`, `connect_timeout`,
+  `application_name`, `options`…) to `pg_dump`/`pg_restore`, which used to get only host, port,
+  user, database, password and `sslmode`.
+- Configuration backups remember the target each run was uploaded to: changing a schedule's
+  target no longer leaves its earlier runs impossible to download or restore, and retention also
+  prunes the archives left in an earlier target or folder.
+- Escape on a confirmation opened from a dialog cancels only the confirmation, not the dialog too.
+- YAML editor: the "applied" success message is shown after an apply, and a dry-run result is
+  tied to the text that was validated, not to edits typed while it was running.
+- Scale: the replicas typed for a Deployment no longer show up in a StatefulSet with the same
+  name, are dropped after scaling, cancelling or switching tabs, and an emptied input no longer
+  means 0 replicas.
+- Logs: a followed stream keeps the last 5000 messages and appends them in batches, so a long
+  session no longer slows the page down or runs it out of memory.
+- Logs and terminal: switching container or shell no longer shows the new session as
+  disconnected when the previous one finishes closing.
+- Audit: actions that keep running after the tab is closed (Flux install, GitOps sync, restore)
+  no longer lose their audit entry; the audit CSV export marks a file cut short by a read error
+  and audits it as a failure.
+- Notifications: one channel that cannot be decrypted no longer silences every other channel,
+  and a failure loading the channels no longer marks the alert as sent; editing a rule with a
+  cluster that does not exist answers 400 instead of 500.
+- Needs attention: pods that stop being ready and StatefulSet/DaemonSet rollouts count their
+  grace (and the notification minimum duration) from when the problem began, not from the
+  object's creation, so a rollout of an old object no longer fires at once.
+- Logs: a multi-byte character split between two reads, or invalid bytes in the output, no
+  longer cut the live log stream; a pod terminal no longer leaves a goroutine blocked after the
+  session ends.
+- Backups: a restore keeps applying if the tab is closed; "run now" answers 409 only when a
+  backup is already running; creating or editing a target or schedule, and binding or syncing a
+  registry, no longer crash when the row disappears meanwhile.
+- Clusters: a user with two roles on the same cluster no longer sees it twice in the list.
+- Role assignments and group mappings store the cluster id canonically ("07" granted nothing).
+- User preferences have a cap on the size of the whole stored document.
+- YAML apply rejects documents with only `metadata.generateName` with a clear message.
+- Flux: deleting an object while Flux is being removed no longer crashes the request.
+- AI Explain: a workload's pods and events are found by owner, so "api" no longer picks the pods
+  of "api-gateway".
+- Costs: the billable amount takes max(requests, used) per pod, as documented, instead of on
+  the namespace totals.
+- Chart: the Let's Encrypt Issuer without `ingress.className` rendered an empty HTTP-01 solver,
+  which cert-manager rejects.
+- Releases: the chart is published only after the images; the images reuse the scan's package
+  date; the weekly scan no longer reports "clean" when an image could not be scanned, nor stops
+  before writing the report when a version lookup fails.
+- A cluster backup no longer includes the protected namespace's Namespace object, which made a
+  full restore fail.
 
 ### Security
 
 - Go 1.27.5 (GO-2026-7052, HTTP/2) and `golang.org/x/net` 0.64.0 (GO-2026-7051, IDNA); Trivy 0.77.0
   in the image (CVE-2026-116591 in its zstd dependency).
+- Helm install, upgrade, rollback and uninstall refuse the protected namespace (the panel's own,
+  or the agent's), like every other write; so do the credentials Secret of a Flux form and a
+  manifest without `metadata.namespace` when the panel runs in `default`.
+- The in-panel assistant no longer names to the AI provider clusters where the AI is not allowed,
+  and a padded kind (`"secrets "`) no longer gets past its refusal to read Secrets and ConfigMaps.
+- HTTP metrics: unknown request methods share one `OTHER` label instead of creating a new series
+  per value, from unauthenticated requests.
+- `/readyz` no longer returns the database driver's error text (user, database, host).
+- Changing the password fails visibly when other sessions and API tokens could not be revoked.
+- Docker hosts: pulling an image without a tag pulls `latest`, not every tag of the repository.
+- Helm chart downloads (install, upgrade, chart view) and every OCI Helm request now refuse cloud
+  metadata addresses and have timeouts, like the index fetch already did; a literal metadata
+  address in a repository URL is rejected on save.
+- OCI Helm repositories no longer share a login per host: each uses only its own credentials, so a
+  repository without credentials on the same host no longer reuses another one's account, and
+  nothing is left behind when a repository is deleted.
+- Editing an image registry: changing the server or turning TLS verification off now requires
+  typing the password again, instead of sending the stored one to the new host and its pull
+  Secrets.
+
+### Removed
+
+- The Trivy exceptions for kubectl: v1.37.4 is built with fixed dependencies.
 
 ## [0.2.0] - 2026-12-02
 

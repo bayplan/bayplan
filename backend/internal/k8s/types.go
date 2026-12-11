@@ -125,6 +125,16 @@ type PodSummary struct {
 	// Origin: who applies it (Flux GitOps, platform, Helm…; see origin.go).
 	Origin     *Origin  `json:"origin,omitempty"`
 	Containers []string `json:"containers"`
+	// Owner: the workload that keeps the pod alive (see PodOwnerOf). The UI
+	// shows that workload's tags on the pod: a pod is not taggable itself.
+	Owner *WorkloadRef `json:"owner,omitempty"`
+}
+
+// WorkloadRef names a workload by its API kind (plural, a yamlKinds key) and
+// name, in the pod's namespace.
+type WorkloadRef struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
 }
 
 type DeploymentSummary struct {

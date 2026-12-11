@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -200,6 +201,69 @@ func (b *sourceSpec) normalize(creating bool) string {
 func isClusterAdmin(r *http.Request) bool {
 	role, ok := middleware.RoleFromContext(r.Context())
 	return ok && role.AtLeast(rbac.RoleAdmin)
+}
+
+// Test: POST /api/clusters/{id}/gitops/test {the form, id?}. Lists the
+// repository's refs with the form's credential and checks the ref, without
+// cloning nor applying anything to the cluster (unlike Sync). With "id" (the
+// source being edited) a blank credential or known_hosts means the stored
+// one, only against the same repository (see conntest.go).
+func (h *GitOpsHandler) Test(w http.ResponseWriter, r *http.Request) {
+	id, err := parseClusterID(r)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	var body struct {
+		sourceSpec
+		ID int64 `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	// Validated like a save; the name is not part of a connection.
+	if msg := body.normalize(false); msg != "" {
+		http.Error(w, msg, http.StatusBadRequest)
+		return
+	}
+	if body.ID == 0 && body.AuthType == gitops.AuthSSH {
+		if !strings.Contains(body.Token, "PRIVATE KEY") {
+			http.Error(w, "an SSH source needs the private key (PEM, without passphrase) in token", http.StatusBadRequest)
+			return
+		}
+		if strings.TrimSpace(body.SSHKnownHosts) == "" {
+			http.Error(w, "an SSH source needs sshKnownHosts (the output of ssh-keyscan <host>) to verify the server", http.StatusBadRequest)
+			return
+		}
+	}
+	in := gitops.ProbeInput{SourceID: body.ID, RepoURL: body.RepoURL, RefType: body.RefType, Ref: body.Branch, Username: body.Username,
+		Token: body.Token, AuthType: body.AuthType, SSHKnownHosts: body.SSHKnownHosts}
+	// A source of another cluster and a credential that would travel to
+	// another repository are refused before running anything.
+	if body.ID != 0 {
+		src, err := h.Rec.Get(r.Context(), body.ID)
+		if err != nil || src.ClusterID != id {
+			http.Error(w, "source not found", http.StatusNotFound)
+			return
+		}
+		if gitops.ReusesStoredSecretElsewhere(src, in) {
+			storedSecretElsewhere(w, "repository")
+			return
+		}
+	}
+	respondConnTest(w, r, h.DB, h.Logger, "gitops.test",
+		map[string]any{"cluster": h.K8s.DisplayName(id), "repoUrl": body.RepoURL, "refType": body.RefType, "ref": body.Branch}, 45*time.Second,
+		func(ctx context.Context) (string, map[string]any, error) {
+			commit, err := h.Rec.Probe(ctx, id, in)
+			if err != nil {
+				return "", nil, err
+			}
+			if body.RefType == gitops.RefCommit {
+				return "access OK; the pinned commit is checked on sync", map[string]any{"commit": commit}, nil
+			}
+			return body.Branch + " @ " + commit[:min(12, len(commit))], map[string]any{"commit": commit}, nil
+		})
 }
 
 func (h *GitOpsHandler) Create(w http.ResponseWriter, r *http.Request) {

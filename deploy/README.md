@@ -171,7 +171,8 @@ helm upgrade --install bayplan oci://registry.example.com/charts/bayplan … \
   goes with `helm pull oci://ghcr.io/bayplan/charts/bayplan --version 0.2.0` + `helm push`.
 - Image scanning: `TRIVY_DB_REPOSITORY=registry.example.com/aquasecurity/trivy-db:2` and
   `TRIVY_JAVA_DB_REPOSITORY=registry.example.com/aquasecurity/trivy-java-db:1` in the server's
-  environment. Without them the scan fails and says so; nothing else depends on it.
+  environment (chart: `extraEnv`, a list of `{name, value}`). Without them the scan fails and says
+  so; nothing else depends on it.
 - metrics-server: installing it from the panel uses the official manifest unedited
   (`registry.k8s.io`); offline, download it from the cluster's overview, change the image and
   apply it with kubectl.
@@ -206,7 +207,11 @@ docker run -d --name bayplan -p 8443:8443 -v bayplan-new:/data ghcr.io/bayplan/b
 bayplan restore bayplan.dump
 ```
 
-In all-in-one the restore writes the key into the new volume, so the following starts use it.
+In all-in-one the restore writes the keys into the new volume, so the following starts use them.
+With only V1 the file holds the bare key, as before; otherwise (for example a restore with
+`ENCRYPTION_KEY_ACTIVE_ID=v2`, or with an older key still needed) it holds one `<ID>:<key>` line
+per key, active first, and each maps to `ENCRYPTION_KEY_<ID>` if you later pass them through the
+environment.
 
 ### Upgrading the embedded PostgreSQL
 

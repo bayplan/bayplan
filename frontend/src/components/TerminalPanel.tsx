@@ -60,6 +60,9 @@ export function TerminalPanel({ clusterId, namespace, pod, containers, onClose, 
     term.open(containerRef.current)
     fitAddon.fit()
 
+    // The previous session's handlers are detached in the cleanup, so its
+    // close no longer resets the indicator: the new session starts disconnected.
+    setConnected(false)
     const ws = openSocket ? openSocket(container, shell) : openExecSocket(clusterId, namespace, pod, container, shell)
     const encoder = new TextEncoder()
 
@@ -119,6 +122,10 @@ export function TerminalPanel({ clusterId, namespace, pod, containers, onClose, 
       window.removeEventListener('resize', sendResize)
       dataDisposable.dispose()
       resizeDisposable.dispose()
+      // Detach before closing: the close event arrives asynchronously and,
+      // after a shell or container switch, marked the NEW session as
+      // disconnected (and a late message would write to a disposed terminal).
+      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null
       ws.close()
       term.dispose()
     }

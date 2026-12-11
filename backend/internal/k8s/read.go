@@ -3,10 +3,12 @@ package k8s
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -87,6 +89,7 @@ func (m *Manager) ListPods(id int64, namespaces []string) ([]PodSummary, error) 
 			CreatedAt:  p.CreationTimestamp.Time,
 			Origin:     conn.originOf(idx, p, "", "Pod"),
 			Containers: containers,
+			Owner:      podWorkload(conn, p),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -255,10 +258,88 @@ func (m *Manager) ListDeploymentPods(id int64, namespace, name string) ([]PodSum
 			CreatedAt:  p.CreationTimestamp.Time,
 			Origin:     conn.originOf(idx, p, "", "Pod"),
 			Containers: containers,
+			Owner:      podWorkload(conn, p),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+// WorkloadPods returns the pods a workload owns, followed through
+// ownerReferences (Deployment -> ReplicaSet -> Pod, CronJob -> Job -> Pod),
+// and the intermediate owners as "Kind/name" (to match their events). Name
+// prefixes are not enough: "api-" also takes the pods of "api-gateway". kind
+// is the API resource (deployments, statefulsets, daemonsets, jobs,
+// cronjobs). The summaries carry no Origin: they are for the AI Explain, not
+// a listing.
+func (m *Manager) WorkloadPods(id int64, kind, namespace, name string) ([]PodSummary, []string, error) {
+	conn, err := m.getSyncedConn(id)
+	if err != nil {
+		return nil, nil, err
+	}
+	replicaSets := map[string]bool{}
+	if kind == "deployments" {
+		list, err := conn.replicaSetLister.ReplicaSets(namespace).List(labels.Everything())
+		if err != nil {
+			return nil, nil, fmt.Errorf("k8s: failed to list replicasets: %w", err)
+		}
+		for _, rs := range list {
+			if ref := metav1.GetControllerOf(rs); ref != nil && ref.Kind == "Deployment" && ref.Name == name {
+				replicaSets[rs.Name] = true
+			}
+		}
+	}
+	pods, err := conn.podLister.Pods(namespace).List(labels.Everything())
+	if err != nil {
+		return nil, nil, fmt.Errorf("k8s: failed to list pods: %w", err)
+	}
+	var out []PodSummary
+	owners := map[string]bool{}
+	for _, p := range pods {
+		ref := metav1.GetControllerOf(p)
+		if ref == nil || !workloadOwns(kind, name, replicaSets, ref.Kind, ref.Name) {
+			continue
+		}
+		if ref.Kind == "ReplicaSet" || (ref.Kind == "Job" && kind == "cronjobs") {
+			owners[ref.Kind+"/"+ref.Name] = true
+		}
+		out = append(out, PodSummary{
+			Name: p.Name, Namespace: p.Namespace, Status: podStatus(p), Ready: podReady(p),
+			Restarts: podRestarts(p), Node: p.Spec.NodeName, CreatedAt: p.CreationTimestamp.Time,
+		})
+	}
+	for rs := range replicaSets {
+		owners["ReplicaSet/"+rs] = true // also the ones already without pods
+	}
+	ownerList := make([]string, 0, len(owners))
+	for o := range owners {
+		ownerList = append(ownerList, o)
+	}
+	sort.Strings(ownerList)
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, ownerList, nil
+}
+
+// workloadOwns says whether a pod whose controller is refKind/refName belongs
+// to the workload kind/name. replicaSets: the Deployment's ReplicaSets.
+func workloadOwns(kind, name string, replicaSets map[string]bool, refKind, refName string) bool {
+	switch kind {
+	case "deployments":
+		return refKind == "ReplicaSet" && replicaSets[refName]
+	case "statefulsets":
+		return refKind == "StatefulSet" && refName == name
+	case "daemonsets":
+		return refKind == "DaemonSet" && refName == name
+	case "jobs":
+		return refKind == "Job" && refName == name
+	case "cronjobs":
+		// Without a Job informer the Job's own owner is not at hand; the
+		// CronJob controller names its Jobs "<cronjob>-<scheduled minutes>",
+		// so the suffix must be all digits ("api-gateway-1" is not "api"'s).
+		suffix, ok := strings.CutPrefix(refName, name+"-")
+		return refKind == "Job" && ok && suffix != "" && strings.Trim(suffix, "0123456789") == ""
+	}
+	return false
 }
 
 // ListServices lists services of the given namespaces (empty = all).

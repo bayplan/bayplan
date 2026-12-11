@@ -33,6 +33,11 @@ type Namespace struct {
 	// criterion: a pod that requests 2 cores and uses 0.1 costs 2;
 	// one that requests 0 and uses 1 costs 1.
 	BillableMonthly float64 `json:"billableMonthly"`
+
+	// The billable quantities, summed per pod: max() is taken pod by pod and
+	// not on the namespace totals, or a pod using more than it requests would
+	// be offset by another one reserving without using.
+	billableCPUMilli, billableMemoryBytes int64
 }
 
 // Report is the response of GET /api/clusters/{id}/costs.
@@ -60,6 +65,8 @@ func Aggregate(list k8s.PodUsageList, prices settings.Costs) Report {
 		n.MemoryRequestBytes += p.MemoryRequestBytes
 		n.CPUUsedMilli += p.CPUUsedMilli
 		n.MemoryUsedBytes += p.MemoryUsedBytes
+		n.billableCPUMilli += max(p.CPURequestMilli, p.CPUUsedMilli)
+		n.billableMemoryBytes += max(p.MemoryRequestBytes, p.MemoryUsedBytes)
 	}
 	rep := Report{Available: list.Available, Reason: list.Reason, Configured: prices.Configured(), Prices: prices, HoursPerMonth: HoursPerMonth, Namespaces: []Namespace{}}
 	for _, n := range byNS {
@@ -70,6 +77,8 @@ func Aggregate(list k8s.PodUsageList, prices settings.Costs) Report {
 		rep.Totals.MemoryRequestBytes += n.MemoryRequestBytes
 		rep.Totals.CPUUsedMilli += n.CPUUsedMilli
 		rep.Totals.MemoryUsedBytes += n.MemoryUsedBytes
+		rep.Totals.billableCPUMilli += n.billableCPUMilli
+		rep.Totals.billableMemoryBytes += n.billableMemoryBytes
 	}
 	price(&rep.Totals, prices, list.Available)
 	sort.Slice(rep.Namespaces, func(i, j int) bool {
@@ -92,5 +101,5 @@ func price(n *Namespace, prices settings.Costs, metrics bool) {
 		return
 	}
 	n.UsedMonthly = monthly(n.CPUUsedMilli, n.MemoryUsedBytes, prices)
-	n.BillableMonthly = monthly(max(n.CPURequestMilli, n.CPUUsedMilli), max(n.MemoryRequestBytes, n.MemoryUsedBytes), prices)
+	n.BillableMonthly = monthly(n.billableCPUMilli, n.billableMemoryBytes, prices)
 }

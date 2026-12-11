@@ -1,12 +1,13 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Eye, GitBranch, GitCommitHorizontal, GitCompare, KeyRound, Pause, Pencil, Play, RefreshCw, Tag, Trash2, X } from 'lucide-react'
+import { Copy, Eye, GitBranch, GitCommitHorizontal, GitCompare, KeyRound, Pause, Pencil, Play, Plus, RefreshCw, Tag, Trash2, X } from 'lucide-react'
 import * as gitopsApi from '../api/gitops'
 import { listClusters } from '../api/clusters'
 import { SearchInput } from '../components/SearchInput'
-import { Age, Alert, Badge, Button, Card, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Textarea, Toolbar, useConfirm, type BadgeTone, type DataTableColumn } from '../components/ui'
+import { useConnectionTest } from '../components/ConnectionTest'
+import { Age, Alert, Badge, Button, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Textarea, Toolbar, useConfirm, type BadgeTone, type DataTableColumn } from '../components/ui'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { splitNamespaces } from '../lib/namespaces'
@@ -61,15 +62,16 @@ export function GitOpsSources() {
   // The open detail follows the list's refreshes (a check or sync updates it).
   const detail = detailSnap ? (sourcesQuery.data?.find((x) => x.id === detailSnap.id) ?? detailSnap) : null
   const [editing, setEditing] = useState<gitopsApi.GitSource | null>(null)
-  // Bumped after a successful create so the form remounts empty.
-  const [createKey, setCreateKey] = useState(0)
+  // The create form lives in a centered modal opened from the header: as a
+  // side column it took a third of the width even when unused.
+  const [creating, setCreating] = useState(false)
 
   const createMutation = useMutation({
     mutationFn: (p: gitopsApi.CreateGitSourcePayload) => gitopsApi.createGitSource(clusterId, p),
     onSuccess: (res) => {
       invalidate()
       setWebhook({ source: res, rotated: false })
-      setCreateKey((k) => k + 1)
+      setCreating(false)
     },
   })
   const updateMutation = useMutation({
@@ -278,18 +280,20 @@ export function GitOpsSources() {
         />
       )}
       {editing && (
-        <Modal onClose={() => setEditing(null)} size="md" title={t('gitops.editTitle', { name: editing.name })}>
-          <SourceForm
-            source={editing}
-            isAdmin={isAdmin}
-            pending={updateMutation.isPending}
-            error={updateMutation.isError ? apiErrorText(updateMutation.error, t('gitops.error')) : null}
-            onSubmit={(payload) => {
-              const { name: _name, ...rest } = payload
-              updateMutation.mutate({ sid: editing.id, payload: rest })
-            }}
-          />
-        </Modal>
+        <SourceForm
+          clusterId={clusterId}
+          title={t('gitops.editTitle', { name: editing.name })}
+          submitLabel={t('gitops.save')}
+          pending={updateMutation.isPending}
+          onClose={() => setEditing(null)}
+          source={editing}
+          isAdmin={isAdmin}
+          error={updateMutation.isError ? apiErrorText(updateMutation.error, t('gitops.error')) : null}
+          onSubmit={(payload) => {
+            const { name: _name, ...rest } = payload
+            updateMutation.mutate({ sid: editing.id, payload: rest })
+          }}
+        />
       )}
       {detail && (
         <Modal onClose={() => setDetail(null)} size="lg" title={<span className="font-mono">{detail.name}</span>}>
@@ -359,6 +363,22 @@ export function GitOpsSources() {
         title={t('gitops.title')}
         description={t('gitops.hint')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: cluster?.displayName ?? t('cluster.title'), to: `/clusters/${clusterId}` }, { label: t('nav.sectionGitops') }, { label: t('gitops.title') }]}
+        actions={
+          canWrite && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                // A new form must not open with the last failed attempt's error.
+                createMutation.reset()
+                setCreating(true)
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('gitops.addTitle')}
+            </Button>
+          )
+        }
       />
 
       {/* Two controllers applying the same objects fight each other: each
@@ -393,52 +413,45 @@ export function GitOpsSources() {
         )}
       </Toolbar>
 
-      {/* Side by side only from 2xl, with a fixed-width form: the table has
-          seven columns and, next to a 2fr form, lost its last ones (interval,
-          actions) to the clip below ~1600px. */}
-      <div className="grid gap-8 2xl:grid-cols-[minmax(0,1fr)_28rem]">
-        <div className="min-w-0">
-          <DataTable
-            columns={columns}
-            data={filtered}
-            rowKey={(s) => String(s.id)}
-            filtered={query !== ''}
-            isLoading={sourcesQuery.isPending}
-            error={sourcesQuery.isError ? apiErrorText(sourcesQuery.error, t('gitops.error')) : undefined}
-            emptyMessage={t('gitops.empty')}
-            actions={rowActions}
-            state={tableState}
-            onStateChange={setTableState}
-          />
-        </div>
+      <DataTable
+        columns={columns}
+        data={filtered}
+        rowKey={(s) => String(s.id)}
+        filtered={query !== ''}
+        isLoading={sourcesQuery.isPending}
+        error={sourcesQuery.isError ? apiErrorText(sourcesQuery.error, t('gitops.error')) : undefined}
+        emptyMessage={t('gitops.empty')}
+        actions={rowActions}
+        state={tableState}
+        onStateChange={setTableState}
+      />
 
-        {canWrite && (
-          <Card className="h-fit min-w-0 p-5">
-            <h2 className="text-sm font-semibold">{t('gitops.addTitle')}</h2>
-            <SourceForm
-              key={createKey}
-              defaultNamespace={namespaces.length === 1 ? namespaces[0] : ''}
-              isAdmin={isAdmin}
-              pending={createMutation.isPending}
-              error={createMutation.isError ? apiErrorText(createMutation.error, t('gitops.error')) : null}
-              onSubmit={async (payload) => {
-                // The banner is easy to skip: ask once more at the moment it matters.
-                if (
-                  cluster?.status.flux &&
-                  !(await confirm({
-                    title: t('flux.gitopsConfirmTitle'),
-                    description: t('flux.gitopsConfirm', { name: payload.name }),
-                    confirmLabel: t('flux.gitopsConfirmButton'),
-                    danger: true,
-                  }))
-                )
-                  return
-                createMutation.mutate(payload)
-              }}
-            />
-          </Card>
-        )}
-      </div>
+      {creating && (
+        <SourceForm
+          clusterId={clusterId}
+          title={t('gitops.addTitle')}
+          submitLabel={t('gitops.add')}
+          pending={createMutation.isPending}
+          onClose={() => setCreating(false)}
+          defaultNamespace={namespaces.length === 1 ? namespaces[0] : ''}
+          isAdmin={isAdmin}
+          error={createMutation.isError ? apiErrorText(createMutation.error, t('gitops.error')) : null}
+          onSubmit={async (payload) => {
+            // The banner is easy to skip: ask once more at the moment it matters.
+            if (
+              cluster?.status.flux &&
+              !(await confirm({
+                title: t('flux.gitopsConfirmTitle'),
+                description: t('flux.gitopsConfirm', { name: payload.name }),
+                confirmLabel: t('flux.gitopsConfirmButton'),
+                danger: true,
+              }))
+            )
+              return
+            createMutation.mutate(payload)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -713,23 +726,32 @@ function SyncHistory({ clusterId, sourceId }: { clusterId: number; sourceId: num
 
 type SourceFormPayload = gitopsApi.CreateGitSourcePayload & { clearToken?: boolean }
 
+
 /**
  * Form shared by "add" and "edit". On edit the name is fixed (it is the
  * identity the cluster sees) and the credential and known_hosts are never sent
  * back by the server: left empty they keep the stored value.
  */
 function SourceForm({
+  clusterId,
+  title,
+  submitLabel,
+  pending,
+  onClose,
   source,
   defaultNamespace = '',
   isAdmin,
-  pending,
   error,
   onSubmit,
 }: {
+  clusterId: number
+  title: string
+  submitLabel: string
+  pending: boolean
+  onClose: () => void
   source?: gitopsApi.GitSource
   defaultNamespace?: string
   isAdmin: boolean
-  pending: boolean
   error: string | null
   onSubmit: (payload: SourceFormPayload) => void | Promise<void>
 }) {
@@ -763,144 +785,173 @@ function SourceForm({
   const storedToken = sameHost && repoPath(source.repoUrl) === repoPath(form.repoUrl) && source.hasToken
   const storedHostKey = sameHost && source.hasHostKey
 
+  const formId = useId()
+  // What is saved and what is tested are the same payload.
+  const payload = (): SourceFormPayload => ({
+    ...form,
+    namespace: form.namespace || undefined,
+    username: form.username || undefined,
+    token: form.clearToken ? undefined : form.token || undefined,
+    sshKnownHosts: form.authType === 'ssh' ? form.sshKnownHosts || undefined : undefined,
+    clearToken: editing && form.authType === 'https' ? form.clearToken : undefined,
+    commitStatus: form.authType === 'https' && !form.clearToken ? form.commitStatus : '',
+  })
+  // Lists the repository's refs with the typed credential (or, editing, the
+  // stored one for the same repository); nothing is cloned nor applied.
+  const test = useConnectionTest(
+    () => gitopsApi.testGitSource(clusterId, { ...payload(), id: source?.id }),
+    JSON.stringify(form),
+    !form.repoUrl || form.clearToken,
+  )
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    onSubmit({
-      ...form,
-      namespace: form.namespace || undefined,
-      username: form.username || undefined,
-      token: form.clearToken ? undefined : form.token || undefined,
-      sshKnownHosts: form.authType === 'ssh' ? form.sshKnownHosts || undefined : undefined,
-      clearToken: editing && form.authType === 'https' ? form.clearToken : undefined,
-      commitStatus: form.authType === 'https' && !form.clearToken ? form.commitStatus : '',
-    })
+    onSubmit(payload())
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-3 space-y-3">
-      <Field label={t('cluster.columns.name')} hint={editing ? t('gitops.nameLocked') : undefined}>
-        <Input mono value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" placeholder="my-app" disabled={editing} />
-      </Field>
-      <Field label={t('gitops.repo')}>
-        <Input mono value={form.repoUrl} onChange={(e) => setForm((f) => ({ ...f, repoUrl: e.target.value }))} required placeholder="https://github.com/org/repo.git" />
-      </Field>
-      {/* Full width: a commit hash is 40 characters. */}
-      <Field label={t('gitops.ref')} hint={form.refType === 'branch' ? undefined : t('gitops.refPinnedHint')}>
-        <div className="flex gap-2">
-          <Select
-            value={form.refType ?? 'branch'}
-            onChange={(e) => {
-              const refType = e.target.value as gitopsApi.RefType
-              // A branch name is not a tag or a commit: switching type starts empty (main for a branch).
-              setForm((f) => ({ ...f, refType, branch: refType === 'branch' ? 'main' : '' }))
-            }}
-            className="w-32 shrink-0"
-            aria-label={t('gitops.refTypeLabel')}
-          >
-            <option value="branch">{t('gitops.refType.branch')}</option>
-            <option value="tag">{t('gitops.refType.tag')}</option>
-            <option value="commit">{t('gitops.refType.commit')}</option>
-          </Select>
-          <Input
-            mono
-            value={form.branch ?? ''}
-            onChange={(e) => setForm((f) => ({ ...f, branch: e.target.value.trim() }))}
-            required={form.refType !== 'branch'}
-            placeholder={form.refType === 'tag' ? 'v1.2.0' : form.refType === 'commit' ? t('gitops.commitPlaceholder') : 'main'}
-          />
-        </div>
-      </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t('gitops.path')}>
-          <Input mono value={form.path ?? ''} onChange={(e) => setForm((f) => ({ ...f, path: e.target.value }))} placeholder="deploy/k8s" />
-        </Field>
-        <Field label={t('gitops.defaultNamespace')}>
-          <Input mono value={form.namespace ?? ''} onChange={(e) => setForm((f) => ({ ...f, namespace: e.target.value }))} placeholder="default" />
-        </Field>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t('gitops.intervalSeconds')}>
-          <Input type="number" min={30} max={86400} value={form.intervalSeconds ?? 300} onChange={(e) => setForm((f) => ({ ...f, intervalSeconds: Number(e.target.value) }))} />
-        </Field>
-        <Field label={t('gitops.syncMode')}>
-          <Select value={form.syncMode ?? 'auto'} onChange={(e) => setForm((f) => ({ ...f, syncMode: e.target.value as gitopsApi.SyncMode }))}>
-            <option value="auto">{t('gitops.syncModeAuto')}</option>
-            <option value="manual">{t('gitops.syncModeManual')}</option>
-          </Select>
-        </Field>
-      </div>
-      <p className="-mt-1 text-xs text-fg-muted">{t('gitops.syncModeHint')}</p>
-      <Field label={t('gitops.authType')}>
-        <Select value={form.authType ?? 'https'} onChange={(e) => setForm((f) => ({ ...f, authType: e.target.value as 'https' | 'ssh', token: '', clearToken: false, commitStatus: '' }))}>
-          <option value="https">HTTPS</option>
-          <option value="ssh">SSH</option>
-        </Select>
-      </Field>
-      {form.authType === 'ssh' ? (
+    <Modal
+      variant="center"
+      onClose={onClose}
+      size="md"
+      title={title}
+      footer={
         <>
-          <Field label={t('gitops.sshKey')} hint={storedToken ? t('gitops.keepSecret') : undefined}>
-            <Textarea mono value={form.token ?? ''} onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))} required={!storedToken} rows={4} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
-          </Field>
-          <Field label={t('gitops.knownHosts')} hint={storedHostKey ? `${t('gitops.keepSecret')} ${t('gitops.sshHint')}` : t('gitops.sshHint')}>
-            <Textarea mono value={form.sshKnownHosts ?? ''} onChange={(e) => setForm((f) => ({ ...f, sshKnownHosts: e.target.value }))} required={!storedHostKey} rows={2} placeholder="github.com ssh-ed25519 AAAA…" className="min-h-16" />
-          </Field>
+          {test.button}
+          <Button variant="secondary" onClick={onClose} disabled={pending}>
+            {t('clusterAdmin.cancel')}
+          </Button>
+          <Button type="submit" form={formId} variant="primary" disabled={pending}>
+            {submitLabel}
+          </Button>
         </>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t('login.username')}>
-              <Input value={form.username ?? ''} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} autoComplete="off" />
-            </Field>
-            <Field label={t('gitops.token')}>
-              <Input type="password" value={form.token ?? ''} onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))} autoComplete="new-password" disabled={form.clearToken} placeholder={storedToken ? '••••••••' : undefined} />
-            </Field>
-          </div>
-          <p className="text-xs text-fg-muted">
-            {t('gitops.tokenHint')}
-            {storedToken && ` ${t('gitops.keepSecret')}`}
-          </p>
-          {storedToken && (
-            <Checkbox
-              label={t('gitops.clearToken')}
-              checked={form.clearToken ?? false}
-              onChange={(e) => setForm((f) => ({ ...f, clearToken: e.target.checked, token: '', commitStatus: e.target.checked ? '' : f.commitStatus }))}
-            />
-          )}
-          <Field label={t('gitops.commitStatus')} hint={t('gitops.commitStatusHint')}>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-3">
+        {/* At the top: the form scrolls inside its modal, and an error or a
+            test result at the bottom would be out of sight. */}
+        {error && <Alert tone="danger">{error}</Alert>}
+        {test.result}
+        <Field label={t('cluster.columns.name')} hint={editing ? t('gitops.nameLocked') : undefined}>
+          <Input mono value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" placeholder="my-app" disabled={editing} />
+        </Field>
+        <Field label={t('gitops.repo')}>
+          <Input mono value={form.repoUrl} onChange={(e) => setForm((f) => ({ ...f, repoUrl: e.target.value }))} required placeholder="https://github.com/org/repo.git" />
+        </Field>
+        {/* Full width: a commit hash is 40 characters. */}
+        <Field label={t('gitops.ref')} hint={form.refType === 'branch' ? undefined : t('gitops.refPinnedHint')}>
+          <div className="flex gap-2">
             <Select
-              value={form.commitStatus ?? ''}
-              disabled={form.clearToken}
-              onChange={(e) => setForm((f) => ({ ...f, commitStatus: e.target.value as gitopsApi.CommitStatusProvider | '' }))}
+              value={form.refType ?? 'branch'}
+              onChange={(e) => {
+                const refType = e.target.value as gitopsApi.RefType
+                // A branch name is not a tag or a commit: switching type starts empty (main for a branch).
+                setForm((f) => ({ ...f, refType, branch: refType === 'branch' ? 'main' : '' }))
+              }}
+              className="w-32 shrink-0"
+              aria-label={t('gitops.refTypeLabel')}
             >
-              <option value="">{t('gitops.commitStatusOff')}</option>
-              <option value="github">GitHub</option>
-              <option value="gitlab">GitLab</option>
-              <option value="gitea">Gitea / Forgejo</option>
-              <option value="bitbucket">Bitbucket Cloud</option>
+              <option value="branch">{t('gitops.refType.branch')}</option>
+              <option value="tag">{t('gitops.refType.tag')}</option>
+              <option value="commit">{t('gitops.refType.commit')}</option>
+            </Select>
+            <Input
+              mono
+              value={form.branch ?? ''}
+              onChange={(e) => setForm((f) => ({ ...f, branch: e.target.value.trim() }))}
+              required={form.refType !== 'branch'}
+              placeholder={form.refType === 'tag' ? 'v1.2.0' : form.refType === 'commit' ? t('gitops.commitPlaceholder') : 'main'}
+            />
+          </div>
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t('gitops.path')}>
+            <Input mono value={form.path ?? ''} onChange={(e) => setForm((f) => ({ ...f, path: e.target.value }))} placeholder="deploy/k8s" />
+          </Field>
+          <Field label={t('gitops.defaultNamespace')}>
+            <Input mono value={form.namespace ?? ''} onChange={(e) => setForm((f) => ({ ...f, namespace: e.target.value }))} placeholder="default" />
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t('gitops.intervalSeconds')}>
+            <Input type="number" min={30} max={86400} value={form.intervalSeconds ?? 300} onChange={(e) => setForm((f) => ({ ...f, intervalSeconds: Number(e.target.value) }))} />
+          </Field>
+          <Field label={t('gitops.syncMode')}>
+            <Select value={form.syncMode ?? 'auto'} onChange={(e) => setForm((f) => ({ ...f, syncMode: e.target.value as gitopsApi.SyncMode }))}>
+              <option value="auto">{t('gitops.syncModeAuto')}</option>
+              <option value="manual">{t('gitops.syncModeManual')}</option>
             </Select>
           </Field>
-        </>
-      )}
-      <Checkbox label={t('gitops.kustomize')} checked={form.kustomize ?? false} onChange={(e) => setForm((f) => ({ ...f, kustomize: e.target.checked }))} />
-      <Checkbox
-        label={t('gitops.prune')}
-        hint={isAdmin ? t('gitops.pruneHint') : `${t('gitops.pruneHint')} ${t('gitops.pruneAdminOnly')}`}
-        checked={form.prune ?? false}
-        disabled={!isAdmin}
-        onChange={(e) => setForm((f) => ({ ...f, prune: e.target.checked }))}
-      />
-      <Checkbox
-        label={t('gitops.applyAsAdmin')}
-        hint={isAdmin ? t('gitops.applyAsAdminHint') : `${t('gitops.applyAsAdminHint')} ${t('gitops.pruneAdminOnly')}`}
-        checked={form.applyAsAdmin ?? false}
-        disabled={!isAdmin}
-        onChange={(e) => setForm((f) => ({ ...f, applyAsAdmin: e.target.checked }))}
-      />
-      {error && <Alert tone="danger">{error}</Alert>}
-      <Button type="submit" variant="primary" disabled={pending} className="w-full">
-        {editing ? t('gitops.save') : t('gitops.add')}
-      </Button>
-    </form>
+        </div>
+        <p className="-mt-1 text-xs text-fg-muted">{t('gitops.syncModeHint')}</p>
+        <Field label={t('gitops.authType')}>
+          <Select value={form.authType ?? 'https'} onChange={(e) => setForm((f) => ({ ...f, authType: e.target.value as 'https' | 'ssh', token: '', clearToken: false, commitStatus: '' }))}>
+            <option value="https">HTTPS</option>
+            <option value="ssh">SSH</option>
+          </Select>
+        </Field>
+        {form.authType === 'ssh' ? (
+          <>
+            <Field label={t('gitops.sshKey')} hint={storedToken ? t('gitops.keepSecret') : undefined}>
+              <Textarea mono value={form.token ?? ''} onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))} required={!storedToken} rows={4} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
+            </Field>
+            <Field label={t('gitops.knownHosts')} hint={storedHostKey ? `${t('gitops.keepSecret')} ${t('gitops.sshHint')}` : t('gitops.sshHint')}>
+              <Textarea mono value={form.sshKnownHosts ?? ''} onChange={(e) => setForm((f) => ({ ...f, sshKnownHosts: e.target.value }))} required={!storedHostKey} rows={2} placeholder="github.com ssh-ed25519 AAAA…" className="min-h-16" />
+            </Field>
+          </>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t('login.username')}>
+                <Input value={form.username ?? ''} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} autoComplete="off" />
+              </Field>
+              <Field label={t('gitops.token')}>
+                <Input type="password" value={form.token ?? ''} onChange={(e) => setForm((f) => ({ ...f, token: e.target.value }))} autoComplete="new-password" disabled={form.clearToken} placeholder={storedToken ? '••••••••' : undefined} />
+              </Field>
+            </div>
+            <p className="text-xs text-fg-muted">
+              {t('gitops.tokenHint')}
+              {storedToken && ` ${t('gitops.keepSecret')}`}
+            </p>
+            {storedToken && (
+              <Checkbox
+                label={t('gitops.clearToken')}
+                checked={form.clearToken ?? false}
+                onChange={(e) => setForm((f) => ({ ...f, clearToken: e.target.checked, token: '', commitStatus: e.target.checked ? '' : f.commitStatus }))}
+              />
+            )}
+            <Field label={t('gitops.commitStatus')} hint={t('gitops.commitStatusHint')}>
+              <Select
+                value={form.commitStatus ?? ''}
+                disabled={form.clearToken}
+                onChange={(e) => setForm((f) => ({ ...f, commitStatus: e.target.value as gitopsApi.CommitStatusProvider | '' }))}
+              >
+                <option value="">{t('gitops.commitStatusOff')}</option>
+                <option value="github">GitHub</option>
+                <option value="gitlab">GitLab</option>
+                <option value="gitea">Gitea / Forgejo</option>
+                <option value="bitbucket">Bitbucket Cloud</option>
+              </Select>
+            </Field>
+          </>
+        )}
+        <Checkbox label={t('gitops.kustomize')} checked={form.kustomize ?? false} onChange={(e) => setForm((f) => ({ ...f, kustomize: e.target.checked }))} />
+        <Checkbox
+          label={t('gitops.prune')}
+          hint={isAdmin ? t('gitops.pruneHint') : `${t('gitops.pruneHint')} ${t('gitops.pruneAdminOnly')}`}
+          checked={form.prune ?? false}
+          disabled={!isAdmin}
+          onChange={(e) => setForm((f) => ({ ...f, prune: e.target.checked }))}
+        />
+        <Checkbox
+          label={t('gitops.applyAsAdmin')}
+          hint={isAdmin ? t('gitops.applyAsAdminHint') : `${t('gitops.applyAsAdminHint')} ${t('gitops.pruneAdminOnly')}`}
+          checked={form.applyAsAdmin ?? false}
+          disabled={!isAdmin}
+          onChange={(e) => setForm((f) => ({ ...f, applyAsAdmin: e.target.checked }))}
+        />
+      </form>
+    </Modal>
   )
 }
 

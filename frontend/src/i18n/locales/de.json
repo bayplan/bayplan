@@ -1347,7 +1347,8 @@
     "backToList": "Zurück zur Liste",
     "noEvents": "Keine aktuellen Events für diese Ressource.",
     "yes": "Ja",
-    "no": "Nein"
+    "no": "Nein",
+    "controlledBy": "Gesteuert von"
   },
   "topology": {
     "title": "Topologie",
@@ -1604,5 +1605,67 @@
     "deleteSourceIntro": "Die Kustomizations und HelmReleases, die diese Quelle nutzen, werden nicht mehr aktualisiert.",
     "deleteSecret": "Auch das Secret mit den Zugangsdaten löschen",
     "deleteSecretHint": "Nur wenn Bayplan es für diese Quelle erstellt hat."
+  },
+  "userMenu": {
+    "account": "Konto",
+    "help": "Hilfe",
+    "shortcuts": "Tastenkürzel",
+    "sourceLocal": "Lokales Konto",
+    "sourceSso": "SSO-Konto",
+    "role": {
+      "admin": "Admin",
+      "editor": "Editor",
+      "readonly": "Nur lesen",
+      "perCluster": "Rollen pro Cluster"
+    },
+    "shortcutPalette": "Suchen (Cluster, Ressourcen, Seiten)",
+    "shortcutNavigate": "In der Suche bewegen und öffnen",
+    "shortcutClose": "Dialog oder Menü schließen",
+    "shortcutTags": "In der Suche nach Tag suchen (z. B. #env=prod)"
+  },
+  "tags": {
+    "title": "Tags",
+    "searchTitle": "Tag-Suche",
+    "searchHelp": "Cluster und Objekte, deren Bayplan-Tags passen, über alle Cluster, die Sie sehen können.",
+    "searchEmpty": "Geben Sie einen Tag-Selektor ein, um zu suchen",
+    "filterPlaceholder": "Tags: env=prod",
+    "filterLabel": "Nach Tag filtern",
+    "filterHelp": "Durch Kommas getrennte Bedingungen, die alle gelten müssen: key, key=value, key!=value oder !key.",
+    "search": "Suchen",
+    "allKinds": "Alle Arten",
+    "clustersOnly": "Nur Cluster",
+    "kind": "Art",
+    "cluster": "Cluster",
+    "clusters_one": "{{count}} Cluster",
+    "clusters_other": "{{count}} Cluster",
+    "objects_one": "{{count}} Objekt",
+    "objects_other": "{{count}} Objekte",
+    "truncated": "Die ersten {{count}} werden angezeigt: Grenzen Sie den Selektor ein, um den Rest zu sehen.",
+    "missing": "Nicht mehr im Cluster; seine Tags werden nach 7 Tagen entfernt, wenn es nicht zurückkommt.",
+    "edit": "Tags",
+    "editTitle": "Tags von {{name}}",
+    "editorHelp": "Tags werden in Bayplan gespeichert, nicht am Objekt: Sie ändern weder den Cluster noch das, was GitOps anwendet.",
+    "add": "Tag hinzufügen",
+    "addHint": "key oder key=value; Eingabe zum Hinzufügen. Ein vorhandener Schlüssel erhält den neuen Wert.",
+    "none": "Keine Tags",
+    "remove": "{{tag}} entfernen",
+    "save": "Speichern",
+    "saveError": "Die Tags konnten nicht gespeichert werden",
+    "invalid": "Ungültiger Tag: Buchstaben, Ziffern, '-', '_' und '.', bis zu 63 Zeichen, als key oder key=value.",
+    "tooMany": "Höchstens {{max}} Tags.",
+    "paletteSearch": "Tag „{{tag}}“ suchen",
+    "inheritedFrom": "von {{kind}} {{name}}",
+    "editOnOwner": "Tags (am Workload)",
+    "paletteInUse": "Verwendete Tags",
+    "paletteHint": "Geben Sie # ein, um nach Tag zu suchen (z. B. #env=prod)",
+    "paletteNoTags": "Keine verwendeten Tags passen"
+  },
+  "connTest": {
+    "test": "Verbindung testen",
+    "testing": "Wird getestet…",
+    "ok": "Verbindung OK ({{ms}} ms)",
+    "failed": "Verbindung fehlgeschlagen",
+    "smtpTo": "Test-E-Mail senden an",
+    "smtpToHint": "Leer = deine eigene Adresse. Beim Testen wird nichts gespeichert."
   }
 }

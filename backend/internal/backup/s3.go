@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -17,6 +18,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+
+	"github.com/bayplan/bayplan/internal/netguard"
 )
 
 // s3Client builds the client ONLY with the target's credential (never the
@@ -26,11 +29,15 @@ func s3Client(t *Target) *s3.Client {
 		Region:      t.Region,
 		Credentials: aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(t.AccessKeyID, t.SecretAccessKey, "")),
 	}
+	// The endpoint is typed by an admin: a cloud metadata address is refused
+	// at connect time, as every other outbound integration does.
+	client := awshttp.NewBuildableClient().WithDialerOptions(func(d *net.Dialer) { d.ControlContext = netguard.Control })
 	if t.InsecureSkipTLS {
-		cfg.HTTPClient = awshttp.NewBuildableClient().WithTransportOptions(func(tr *http.Transport) {
+		client = client.WithTransportOptions(func(tr *http.Transport) {
 			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit admin option
 		})
 	}
+	cfg.HTTPClient = client
 	return s3.NewFromConfig(cfg, func(o *s3.Options) {
 		if t.Endpoint != "" {
 			o.BaseEndpoint = aws.String(t.Endpoint)
@@ -42,19 +49,33 @@ func s3Client(t *Target) *s3.Client {
 const s3Timeout = 60 * time.Second
 
 // Validate checks that the bucket exists and that the credential can write to
-// it (uploads and deletes a probe object under the prefix).
-func Validate(ctx context.Context, t *Target) error {
+// it (uploads and deletes a probe object under the prefix). Used when saving a
+// target: a missing bucket is created, which is what the operator would do by
+// hand, so the setup leaves the target ready.
+func Validate(ctx context.Context, t *Target) error { return probe(ctx, t, true) }
+
+// Probe is Validate without creating anything: the "Test connection" button
+// must not leave a bucket behind for a form that may never be saved. A missing
+// bucket is reported as such.
+func Probe(ctx context.Context, t *Target) error { return probe(ctx, t, false) }
+
+func probe(ctx context.Context, t *Target, createBucket bool) error {
 	ctx, cancel := context.WithTimeout(ctx, s3Timeout)
 	defer cancel()
 	c := s3Client(t)
 	if _, err := c.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(t.Bucket)}); err != nil {
-		// If it does not exist we try to create it: it is what the operator
-		// would do by hand, and this way the setup leaves the target ready.
-		// Without permission, the error says so.
+		// Without permission to create it, the error says so.
 		var nf *types.NotFound
 		var nsb *types.NoSuchBucket
+		if errors.Is(err, netguard.ErrMetadata) {
+			// Say why, instead of the SDK's retried "StatusCode: 0".
+			return fmt.Errorf("cannot access bucket %q: %w", t.Bucket, netguard.ErrMetadata)
+		}
 		if !errors.As(err, &nf) && !errors.As(err, &nsb) {
 			return fmt.Errorf("cannot access bucket %q: %w", t.Bucket, redactAWS(err))
+		}
+		if !createBucket {
+			return fmt.Errorf("bucket %q does not exist (saving the target will try to create it)", t.Bucket)
 		}
 		if _, cerr := c.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(t.Bucket)}); cerr != nil {
 			return fmt.Errorf("bucket %q does not exist and could not be created: %w", t.Bucket, redactAWS(cerr))
@@ -109,6 +130,17 @@ func download(ctx context.Context, t *Target, key string) ([]byte, error) {
 	}
 	defer out.Body.Close()
 	return io.ReadAll(io.LimitReader(out.Body, maxArchiveBytes))
+}
+
+// deleteObject deletes one archive. S3 answers success for a key that no
+// longer exists, so pruning twice is harmless.
+func deleteObject(ctx context.Context, t *Target, key string) error {
+	ctx, cancel := context.WithTimeout(ctx, s3Timeout)
+	defer cancel()
+	if _, err := s3Client(t).DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(t.Bucket), Key: aws.String(key)}); err != nil {
+		return redactAWS(err)
+	}
+	return nil
 }
 
 // prune deletes a schedule's oldest copies beyond the retention. It lists by

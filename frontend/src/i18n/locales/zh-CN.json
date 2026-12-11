@@ -1347,7 +1347,8 @@
     "backToList": "返回列表",
     "noEvents": "此资源没有最近的事件。",
     "yes": "是",
-    "no": "否"
+    "no": "否",
+    "controlledBy": "控制者"
   },
   "topology": {
     "title": "拓扑",
@@ -1604,5 +1605,67 @@
     "deleteSourceIntro": "使用此源的 Kustomization 和 HelmRelease 将不再更新。",
     "deleteSecret": "同时删除其凭据 Secret",
     "deleteSecretHint": "仅当它是 Bayplan 为此源创建的。"
+  },
+  "userMenu": {
+    "account": "账户",
+    "help": "帮助",
+    "shortcuts": "键盘快捷键",
+    "sourceLocal": "本地账户",
+    "sourceSso": "SSO 账户",
+    "role": {
+      "admin": "管理员",
+      "editor": "编辑者",
+      "readonly": "只读",
+      "perCluster": "按集群的角色"
+    },
+    "shortcutPalette": "搜索(集群、资源、页面)",
+    "shortcutNavigate": "在搜索中移动并打开",
+    "shortcutClose": "关闭对话框或菜单",
+    "shortcutTags": "在搜索中按标签搜索(例如 #env=prod)"
+  },
+  "tags": {
+    "title": "标签",
+    "searchTitle": "标签搜索",
+    "searchHelp": "在您可见的所有集群中,Bayplan 标签匹配的集群和对象。",
+    "searchEmpty": "输入标签选择器进行搜索",
+    "filterPlaceholder": "标签:env=prod",
+    "filterLabel": "按标签筛选",
+    "filterHelp": "以逗号分隔、必须全部满足的条件:key、key=value、key!=value 或 !key。",
+    "search": "搜索",
+    "allKinds": "所有类型",
+    "clustersOnly": "仅集群",
+    "kind": "类型",
+    "cluster": "集群",
+    "clusters_one": "{{count}} 个集群",
+    "clusters_other": "{{count}} 个集群",
+    "objects_one": "{{count}} 个对象",
+    "objects_other": "{{count}} 个对象",
+    "truncated": "仅显示前 {{count}} 个:请缩小选择器范围以查看其余结果。",
+    "missing": "已不在集群中;如果没有恢复,其标签将在 7 天后删除。",
+    "edit": "标签",
+    "editTitle": "{{name}} 的标签",
+    "editorHelp": "标签保存在 Bayplan 中,而不是对象上:不会更改集群,也不会影响 GitOps 应用的内容。",
+    "add": "添加标签",
+    "addHint": "key 或 key=value;按 Enter 添加。已存在的键将使用新值。",
+    "none": "无标签",
+    "remove": "移除 {{tag}}",
+    "save": "保存",
+    "saveError": "无法保存标签",
+    "invalid": "无效标签:字母、数字、'-'、'_' 和 '.',最多 63 个字符,格式为 key 或 key=value。",
+    "tooMany": "最多 {{max}} 个标签。",
+    "paletteSearch": "搜索标签“{{tag}}”",
+    "inheritedFrom": "来自 {{kind}} {{name}}",
+    "editOnOwner": "标签(在其工作负载上)",
+    "paletteInUse": "使用中的标签",
+    "paletteHint": "输入 # 按标签搜索(例如 #env=prod)",
+    "paletteNoTags": "没有匹配的使用中标签"
+  },
+  "connTest": {
+    "test": "测试连接",
+    "testing": "正在测试…",
+    "ok": "连接正常（{{ms}} 毫秒）",
+    "failed": "连接失败",
+    "smtpTo": "测试邮件收件人",
+    "smtpToHint": "留空 = 你自己的邮箱。测试不会保存任何内容。"
   }
 }

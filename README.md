@@ -179,6 +179,10 @@ air-gapped installs, backups and upgrades:
   updates every copy (`/admin/registries` and the cluster's Registries tab).
 - **Real consumption** of CPU and memory (metrics-server, optional) per cluster, node and pod,
   next to what is reserved; without metrics-server the panel says so instead of painting zeros.
+- **Test connection** in every form that connects to an external service (SMTP, OIDC SSO,
+  notification channels, S3 targets, image registries, cloud credentials, Helm repos and GitOps
+  sources): tests the typed values before saving, without side effects (no bucket is created,
+  nothing is applied to the cluster), and it is audited.
 - **Notifications**: rules over the detected problems (CrashLoopBackOff, stuck rollouts,
   NotReady nodes, disconnected cluster…) to Slack, Teams, webhook or email, with minimum
   duration, cooldown and resolution notice (`/admin/notifications`).
@@ -198,6 +202,9 @@ air-gapped installs, backups and upgrades:
   requests against allocatable — without `metrics-server`, this is not real consumption) and
   the latest Warning events. Plus a **fleet view** with the problems of every cluster at once.
   An unreachable cluster is always distinguished from an empty cluster.
+- **Tags**: label clusters and objects with `key` or `key=value` tags, kept in Bayplan (nothing is
+  written to the cluster, so GitOps sees no drift). Filter by tag in every list and search across
+  all your clusters (`env=prod,critical`), also from the API and, read-only, from MCP.
 - Prometheus metrics at `/metrics`.
 - **Audit**: append-only `audit_log` (immutable at trigger level, including `TRUNCATE`),
   partitioned by month with configurable retention. It records successful actions, **denied

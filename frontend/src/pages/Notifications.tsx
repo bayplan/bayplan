@@ -1,15 +1,16 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Power, Send, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Power, Send, Trash2 } from 'lucide-react'
 import * as notifyApi from '../api/notifications'
 import * as clustersApi from '../api/clusters'
-import { Alert, Badge, Button, Card, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, SegmentedControl, Select, Tabs, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Alert, Badge, Button, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, SegmentedControl, Select, Tabs, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { SearchInput } from '../components/SearchInput'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { apiErrorText } from '../lib/errors'
 import { formatDateTime } from '../lib/dates'
+import { useConnectionTest } from '../components/ConnectionTest'
 
 const CHANNEL_TYPES: notifyApi.ChannelType[] = ['slack', 'teams', 'webhook', 'email']
 type Tab = 'channels' | 'rules' | 'deliveries'
@@ -143,15 +144,22 @@ function ChannelsTab() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [editTarget, setEditTarget] = useState<notifyApi.NotificationChannel | null>(null)
+  // The create form lives in a modal opened from the tab's toolbar, like the
+  // edit one: as a fixed side column it took 40% of the width even when unused.
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const createFormId = useId()
+  const createTest = useConnectionTest(() => notifyApi.testChannelDraft(channelPayload(form, false)), JSON.stringify(form))
 
   const createMutation = useMutation({
     mutationFn: notifyApi.createChannel,
     onSuccess: () => {
       invalidate()
       setForm(EMPTY_CHANNEL)
-      setError(null)
+      setCreateError(null)
+      setCreating(false)
     },
-    onError: (err) => setError(apiErrorText(err, t('notify.error'))),
+    onError: (err) => setCreateError(apiErrorText(err, t('notify.error'))),
   })
   const toggleMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => notifyApi.updateChannel(id, { enabled }),
@@ -214,7 +222,7 @@ function ChannelsTab() {
   ]
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
+    <>
       <div className="min-w-0 space-y-3">
         {error && <Alert tone="danger">{error}</Alert>}
         {notice && (
@@ -222,7 +230,22 @@ function ChannelsTab() {
             {notice}
           </Alert>
         )}
-        <Toolbar>
+        <Toolbar
+          actions={
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                // A new form must not open with the last failed attempt's error.
+                createMutation.reset()
+                setCreating(true)
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('notify.addChannel')}
+            </Button>
+          }
+        >
           <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
           {search && (
             <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
@@ -268,22 +291,39 @@ function ChannelsTab() {
           )}
         />
       </div>
-      <Card className="h-fit min-w-0 p-5">
-        <h2 className="text-sm font-semibold">{t('notify.addChannel')}</h2>
-        <form
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault()
-            setError(null)
-            createMutation.mutate(channelPayload(form, false))
-          }}
-          className="mt-3 space-y-3"
+      {creating && (
+        <Modal
+          variant="center"
+          onClose={() => setCreating(false)}
+          size="md"
+          title={t('notify.addChannel')}
+          footer={
+            <>
+              {createTest.button}
+              <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
+                {t('clusterAdmin.cancel')}
+              </Button>
+              <Button type="submit" form={createFormId} variant="primary" disabled={createMutation.isPending}>
+                {t('notify.addChannel')}
+              </Button>
+            </>
+          }
         >
-          <ChannelFields form={form} setForm={setForm} editing={false} />
-          <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-            {t('notify.addChannel')}
-          </Button>
-        </form>
-      </Card>
+          <form
+            id={createFormId}
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault()
+              setCreateError(null)
+              createMutation.mutate(channelPayload(form, false))
+            }}
+            className="space-y-3"
+          >
+            {createError && <Alert tone="danger">{createError}</Alert>}
+            <ChannelFields form={form} setForm={setForm} editing={false} />
+            {createTest.result}
+          </form>
+        </Modal>
+      )}
       {editTarget && (
         <EditChannelModal
           channel={editTarget}
@@ -294,7 +334,7 @@ function ChannelsTab() {
           }}
         />
       )}
-    </div>
+    </>
   )
 }
 
@@ -310,6 +350,8 @@ function EditChannelModal({ channel, onClose, onSaved }: { channel: notifyApi.No
     insecureSkipVerify: channel.config.insecureSkipVerify ?? false,
   })
   const [error, setError] = useState<string | null>(null)
+  // Over the saved channel: a blank URL/secret tests the stored one.
+  const test = useConnectionTest(() => notifyApi.testChannelDraft(channelPayload(form, true), channel.id), JSON.stringify(form))
   const mutation = useMutation({
     mutationFn: (payload: notifyApi.ChannelPayload) => notifyApi.updateChannel(channel.id, payload),
     onSuccess: onSaved,
@@ -317,11 +359,13 @@ function EditChannelModal({ channel, onClose, onSaved }: { channel: notifyApi.No
   })
   return (
     <Modal
+      variant="center"
       onClose={onClose}
       size="md"
       title={t('clusterAdmin.editTitle', { name: channel.name })}
       footer={
         <>
+          {test.button}
           <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
             {t('clusterAdmin.cancel')}
           </Button>
@@ -342,6 +386,7 @@ function EditChannelModal({ channel, onClose, onSaved }: { channel: notifyApi.No
       >
         <ChannelFields form={form} setForm={setForm} editing />
         {error && <Alert tone="danger">{error}</Alert>}
+        {test.result}
       </form>
     </Modal>
   )
@@ -507,6 +552,11 @@ function RulesTab() {
   const [form, setForm] = useState<RuleForm>(EMPTY_RULE)
   const [error, setError] = useState<string | null>(null)
   const [editTarget, setEditTarget] = useState<notifyApi.NotificationRule | null>(null)
+  // The create form lives in a modal opened from the tab's toolbar, like the
+  // edit one: as a fixed side column it took 40% of the width even when unused.
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const createFormId = useId()
   const channels = channelsQuery.data ?? []
   const clusters = clustersQuery.data ?? []
   const channelName = (id: number) => channels.find((c) => c.id === id)?.name ?? `#${id}`
@@ -517,9 +567,10 @@ function RulesTab() {
     onSuccess: () => {
       invalidate()
       setForm(EMPTY_RULE)
-      setError(null)
+      setCreateError(null)
+      setCreating(false)
     },
-    onError: (err) => setError(apiErrorText(err, t('notify.error'))),
+    onError: (err) => setCreateError(apiErrorText(err, t('notify.error'))),
   })
   const toggleMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => notifyApi.updateRule(id, { enabled }),
@@ -595,10 +646,25 @@ function RulesTab() {
   ]
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
+    <>
       <div className="min-w-0 space-y-3">
         {error && <Alert tone="danger">{error}</Alert>}
-        <Toolbar>
+        <Toolbar
+          actions={
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                // A new form must not open with the last failed attempt's error.
+                createMutation.reset()
+                setCreating(true)
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('notify.addRule')}
+            </Button>
+          }
+        >
           <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
           {search && (
             <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
@@ -640,23 +706,38 @@ function RulesTab() {
           )}
         />
       </div>
-      <Card className="h-fit min-w-0 p-5">
-        <h2 className="text-sm font-semibold">{t('notify.addRule')}</h2>
-        <p className="mt-1 text-xs text-fg-muted">{t('notify.ruleHint')}</p>
-        <form
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault()
-            setError(null)
-            createMutation.mutate(rulePayload(form))
-          }}
-          className="mt-3 space-y-3"
+      {creating && (
+        <Modal
+          variant="center"
+          onClose={() => setCreating(false)}
+          size="md"
+          title={t('notify.addRule')}
+          description={t('notify.ruleHint')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
+                {t('clusterAdmin.cancel')}
+              </Button>
+              <Button type="submit" form={createFormId} variant="primary" disabled={createMutation.isPending}>
+                {t('notify.addRule')}
+              </Button>
+            </>
+          }
         >
-          <RuleFields form={form} setForm={setForm} channels={channels} clusters={clusters} options={optionsQuery.data} />
-          <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-            {t('notify.addRule')}
-          </Button>
-        </form>
-      </Card>
+          <form
+            id={createFormId}
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault()
+              setCreateError(null)
+              createMutation.mutate(rulePayload(form))
+            }}
+            className="space-y-3"
+          >
+            {createError && <Alert tone="danger">{createError}</Alert>}
+            <RuleFields form={form} setForm={setForm} channels={channels} clusters={clusters} options={optionsQuery.data} />
+          </form>
+        </Modal>
+      )}
       {editTarget && (
         <EditRuleModal
           rule={editTarget}
@@ -670,7 +751,7 @@ function RulesTab() {
           }}
         />
       )}
-    </div>
+    </>
   )
 }
 
@@ -700,6 +781,7 @@ function EditRuleModal({
   })
   return (
     <Modal
+      variant="center"
       onClose={onClose}
       size="md"
       title={t('clusterAdmin.editTitle', { name: rule.name })}

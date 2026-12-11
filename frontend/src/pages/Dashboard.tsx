@@ -1,14 +1,19 @@
-import { useMemo, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useQueries, useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Boxes, Gauge, LayoutGrid, List, Pencil, Plus, Server, Box, Eye } from 'lucide-react'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, Boxes, Gauge, LayoutGrid, List, Pencil, Plus, Server, Box, Eye, Tags } from 'lucide-react'
 import * as clustersApi from '../api/clusters'
 import * as resourcesApi from '../api/resources'
 import * as fleetApi from '../api/fleet'
 import * as metricsApi from '../api/metrics'
 import * as dockerApi from '../api/docker'
 import { SearchInput } from '../components/SearchInput'
+import { TagChips } from '../components/TagChips'
+import { TagEditor } from '../components/TagEditor'
+import { TagFilterInput } from '../components/TagFilterInput'
+import * as tagsApi from '../api/tags'
+import { matchesSelector, parseSelector } from '../lib/tags'
 import {
   Alert,
   Badge,
@@ -43,7 +48,11 @@ type StateFilter = '' | 'connected' | 'issues' | 'disconnected'
 type KindFilter = '' | 'kubernetes' | 'docker'
 type View = 'cards' | 'table'
 
-const FILTER_KEYS = ['q', 'state', 'kind', 'view'] as const
+// The add-cluster window (form + agent/cloud step) lives with the cluster
+// admin page; loaded only when an admin opens it from here.
+const AddClusterFlow = lazy(() => import('./ClusterAdmin').then((m) => ({ default: m.AddClusterFlow })))
+
+const FILTER_KEYS = ['q', 'state', 'kind', 'view', 'tag'] as const
 
 /** Per-cluster data that the cards and the table render the same way. */
 interface ClusterRow {
@@ -193,7 +202,7 @@ function ClusterMeta({ row }: { row: ClusterRow }) {
   )
 }
 
-function ClusterCard({ row, isAdmin }: { row: ClusterRow; isAdmin: boolean }) {
+function ClusterCard({ row, isAdmin, onTag, onEditTags }: { row: ClusterRow; isAdmin: boolean; onTag: (selector: string) => void; onEditTags: () => void }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const c = row.cluster
@@ -244,6 +253,12 @@ function ClusterCard({ row, isAdmin }: { row: ClusterRow; isAdmin: boolean }) {
               </MenuItem>
             )}
             {isAdmin && (
+              <MenuItem onSelect={onEditTags}>
+                <Tags aria-hidden="true" />
+                {t('tags.edit')}
+              </MenuItem>
+            )}
+            {isAdmin && (
               <MenuItem onSelect={() => navigate(`/admin/clusters?q=${encodeURIComponent(c.displayName)}`)}>
                 <Pencil aria-hidden="true" />
                 {t('dashboard.manage')}
@@ -256,6 +271,7 @@ function ClusterCard({ row, isAdmin }: { row: ClusterRow; isAdmin: boolean }) {
       <div className="mt-2">
         <ClusterMeta row={row} />
       </div>
+      {c.tags.length > 0 && <TagChips tags={c.tags} onSelect={onTag} className="mt-2" />}
 
       {(row.connection === 'error' || row.connection === 'disabled') && (
         <p className="mt-3">
@@ -301,7 +317,7 @@ function ClusterCard({ row, isAdmin }: { row: ClusterRow; isAdmin: boolean }) {
   )
 }
 
-function ClusterTable({ rows, isAdmin, filtered, loading }: { rows: ClusterRow[]; isAdmin: boolean; filtered: boolean; loading: boolean }) {
+function ClusterTable({ rows, isAdmin, filtered, loading, onTag }: { rows: ClusterRow[]; isAdmin: boolean; filtered: boolean; loading: boolean; onTag: (selector: string) => void }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const locale = i18n.language
@@ -328,6 +344,7 @@ function ClusterTable({ rows, isAdmin, filtered, loading }: { rows: ClusterRow[]
             {r.cluster.displayName}
           </Link>
           <span className="block truncate text-xs text-fg-muted">{r.cluster.kind === 'docker' ? 'Docker' : r.cluster.apiEndpoint}</span>
+          <TagChips tags={r.cluster.tags} onSelect={onTag} max={4} className="mt-0.5" />
         </span>
       ),
       sortValue: (r) => r.cluster.displayName,
@@ -406,16 +423,17 @@ function ClusterTable({ rows, isAdmin, filtered, loading }: { rows: ClusterRow[]
   )
 }
 
-function AddClusterCard() {
+function AddClusterCard({ onAdd }: { onAdd: () => void }) {
   const { t } = useTranslation()
   return (
-    <Link
-      to="/admin/clusters"
+    <button
+      type="button"
+      onClick={onAdd}
       className={cn(cardClassName, 'flex min-h-40 flex-col items-center justify-center gap-2 border-dashed p-5 text-fg-muted transition-colors hover:border-primary hover:text-fg')}
     >
       <Plus className="h-6 w-6" aria-hidden="true" />
       <span className="text-sm font-medium">{t('clusterAdmin.addTitle')}</span>
-    </Link>
+    </button>
   )
 }
 
@@ -486,12 +504,23 @@ function DashboardView({
   const state = (['connected', 'issues', 'disconnected'] as StateFilter[]).includes(filters.state as StateFilter) ? (filters.state as StateFilter) : ''
   const kind = filters.kind === 'kubernetes' || filters.kind === 'docker' ? (filters.kind as KindFilter) : ''
   const q = filters.q.trim().toLowerCase()
-  const hasFilter = q !== '' || state !== '' || kind !== ''
+  const tagTerms = parseSelector(filters.tag)
+  const hasFilter = q !== '' || state !== '' || kind !== '' || tagTerms.length > 0
+  // "Add cluster" opens the same window as the cluster admin page, here.
+  const [adding, setAdding] = useState(false)
+  const queryClient = useQueryClient()
+  const [editing, setEditing] = useState<clustersApi.Cluster | null>(null)
+  // Clicking a tag adds it to the filter (AND), unless it is already there.
+  const addTag = (sel: string) => {
+    const cur = filters.tag.split(',').map((x) => x.trim()).filter(Boolean)
+    if (!cur.includes(sel)) setFilters({ tag: [...cur, sel].join(',') })
+  }
 
   const visible = rows.filter((r) => {
     if (q && !r.cluster.displayName.toLowerCase().includes(q) && !(r.cluster.description ?? '').toLowerCase().includes(q)) return false
     if (state && stateOf(r) !== state) return false
     if (kind && r.cluster.kind !== kind) return false
+    if (tagTerms.length > 0 && !matchesSelector(r.cluster.tags, tagTerms)) return false
     return true
   })
 
@@ -527,12 +556,10 @@ function DashboardView({
               </Button>
             </Link>
             {isAdmin && (
-              <Link to="/admin/clusters" className="inline-flex">
-                <Button size="sm" variant="primary">
-                  <Plus aria-hidden="true" />
-                  {t('clusterAdmin.addTitle')}
-                </Button>
-              </Link>
+              <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
+                <Plus aria-hidden="true" />
+                {t('clusterAdmin.addTitle')}
+              </Button>
             )}
           </>
         }
@@ -565,6 +592,7 @@ function DashboardView({
           }
         >
           <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
+          <TagFilterInput value={filters.tag} onChange={(v) => setFilters({ tag: v })} />
           <Select value={state} onChange={(e) => setFilters({ state: e.target.value })} className="w-auto" aria-label={t('clusterAdmin.enabled')}>
             <option value="">{t('dashboard.state.all')}</option>
             <option value="connected">{t('dashboard.state.connected')}</option>
@@ -577,7 +605,7 @@ function DashboardView({
             <option value="docker">Docker</option>
           </Select>
           {hasFilter && (
-            <Button size="sm" variant="ghost" onClick={() => setFilters({ q: '', state: '', kind: '' })}>
+            <Button size="sm" variant="ghost" onClick={() => setFilters({ q: '', state: '', kind: '', tag: '' })}>
               {t('common.clearFilters')}
             </Button>
           )}
@@ -592,12 +620,10 @@ function DashboardView({
             description={isAdmin ? t('dashboard.emptyAdminHint') : t('dashboard.emptyUserHint')}
             action={
               isAdmin ? (
-                <Link to="/admin/clusters" className="inline-flex">
-                  <Button variant="primary">
-                    <Plus aria-hidden="true" />
-                    {t('dashboard.addFirst')}
-                  </Button>
-                </Link>
+                <Button variant="primary" onClick={() => setAdding(true)}>
+                  <Plus aria-hidden="true" />
+                  {t('dashboard.addFirst')}
+                </Button>
               ) : undefined
             }
           />
@@ -614,18 +640,36 @@ function DashboardView({
         </Card>
       )}
 
-      {!error && rows.length > 0 && view === 'table' && <ClusterTable rows={visible} isAdmin={isAdmin} filtered={hasFilter} loading={loading} />}
+      {!error && rows.length > 0 && view === 'table' && <ClusterTable rows={visible} isAdmin={isAdmin} filtered={hasFilter} loading={loading} onTag={addTag} />}
 
       {!error && rows.length > 0 && view === 'cards' && (
         <>
           {visible.length === 0 && <EmptyState title={t('common.noResults')} />}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {visible.map((r) => (
-              <ClusterCard key={r.cluster.id} row={r} isAdmin={isAdmin} />
+              <ClusterCard key={r.cluster.id} row={r} isAdmin={isAdmin} onTag={addTag} onEditTags={() => setEditing(r.cluster)} />
             ))}
-            {isAdmin && !hasFilter && <AddClusterCard />}
+            {isAdmin && !hasFilter && <AddClusterCard onAdd={() => setAdding(true)} />}
           </div>
         </>
+      )}
+      {adding && (
+        <Suspense fallback={null}>
+          <AddClusterFlow onClose={() => setAdding(false)} />
+        </Suspense>
+      )}
+
+      {editing && (
+        <TagEditor
+          title={t('tags.editTitle', { name: editing.displayName })}
+          initial={editing.tags}
+          save={(tags, before) => tagsApi.setClusterTags(editing.id, tags, before)}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            void queryClient.invalidateQueries({ queryKey: ['clusters'] })
+            void queryClient.invalidateQueries({ queryKey: ['tagKeys'] })
+          }}
+        />
       )}
     </div>
   )

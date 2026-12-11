@@ -187,6 +187,10 @@ instalaciones sin conexión a internet, copias de seguridad y actualizaciones:
   clúster).
 - **Consumo real** de CPU y memoria (metrics-server, opcional) por clúster, nodo y pod, junto a
   lo reservado; sin metrics-server el panel lo dice en lugar de pintar ceros.
+- **Probar conexión** en cada formulario que conecta con un servicio externo (SMTP, SSO OIDC,
+  canales de notificación, destinos S3, registros de imágenes, credenciales cloud, repos Helm y
+  fuentes GitOps): prueba los valores escritos antes de guardar, sin efectos secundarios (no crea
+  el bucket ni aplica nada al clúster), y queda auditado.
 - **Notificaciones**: reglas sobre los problemas detectados (CrashLoopBackOff, rollouts
   atascados, nodos NotReady, clúster desconectado…) hacia Slack, Teams, webhook o correo
   electrónico, con duración mínima, cooldown y aviso de resolución (`/admin/notifications`).
@@ -207,6 +211,10 @@ instalaciones sin conexión a internet, copias de seguridad y actualizaciones:
   consumo real) y los últimos eventos Warning. Además, una **vista de flota** con los problemas
   de todos los clústeres a la vez. Un clúster inalcanzable siempre se distingue de un clúster
   vacío.
+- **Etiquetas**: etiqueta clústeres y objetos con `clave` o `clave=valor`, guardadas en Bayplan
+  (no se escribe nada en el clúster, así que GitOps no ve drift). Filtra por etiqueta en todas las
+  listas y busca en todos tus clústeres (`env=prod,critico`), también desde la API y, en solo
+  lectura, desde MCP.
 - Métricas de Prometheus en `/metrics`.
 - **Auditoría**: `audit_log` de solo inserción (inmutable a nivel de trigger, incluido
   `TRUNCATE`), particionado por mes con retención configurable. Registra las acciones con éxito,
