@@ -105,7 +105,13 @@ func ParseManifests(raw string) ([]*unstructured.Unstructured, error) {
 		if u.GetAPIVersion() == "" || u.GetKind() == "" {
 			return nil, fmt.Errorf("%w: every document needs apiVersion and kind", ErrInvalidManifest)
 		}
-		if u.GetName() == "" && u.GetGenerateName() == "" {
+		// Server-Side Apply addresses objects by name, so a generateName-only
+		// document cannot be applied: rejected here with a clear message
+		// instead of an opaque API error halfway through the batch.
+		if u.GetName() == "" {
+			if u.GetGenerateName() != "" {
+				return nil, fmt.Errorf("%w: %s with metadata.generateName: a metadata.name is required (generateName is not supported)", ErrInvalidManifest, u.GetKind())
+			}
 			return nil, fmt.Errorf("%w: %s without metadata.name", ErrInvalidManifest, u.GetKind())
 		}
 		out = append(out, u)

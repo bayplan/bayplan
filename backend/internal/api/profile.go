@@ -8,6 +8,7 @@ import (
 
 	"github.com/bayplan/bayplan/internal/audit"
 	"github.com/bayplan/bayplan/internal/middleware"
+	"github.com/jackc/pgx/v5"
 )
 
 // errInvalidBody is returned verbatim to the client, so it says what is wrong
@@ -25,6 +26,12 @@ const maxProfileFieldLen = 200
 // the users table is a store of arbitrary data of whatever size the browser
 // wants.
 const maxPreferencesBytes = 4096
+
+// maxPreferencesDocBytes bounds the stored document after the merge. The
+// per-request cap alone does not: every PATCH can add new keys, and the merge
+// keeps them all, so the document could still grow without limit one 4 KiB
+// request at a time.
+const maxPreferencesDocBytes = 64 << 10
 
 // UpdateProfile modifies the profile data of the session's user.
 //
@@ -120,13 +127,21 @@ func (h *AuthHandler) UpdatePreferences(w http.ResponseWriter, r *http.Request) 
 	// The merge is done by Postgres with `||`, which at the top level of keys
 	// is exactly the behavior wanted: new keys come in, existing ones are
 	// overwritten and the rest stays.
+	// The size check is in the same UPDATE so that two concurrent merges
+	// cannot each pass it against the old document. No row back means the
+	// result would be too large (the session's user exists).
 	var updated []byte
-	if err := h.DB.QueryRow(r.Context(),
+	err = h.DB.QueryRow(r.Context(),
 		`UPDATE users SET preferences = preferences || $2::jsonb, updated_at = now()
-		 WHERE id = $1
+		 WHERE id = $1 AND octet_length((preferences || $2::jsonb)::text) <= $3
 		 RETURNING preferences`,
-		sess.UserID, body,
-	).Scan(&updated); err != nil {
+		sess.UserID, body, maxPreferencesDocBytes,
+	).Scan(&updated)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.Error(w, "preferences too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if err != nil {
 		h.Logger.Error("preferences.update: update failed", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

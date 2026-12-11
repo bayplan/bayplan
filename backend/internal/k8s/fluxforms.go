@@ -607,7 +607,16 @@ func (m *Manager) DeleteFluxObject(ctx context.Context, id int64, resource, name
 	if err != nil {
 		return err
 	}
-	gvr := conn.flux.Load().gvrs[resource]
+	// Loaded again: fluxGVR checked it, but the Flux state can be dropped
+	// (Flux uninstalled, connection rebuilt) in between.
+	st := conn.flux.Load()
+	if st == nil {
+		return fmt.Errorf("%w: Flux is not installed in this cluster", ErrUnsupportedKind)
+	}
+	gvr, ok := st.gvrs[resource]
+	if !ok {
+		return fmt.Errorf("%w: %q", ErrUnsupportedKind, resource)
+	}
 	obj, _, err := m.FluxObject(id, resource, namespace, name)
 	if err != nil {
 		return err

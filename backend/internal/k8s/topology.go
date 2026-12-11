@@ -122,6 +122,7 @@ func BuildTopology(in TopologyInput, now time.Time) Topology {
 	}
 
 	var templates []workloadTemplate
+	podsSince := PodsNotReadySince(in.Pods)
 	for _, d := range in.Deployments {
 		n := TopologyNode{ID: topoID("Deployment", d.Namespace, d.Name), Kind: "Deployment", Namespace: d.Namespace, Name: d.Name, Status: TopologyOK}
 		n.Detail = fmt.Sprintf("%d/%d", d.Status.ReadyReplicas, replicasOrOne(d.Spec.Replicas))
@@ -133,7 +134,7 @@ func BuildTopology(in TopologyInput, now time.Time) Topology {
 	for _, s := range in.StatefulSets {
 		n := TopologyNode{ID: topoID("StatefulSet", s.Namespace, s.Name), Kind: "StatefulSet", Namespace: s.Namespace, Name: s.Name, Status: TopologyOK}
 		n.Detail = fmt.Sprintf("%d/%d", s.Status.ReadyReplicas, replicasOrOne(s.Spec.Replicas))
-		applyIssue(&n, StatefulSetIssue(s, now))
+		applyIssue(&n, StatefulSetIssue(s, podsSince[WorkloadKey("StatefulSet", s.Namespace, s.Name)], now))
 		n.Config = templateConfig(s.Spec.Template.Spec)
 		addNode(n)
 		templates = append(templates, workloadTemplate{n.ID, s.Namespace, s.Spec.Template})
@@ -141,7 +142,7 @@ func BuildTopology(in TopologyInput, now time.Time) Topology {
 	for _, d := range in.DaemonSets {
 		n := TopologyNode{ID: topoID("DaemonSet", d.Namespace, d.Name), Kind: "DaemonSet", Namespace: d.Namespace, Name: d.Name, Status: TopologyOK}
 		n.Detail = fmt.Sprintf("%d/%d", d.Status.NumberReady, d.Status.DesiredNumberScheduled)
-		applyIssue(&n, DaemonSetIssue(d, now))
+		applyIssue(&n, DaemonSetIssue(d, podsSince[WorkloadKey("DaemonSet", d.Namespace, d.Name)], now))
 		n.Config = templateConfig(d.Spec.Template.Spec)
 		addNode(n)
 		templates = append(templates, workloadTemplate{n.ID, d.Namespace, d.Spec.Template})

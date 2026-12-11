@@ -440,6 +440,14 @@ func (h *NotificationsHandler) UpdateRule(w http.ResponseWriter, r *http.Request
 			http.Error(w, "a rule with that name already exists", http.StatusConflict)
 			return
 		}
+		if errors.Is(err, notify.ErrClusterNotFound) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if errors.Is(err, notify.ErrNotFound) {
+			http.Error(w, "rule not found", http.StatusNotFound)
+			return
+		}
 		h.Logger.Error("notify.rules: save failed", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

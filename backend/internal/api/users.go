@@ -240,6 +240,10 @@ func (h *UsersHandler) GrantRole(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "the specified cluster does not exist", http.StatusUnprocessableEntity)
 			return
 		}
+		// Stored canonical: "07" or "+7" parse as 7, but the RBAC lookups
+		// compare scope_ref with c.id::text, so the raw text would grant
+		// nothing (and dodge the unique index next to a real "7").
+		body.ScopeRef = strconv.FormatInt(clusterID, 10)
 		scopeRef = &body.ScopeRef
 	case "namespace":
 		http.Error(w, "scope 'namespace' is not supported yet (no read applies it)", http.StatusUnprocessableEntity)

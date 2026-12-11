@@ -218,9 +218,12 @@ func (h *ClusterHandler) List(w http.ResponseWriter, r *http.Request) {
 		rows, err = h.DB.Query(r.Context(), `SELECT `+clusterListColumns+clusterListFrom+` ORDER BY c.display_name`)
 	} else {
 		rows, err = h.DB.Query(r.Context(),
+			// EXISTS, not JOIN: a user with two scoped roles on one cluster
+			// (say viewer and operator) would otherwise get the card twice.
+			// The role shown is computed per cluster in toResponse.
 			`SELECT `+clusterListColumns+clusterListFrom+`
-			 JOIN role_assignments ra ON ra.scope_type = 'cluster' AND ra.scope_ref = c.id::text
-			 WHERE ra.user_id = $1
+			 WHERE EXISTS (SELECT 1 FROM role_assignments ra
+			               WHERE ra.user_id = $1 AND ra.scope_type = 'cluster' AND ra.scope_ref = c.id::text)
 			 ORDER BY c.display_name`,
 			sess.UserID,
 		)

@@ -6,6 +6,33 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Audit: actions that keep running after the tab is closed (Flux install, GitOps sync, restore)
+  no longer lose their audit entry; the audit CSV export marks a file cut short by a read error
+  and audits it as a failure.
+- Notifications: one channel that cannot be decrypted no longer silences every other channel,
+  and a failure loading the channels no longer marks the alert as sent; editing a rule with a
+  cluster that does not exist answers 400 instead of 500.
+- Needs attention: pods that stop being ready and StatefulSet/DaemonSet rollouts count their
+  grace (and the notification minimum duration) from when the problem began, not from the
+  object's creation, so a rollout of an old object no longer fires at once.
+- Logs: a multi-byte character split between two reads, or invalid bytes in the output, no
+  longer cut the live log stream; a pod terminal no longer leaves a goroutine blocked after the
+  session ends.
+- Backups: a restore keeps applying if the tab is closed; "run now" answers 409 only when a
+  backup is already running; creating or editing a target or schedule, and binding or syncing a
+  registry, no longer crash when the row disappears meanwhile.
+- Clusters: a user with two roles on the same cluster no longer sees it twice in the list.
+- Role assignments and group mappings store the cluster id canonically ("07" granted nothing).
+- User preferences have a cap on the size of the whole stored document.
+- YAML apply rejects documents with only `metadata.generateName` with a clear message.
+- Flux: deleting an object while Flux is being removed no longer crashes the request.
+- AI Explain: a workload's pods and events are found by owner, so "api" no longer picks the pods
+  of "api-gateway".
+- Costs: the billable amount takes max(requests, used) per pod, as documented, instead of on
+  the namespace totals.
+
 ## [0.2.0] - 2026-12-02
 
 ### Upgrading

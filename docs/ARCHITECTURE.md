@@ -178,6 +178,12 @@ namespace filter (nodes, capacity and versions mean nothing scoped to one).
   and the panel is always red, which is the fastest way to make nobody believe it. The exceptions
   without a grace period are on purpose: a `CrashLoopBackOff` or a deployment with 0 available
   replicas count from the very first moment.
+- The graces (and `Issue.Since`, which the notify engine's minimum duration counts from) start
+  when the condition began, **not at the object's creation**: a pod's `NotReady` from its `Ready`
+  condition's last transition, a StatefulSet/DaemonSet from the earliest of its pods that went out
+  of service (`PodsNotReadySince`; neither has a timestamp of its own). With the creation date,
+  every rollout of an old object fired at once. Only when no pod is out of service (the missing
+  replicas cannot even be created) does the creation date remain the reference.
 - **`Capacity` is what is RESERVED (sum of requests), not consumption.** Confusing the two leads
   to errors in both directions. The UI labels it as such and must keep doing so. REAL consumption
   lives separately, in `k8s/metrics.go` (`GET /api/clusters/{id}/metrics` and `/metrics/pods`): it
@@ -581,7 +587,8 @@ backup. The UI says everywhere that PVCs are not backed up: that is what Velero 
   `bayplan.io/redacted` annotation; `Restore` rejects them by that annotation (in `data` the
   marker would be base64 and would pass as a real value, which is the bug there was). Restoring is
   server-side apply with the user's identity (admins group) and a prior dry-run, like the YAML
-  editor.
+  editor. The real restore is detached from the request's cancellation (closing the tab must not
+  leave half the objects applied); the dry-run is not.
 - The S3 client is built **only** with the target's credential (never `LoadDefaultConfig`),
   path-style if there is a custom endpoint, and `Validate` creates the bucket if it does not
   exist (and says so if it cannot). `backup_test.go` tests Pack/Unpack, validation, upload,
@@ -1260,8 +1267,9 @@ that should not be reverted without thinking:
 - **The backend does not interpret the content**: it stores it and returns it as-is. Validation
   and normalization are done by `hooks/usePreferences.tsx`, field by field with a fallback to
   the default value, because the document can carry keys from a previous version or garbage
-  written via SQL. There is a size cap, though (`maxPreferencesBytes`): it is client JSON stored
-  without looking.
+  written via SQL. There are size caps, though (`maxPreferencesBytes` per request and
+  `maxPreferencesDocBytes` on the merged document, checked in the same `UPDATE`; 413 when it
+  would be exceeded): it is client JSON stored without looking, and every merge can add keys.
 - **The server is the source of truth; `localStorage` is only a startup cache** so that the page
   does not flicker before `/api/auth/me` responds. With everything in the browser no default value
   could be enforced.
@@ -1304,6 +1312,10 @@ has a bug, it is fixed with a **new** migration — never by editing the already
 as a historical record with a comment explaining what went wrong.)
 
 ### `audit_log`
+
+`audit.Log` writes detached from the caller's cancellation (with its own timeout): handlers
+audit with `r.Context()`, and an action that ran detached (Flux install, GitOps sync, restore)
+must keep its row when the tab is closed.
 
 Append-only: a `BEFORE UPDATE OR DELETE` trigger (`audit_log_immutable`) blocks every row
 mutation, even from the app's own DB role. It is partitioned by month; the backend only
