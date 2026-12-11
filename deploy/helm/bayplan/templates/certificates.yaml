@@ -33,10 +33,14 @@ spec:
       name: {{ $fullname }}-letsencrypt
     solvers:
       - http01:
+          # An empty solver ("ingress:" with nothing under it) renders as null,
+          # which cert-manager rejects: without a class it must be an object.
+          {{- with .Values.ingress.className }}
           ingress:
-            {{- with .Values.ingress.className }}
             ingressClassName: {{ . }}
-            {{- end }}
+          {{- else }}
+          ingress: {}
+          {{- end }}
 {{- else if eq $source "selfSigned" }}
 apiVersion: cert-manager.io/v1
 kind: Issuer

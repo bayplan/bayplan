@@ -60,6 +60,30 @@ func (in *channelInput) secretGiven() bool {
 	return in.Secret != nil && (in.Secret.URL != "" || in.Secret.HeaderValue != "")
 }
 
+// applyChannelInput puts an edit over a saved channel: only what is sent
+// changes, and a blank secret part keeps the stored one. Shared by Update and
+// the form's connection test, so both see the same channel.
+func applyChannelInput(ch *notify.Channel, in channelInput) {
+	if in.Name != nil {
+		ch.Name = strings.TrimSpace(*in.Name)
+	}
+	if in.Config != nil {
+		ch.Config = *in.Config
+		normalizeConfig(&ch.Config)
+	}
+	if in.Enabled != nil {
+		ch.Enabled = *in.Enabled
+	}
+	if in.secretGiven() {
+		if in.Secret.URL != "" {
+			ch.Secret.URL = strings.TrimSpace(in.Secret.URL)
+		}
+		if in.Secret.HeaderValue != "" {
+			ch.Secret.HeaderValue = in.Secret.HeaderValue
+		}
+	}
+}
+
 func normalizeConfig(c *notify.ChannelConfig) {
 	to := c.To[:0]
 	for _, t := range c.To {
@@ -149,24 +173,7 @@ func (h *NotificationsHandler) UpdateChannel(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if in.Name != nil {
-		ch.Name = strings.TrimSpace(*in.Name)
-	}
-	if in.Config != nil {
-		ch.Config = *in.Config
-		normalizeConfig(&ch.Config)
-	}
-	if in.Enabled != nil {
-		ch.Enabled = *in.Enabled
-	}
-	if in.secretGiven() {
-		if in.Secret.URL != "" {
-			ch.Secret.URL = strings.TrimSpace(in.Secret.URL)
-		}
-		if in.Secret.HeaderValue != "" {
-			ch.Secret.HeaderValue = in.Secret.HeaderValue
-		}
-	}
+	applyChannelInput(ch, in)
 	if err := ch.Validate(ch.Type != notify.TypeEmail); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -232,11 +239,83 @@ func (h *NotificationsHandler) TestChannel(w http.ResponseWriter, r *http.Reques
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	if err := h.Engine.Test(ctx, *ch); err != nil {
+		// A failed test is audited too: it was only recorded on success.
+		audit.Log(context.WithoutCancel(r.Context()), h.DB, h.Logger, h.entry(r, "notification_channel.test", audit.ResultFailure,
+			map[string]any{"name": ch.Name, "error": err.Error()}))
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
 	h.audit(r, "notification_channel.test", map[string]any{"name": ch.Name})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// TestChannelDraft: POST /api/notifications/channels/test {id?, name, type,
+// config, secret}. Tests the channel as it is in the form; with id, over the
+// saved one (blank secret = the stored one). Nothing is saved and nothing goes
+// to the delivery history. See conntest.go for the contract.
+func (h *NotificationsHandler) TestChannelDraft(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		channelInput
+		ID int64 `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	ch := &notify.Channel{Type: in.Type, Enabled: true}
+	if in.ID > 0 {
+		saved, err := h.Store.Channel(r.Context(), in.ID)
+		if errors.Is(err, notify.ErrNotFound) {
+			http.Error(w, "channel not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			h.Logger.Error("notify.channels: load failed", "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		ch = saved
+	} else if in.Config == nil {
+		http.Error(w, "type and config are required", http.StatusBadRequest)
+		return
+	}
+	// A stored header value (e.g. a bearer token) is only sent to the saved
+	// URL: a new URL in the form needs the header value typed again.
+	newURL := in.Secret != nil && in.Secret.URL != "" && strings.TrimSpace(in.Secret.URL) != ch.Secret.URL
+	keepsHeader := ch.Secret.HeaderValue != "" && (in.Secret == nil || in.Secret.HeaderValue == "")
+	if in.ID > 0 && newURL && keepsHeader {
+		storedSecretElsewhere(w, "URL")
+		return
+	}
+	// Nor over a TLS check the saved channel does not skip (for Slack and
+	// Teams the stored URL is itself the secret), nor under another header
+	// name (a stored bearer token must not travel as some other header).
+	if in.ID > 0 && in.Config != nil {
+		keepsURL := ch.Secret.URL != "" && !newURL
+		if (keepsURL || keepsHeader) && in.Config.InsecureSkipVerify && !ch.Config.InsecureSkipVerify {
+			storedSecretElsewhere(w, "TLS settings")
+			return
+		}
+		if keepsHeader && strings.TrimSpace(in.Config.HeaderName) != ch.Config.HeaderName {
+			storedSecretElsewhere(w, "header")
+			return
+		}
+	}
+	applyChannelInput(ch, in.channelInput)
+	if ch.Name == "" {
+		ch.Name = "test"
+	}
+	if err := ch.Validate(ch.Type != notify.TypeEmail); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	draft := *ch
+	draft.ID = 0 // not recorded in the history (see Engine.Test)
+	respondConnTest(w, r, h.DB, h.Logger, "notification_channel.test",
+		map[string]any{"name": ch.Name, "type": ch.Type, "draft": true}, 15*time.Second,
+		func(ctx context.Context) (string, map[string]any, error) {
+			return "", nil, h.Engine.Test(ctx, draft)
+		})
 }
 
 type ruleResponse struct {
@@ -503,9 +582,13 @@ func (h *NotificationsHandler) Options(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *NotificationsHandler) audit(r *http.Request, action string, detail map[string]any) {
+	audit.Log(r.Context(), h.DB, h.Logger, h.entry(r, action, audit.ResultSuccess, detail))
+}
+
+func (h *NotificationsHandler) entry(r *http.Request, action string, result audit.Result, detail map[string]any) audit.Entry {
 	var actorID *int64
 	if sess, ok := middleware.SessionFromContext(r.Context()); ok {
 		actorID = &sess.UserID
 	}
-	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{UserID: actorID, IP: middleware.ClientIP(r), Action: action, Result: audit.ResultSuccess, Detail: detail})
+	return audit.Entry{UserID: actorID, IP: middleware.ClientIP(r), Action: action, Result: result, Detail: detail}
 }

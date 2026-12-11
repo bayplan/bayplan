@@ -1,14 +1,14 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, Play, RotateCcw, Trash2, X } from 'lucide-react'
+import { Download, Play, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import * as backupsApi from '../api/backups'
 import * as resources from '../api/resources'
 import { listClusters } from '../api/clusters'
 import { useAuth } from '../hooks/useAuth'
 import { SearchInput } from '../components/SearchInput'
-import { Age, Alert, Badge, Button, Card, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Age, Alert, Badge, Button, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { formatBytes } from '../lib/format'
@@ -48,6 +48,11 @@ export function ClusterBackups() {
   const [form, setForm] = useState({ name: '', targetId: '', namespaces: '', includeSecrets: false, intervalHours: 24, retention: 14 })
   const [error, setError] = useState<string | null>(null)
   const [restoreRun, setRestoreRun] = useState<backupsApi.BackupRun | null>(null)
+  // The new-schedule form opens in a centered modal from the header; its
+  // error is shown inside it (a page alert would sit behind the overlay).
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const createFormId = useId()
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -62,9 +67,10 @@ export function ClusterBackups() {
     onSuccess: () => {
       invalidate()
       setForm((f) => ({ ...f, name: '', namespaces: '' }))
-      setError(null)
+      setCreateError(null)
+      setCreating(false)
     },
-    onError: (err) => setError(apiErrorText(err, t('backups.error'))),
+    onError: (err) => setCreateError(apiErrorText(err, t('backups.error'))),
   })
   const runMutation = useMutation({
     mutationFn: (sid: number) => backupsApi.runSchedule(clusterId, sid),
@@ -247,6 +253,22 @@ export function ClusterBackups() {
         title={t('backups.title')}
         description={t('backups.hint')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: cluster?.displayName ?? t('cluster.title'), to: `/clusters/${clusterId}` }, { label: t('backups.title') }]}
+        actions={
+          isAdmin && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                // A new form must not open with the last failed attempt's error.
+                createMutation.reset()
+                setCreating(true)
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('backups.addSchedule')}
+            </Button>
+          )
+        }
       />
       {cluster && !isAdmin && <p className="text-sm text-fg-muted">{t('backups.adminOnly')}</p>}
       {isAdmin && (
@@ -265,8 +287,7 @@ export function ClusterBackups() {
               </Button>
             )}
           </Toolbar>
-          <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-            <div className="min-w-0 space-y-6">
+          <div className="min-w-0 space-y-6">
               <section>
                 <h2 className="mb-2 text-sm font-semibold">{t('backups.schedules')}</h2>
                 <DataTable
@@ -295,11 +316,26 @@ export function ClusterBackups() {
                   actions={runActions}
                 />
               </section>
-            </div>
-            <Card className="h-fit min-w-0 p-5">
-              <h2 className="text-sm font-semibold">{t('backups.addSchedule')}</h2>
+          </div>
+          {creating && (
+            <Modal
+              variant="center"
+              size="md"
+              onClose={() => setCreating(false)}
+              title={t('backups.addSchedule')}
+              footer={
+                <>
+                  <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
+                    {t('clusterAdmin.cancel')}
+                  </Button>
+                  <Button type="submit" form={createFormId} variant="primary" disabled={createMutation.isPending || (targetsQuery.data !== undefined && targetsQuery.data.length === 0)}>
+                    {t('backups.addSchedule')}
+                  </Button>
+                </>
+              }
+            >
               {targetsQuery.data && targetsQuery.data.length === 0 ? (
-                <p className="mt-2 text-xs text-fg-muted">
+                <p className="text-sm text-fg-muted">
                   {t('backups.noTargetsHint')}{' '}
                   {user?.role === 'admin' && (
                     <Link to="/admin/backup-targets" className="underline">
@@ -311,11 +347,13 @@ export function ClusterBackups() {
                 <form
                   onSubmit={(e: FormEvent) => {
                     e.preventDefault()
-                    setError(null)
+                    setCreateError(null)
                     createMutation.mutate()
                   }}
-                  className="mt-3 space-y-3"
+                  id={createFormId}
+                  className="space-y-3"
                 >
+                  {createError && <Alert tone="danger">{createError}</Alert>}
                   <Field label={t('cluster.columns.name')}>
                     <Input mono value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" placeholder="daily" />
                   </Field>
@@ -358,13 +396,10 @@ export function ClusterBackups() {
                     checked={form.includeSecrets}
                     onChange={(e) => setForm((f) => ({ ...f, includeSecrets: e.target.checked }))}
                   />
-                  <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-                    {t('backups.addSchedule')}
-                  </Button>
                 </form>
               )}
-            </Card>
-          </div>
+            </Modal>
+          )}
           {restoreRun && <RestoreModal clusterId={clusterId} run={restoreRun} onClose={() => setRestoreRun(null)} onRestored={invalidate} />}
         </>
       )}

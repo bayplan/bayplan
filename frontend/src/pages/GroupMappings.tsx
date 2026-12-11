@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import * as api from '../api/groupMappings'
 import * as clustersApi from '../api/clusters'
 import { getAuthStatus } from '../api/auth'
-import { Alert, Badge, Button, Card, DataTable, Field, Input, MenuItem, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Alert, Badge, Button, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { SearchInput } from '../components/SearchInput'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
@@ -29,16 +29,22 @@ export function GroupMappings() {
   const [scopeType, setScopeType] = useState<'global' | 'cluster'>('global')
   const [scopeRef, setScopeRef] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // The create form lives in a modal opened from the header: as a fixed side
+  // column it took 40% of the width even when unused.
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const createFormId = useId()
 
   const createMutation = useMutation({
     mutationFn: api.createGroupMapping,
     onSuccess: () => {
       setAdGroupId('')
       setScopeRef('')
-      setError(null)
+      setCreateError(null)
+      setCreating(false)
       void queryClient.invalidateQueries({ queryKey: ['group-mappings'] })
     },
-    onError: (err) => setError(apiErrorText(err, t('groupMappings.createError'))),
+    onError: (err) => setCreateError(apiErrorText(err, t('groupMappings.createError'))),
   })
 
   const deleteMutation = useMutation({
@@ -60,7 +66,7 @@ export function GroupMappings() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    setError(null)
+    setCreateError(null)
     createMutation.mutate({
       adGroupId,
       role,
@@ -108,6 +114,20 @@ export function GroupMappings() {
         title={t('groupMappings.title')}
         description={t('groupMappings.subtitle')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('groupMappings.title') }]}
+        actions={
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              // A new form must not open with the last failed attempt's error.
+              createMutation.reset()
+              setCreating(true)
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('groupMappings.addTitle')}
+          </Button>
+        }
       />
 
       {ssoSinMapeos && (
@@ -122,46 +142,61 @@ export function GroupMappings() {
         </Alert>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-        <div className="min-w-0">
-          <Toolbar>
-            <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
-            {search && (
-              <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
-                {t('common.clearFilters')}
-              </Button>
-            )}
-          </Toolbar>
-          <DataTable
-            columns={columns}
-            data={filteredMappings}
-            rowKey={(m) => String(m.id)}
-            isLoading={mappingsQuery.isPending}
-            error={mappingsQuery.isError ? apiErrorText(mappingsQuery.error, t('common.error')) : undefined}
-            filtered={search !== ''}
-            emptyMessage={t('groupMappings.empty')}
-            state={tableState}
-            onStateChange={setTableState}
-            actions={(m) => (
-              <RowActions>
-                <MenuItem
-                  danger
-                  onSelect={async () => {
-                    if (!(await confirm({ title: t('groupMappings.confirmDelete', { group: m.adGroupId, role: m.role }), danger: true, confirmLabel: t('groupMappings.delete') }))) return
-                    deleteMutation.mutate(m.id)
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  {t('groupMappings.delete')}
-                </MenuItem>
-              </RowActions>
-            )}
-          />
-        </div>
+      <div className="min-w-0">
+        <Toolbar>
+          <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
+          {search && (
+            <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
+              {t('common.clearFilters')}
+            </Button>
+          )}
+        </Toolbar>
+        <DataTable
+          columns={columns}
+          data={filteredMappings}
+          rowKey={(m) => String(m.id)}
+          isLoading={mappingsQuery.isPending}
+          error={mappingsQuery.isError ? apiErrorText(mappingsQuery.error, t('common.error')) : undefined}
+          filtered={search !== ''}
+          emptyMessage={t('groupMappings.empty')}
+          state={tableState}
+          onStateChange={setTableState}
+          actions={(m) => (
+            <RowActions>
+              <MenuItem
+                danger
+                onSelect={async () => {
+                  if (!(await confirm({ title: t('groupMappings.confirmDelete', { group: m.adGroupId, role: m.role }), danger: true, confirmLabel: t('groupMappings.delete') }))) return
+                  deleteMutation.mutate(m.id)
+                }}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {t('groupMappings.delete')}
+              </MenuItem>
+            </RowActions>
+          )}
+        />
+      </div>
 
-        <Card className="h-fit min-w-0 p-5">
-          <h2 className="text-sm font-semibold">{t('groupMappings.addTitle')}</h2>
-          <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+      {creating && (
+        <Modal
+          variant="center"
+          onClose={() => setCreating(false)}
+          size="md"
+          title={t('groupMappings.addTitle')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
+                {t('clusterAdmin.cancel')}
+              </Button>
+              <Button type="submit" form={createFormId} variant="primary" disabled={createMutation.isPending}>
+                {t('groupMappings.submit')}
+              </Button>
+            </>
+          }
+        >
+          <form id={createFormId} onSubmit={handleSubmit} className="space-y-3">
+            {createError && <Alert tone="danger">{createError}</Alert>}
             <Field label={t('groupMappings.adGroupId')} hint={t('groupMappings.adGroupIdHint')}>
               <Input
                 mono
@@ -202,13 +237,9 @@ export function GroupMappings() {
                 </Select>
               </Field>
             )}
-
-            <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-              {t('groupMappings.submit')}
-            </Button>
           </form>
-        </Card>
-      </div>
+        </Modal>
+      )}
     </div>
   )
 }

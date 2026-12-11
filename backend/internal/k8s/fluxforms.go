@@ -544,6 +544,11 @@ func (m *Manager) ApplyFluxObject(ctx context.Context, id int64, s FluxObjectSpe
 		// Only a Secret Bayplan created for this very source is replaced:
 		// another one may be someone else's credentials, or the bootstrap
 		// source's that Flux manages, and the Flux guard never sees it.
+		// Guarded here too: the Secret is written before Apply, whose own
+		// check would only refuse the batch after the Secret was created.
+		if err := m.GuardNamespace(id, s.Namespace); err != nil {
+			return nil, err
+		}
 		client, err := conn.actionClientset(actingUser, actingGroup)
 		if err != nil {
 			return nil, err

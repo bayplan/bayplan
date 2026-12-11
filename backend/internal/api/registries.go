@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -137,6 +138,63 @@ func (h *RegistriesHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toRegistryResponse(*created))
 }
 
+// reusesStoredPasswordElsewhere reports whether reg, edited from the saved
+// server and TLS mode without a new password, would use the stored password
+// against another server or without the TLS check it was saved with. Both
+// sides are normalised (reg after Validate, saved as stored).
+func reusesStoredPasswordElsewhere(reg *registries.Registry, savedServer string, savedInsecure, passwordTyped bool) bool {
+	return !passwordTyped && reg.Password != "" &&
+		(!strings.EqualFold(reg.Server, savedServer) || (reg.InsecureSkipTLS && !savedInsecure))
+}
+
+// Test: POST /api/registries/test {...registry, id?}. Checks the credential
+// against the registry with the form's values, without saving nor syncing any
+// pull secret. See conntest.go.
+func (h *RegistriesHandler) Test(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		registryInput
+		ID int64 `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	reg := &registries.Registry{Name: "test"}
+	if in.ID > 0 {
+		saved, err := h.Svc.Store.Get(r.Context(), in.ID)
+		if errors.Is(err, registries.ErrNotFound) {
+			http.Error(w, "registry not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			h.Logger.Error("registries.test: load failed", "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		reg = saved
+	} else if in.Name != nil && *in.Name != "" {
+		reg.Name = *in.Name
+	}
+	savedServer, savedInsecure := reg.Server, reg.InsecureSkipTLS
+	typed := in.applyTo(reg)
+	if err := reg.Validate(true); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if in.ID > 0 && reusesStoredPasswordElsewhere(reg, savedServer, savedInsecure, typed) {
+		storedSecretElsewhere(w, "server")
+		return
+	}
+	respondConnTest(w, r, h.DB, h.Logger, "registry.test",
+		map[string]any{"server": reg.Server, "username": reg.Username}, 25*time.Second,
+		func(ctx context.Context) (string, map[string]any, error) {
+			if err := registries.Validate(ctx, reg); err != nil {
+				return "", nil, err
+			}
+			return "credential accepted by " + reg.Server, nil, nil
+		})
+}
+
 // Update edits server/user/password (rotation) and resyncs all the bindings in
 // the background with the identity of the admin who rotates.
 func (h *RegistriesHandler) Update(w http.ResponseWriter, r *http.Request) {
@@ -160,9 +218,18 @@ func (h *RegistriesHandler) Update(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	in.applyTo(reg)
+	savedServer, savedInsecure := reg.Server, reg.InsecureSkipTLS
+	typed := in.applyTo(reg)
 	if err := reg.Validate(true); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	// Same rule as Test, and as GitOps sources: a blank password means "the
+	// stored one" only for the saved server. Otherwise the edit would send it
+	// to the new host (Validate) and write it into the pull Secrets for it
+	// (SyncRegistry) without the admin ever typing it there.
+	if reusesStoredPasswordElsewhere(reg, savedServer, savedInsecure, typed) {
+		http.Error(w, "changing the server or skipping TLS verification requires entering the password again", http.StatusBadRequest)
 		return
 	}
 	if err := registries.Validate(r.Context(), reg); err != nil {

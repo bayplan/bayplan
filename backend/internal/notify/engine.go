@@ -431,9 +431,14 @@ type pending struct {
 }
 
 // Test sends a test message through a channel and records it in the history.
+// A channel not saved yet (ID 0, the "Test" button of the form) is not
+// recorded: the history lists deliveries of existing channels.
 func (e *Engine) Test(ctx context.Context, ch Channel) error {
 	msg := Message{Event: EventTest, Severity: k8s.SeverityWarning, Rule: "test", At: time.Now(), URL: e.publicURL(ctx)}
 	err := redactErr(e.sender.Send(ctx, ch, e.smtpConfig(ctx), msg))
+	if ch.ID == 0 {
+		return err
+	}
 	d := Delivery{RuleName: "—", ChannelID: &ch.ID, ChannelName: ch.Name, Event: EventTest, Title: msg.Title(), OK: err == nil}
 	if err != nil {
 		d.Error = err.Error()

@@ -191,6 +191,60 @@ func (h *BackupHandler) UpdateTarget(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toTargetResponse(*t))
 }
 
+// TestTarget: POST /api/backup/targets/test {...target, id?}. Checks the
+// bucket and write access with the form's values without saving nor creating
+// the bucket (backup.Probe). See conntest.go.
+func (h *BackupHandler) TestTarget(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		targetInput
+		ID int64 `json:"id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	t := &backup.Target{}
+	if in.ID > 0 {
+		saved, err := h.Svc.Store.Target(r.Context(), in.ID)
+		if errors.Is(err, backup.ErrNotFound) {
+			http.Error(w, "target not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		t = saved
+	}
+	saved := *t
+	in.applyTo(t)
+	// A blank secret means the stored one, which signs every request: only
+	// against the saved endpoint and region, and not over a TLS check the
+	// saved target does not skip (see storedSecretElsewhere).
+	typedSecret := in.SecretAccessKey != nil && strings.TrimSpace(*in.SecretAccessKey) != ""
+	if in.ID > 0 && !typedSecret && saved.SecretAccessKey != "" &&
+		(strings.TrimSpace(t.Endpoint) != strings.TrimSpace(saved.Endpoint) || strings.TrimSpace(t.Region) != strings.TrimSpace(saved.Region) ||
+			(t.InsecureSkipTLS && !saved.InsecureSkipTLS)) {
+		storedSecretElsewhere(w, "endpoint")
+		return
+	}
+	if strings.TrimSpace(t.Name) == "" {
+		t.Name = "test" // the name is not part of the connection
+	}
+	if err := t.Validate(true); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respondConnTest(w, r, h.DB, h.Logger, "backup.target.test",
+		map[string]any{"bucket": t.Bucket, "endpoint": t.Endpoint}, 70*time.Second,
+		func(ctx context.Context) (string, map[string]any, error) {
+			if err := backup.Probe(ctx, t); err != nil {
+				return "", nil, err
+			}
+			return "bucket " + t.Bucket + " is writable", nil, nil
+		})
+}
+
 func (h *BackupHandler) DeleteTarget(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
