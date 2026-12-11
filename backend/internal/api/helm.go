@@ -414,6 +414,9 @@ func (h *HelmHandler) Install(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !h.guardProtected(w, r, a, "helm.install", in.Namespace, in.Name) {
+		return
+	}
 	cfg, err := h.K8s.ImpersonatedRestConfig(a.clusterID, a.username, a.group)
 	if h.helmErr(w, err) {
 		return
@@ -441,6 +444,9 @@ func (h *HelmHandler) Upgrade(w http.ResponseWriter, r *http.Request) {
 	}
 	// The release is identified by the route, not the body.
 	in.Namespace, in.Name = r.PathValue("namespace"), r.PathValue("name")
+	if !h.guardProtected(w, r, a, "helm.upgrade", in.Namespace, in.Name) {
+		return
+	}
 	override, ok := h.guardRelease(w, r, a, "helm.upgrade", in.Namespace, in.Name)
 	if !ok {
 		return
@@ -492,6 +498,9 @@ func (h *HelmHandler) Rollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ns, name := r.PathValue("namespace"), r.PathValue("name")
+	if !h.guardProtected(w, r, a, "helm.rollback", ns, name) {
+		return
+	}
 	override, ok := h.guardRelease(w, r, a, "helm.rollback", ns, name)
 	if !ok {
 		return
@@ -515,6 +524,9 @@ func (h *HelmHandler) Uninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ns, name := r.PathValue("namespace"), r.PathValue("name")
+	if !h.guardProtected(w, r, a, "helm.uninstall", ns, name) {
+		return
+	}
 	override, ok := h.guardRelease(w, r, a, "helm.uninstall", ns, name)
 	if !ok {
 		return
@@ -529,6 +541,20 @@ func (h *HelmHandler) Uninstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// guardProtected refuses a release write in the cluster's protected namespace
+// (the panel's own, or the agent's), like every other write path: a chart
+// installed there could mount the panel's Secrets or run as the agent's
+// ServiceAccount. Objects a chart places in other namespaces explicitly are
+// left to the cluster's admission policy, as for applied manifests.
+func (h *HelmHandler) guardProtected(w http.ResponseWriter, r *http.Request, a helmActor, action, ns, name string) bool {
+	if err := h.K8s.GuardNamespace(a.clusterID, ns); err != nil {
+		h.audit(r, a, action, ns, name, err, nil)
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return false
+	}
+	return true
 }
 
 // guardRelease applies the Flux guard to a write on an existing release: a

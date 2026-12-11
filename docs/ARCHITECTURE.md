@@ -349,7 +349,8 @@ they would be cluster admin through the back door. **On an agent cluster the pro
 `TestAgentNamespaceMatchesProtected` keeps it equal to the manifest's):** its Secret holds the agent
 key and its ServiceAccount is the identity the panel reads and impersonates through, so a workload an
 editor runs under that SA would be cluster admin outside the panel's audit. `GuardNamespace` rejects (403,
-`ErrProtectedNamespace`) apply/delete/restart/scale/rollback/exec/pull secrets in it,
+`ErrProtectedNamespace`) apply/delete/restart/scale/rollback/exec/pull secrets, Helm releases and Flux form credentials in it
+(a manifest without namespace counts as the one it lands in, `default` included; backups skip its Namespace object too),
 `ResourceYAML` always masks its Secrets (**masking a Secret also drops the annotations that carry a
 copy of it**: `kubectl.kubernetes.io/last-applied-configuration` holds the `stringData` in clear for
 anything created with `kubectl apply`, `objectset.rio.cattle.io/applied` and kapp's

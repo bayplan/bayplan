@@ -6,6 +6,24 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Helm install, upgrade, rollback and uninstall refuse the protected namespace (the panel's own,
+  or the agent's), like every other write; so do the credentials Secret of a Flux form and a
+  manifest without `metadata.namespace` when the panel runs in `default`.
+- The in-panel assistant no longer names to the AI provider clusters where the AI is not allowed,
+  and a padded kind (`"secrets "`) no longer gets past its refusal to read Secrets and ConfigMaps.
+- HTTP metrics: unknown request methods share one `OTHER` label instead of creating a new series
+  per value, from unauthenticated requests.
+- `/readyz` no longer returns the database driver's error text (user, database, host).
+- Changing the password fails visibly when other sessions and API tokens could not be revoked.
+- Docker hosts: pulling an image without a tag pulls `latest`, not every tag of the repository.
+
+### Fixed
+
+- A cluster backup no longer includes the protected namespace's Namespace object, which made a
+  full restore fail.
+
 ## [0.2.0] - 2026-12-02
 
 ### Upgrading
