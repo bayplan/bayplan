@@ -358,6 +358,9 @@ func (s *Store) Set(ctx context.Context, key string, v any, actor string) error 
 	if err != nil {
 		return fmt.Errorf("settings: failed to serialize %q: %w", key, err)
 	}
+	if raw, err = withActiveKey(raw, s.keyring); err != nil {
+		return fmt.Errorf("settings: failed to re-encrypt %q: %w", key, err)
+	}
 	_, err = s.pool.Exec(ctx,
 		`INSERT INTO settings (key, value, updated_by) VALUES ($1, $2, $3)
 		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by`,

@@ -6,6 +6,23 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving the AI, identity provider or SMTP settings after `bayplan reencrypt` ran with the server
+  up no longer writes the secrets back under the old key: every settings save re-encrypts them
+  with the active key, so the old key can be removed safely.
+- All-in-one restore keeps the key ids: `/data/encryption-key` now stores `<ID>:<key>` lines when
+  the restored instance's keys are not just V1, and later starts load them with their ids. Before,
+  a restore with `ENCRYPTION_KEY_ACTIVE_ID=v2` started as V1 and could not decrypt anything. Bare
+  key files keep working as V1.
+- Backups and restores of Bayplan's own database pass the TLS and connection parameters of
+  `DATABASE_URL` (`sslrootcert`, `sslcert`, `sslkey`, `sslcrl`, `connect_timeout`,
+  `application_name`, `options`…) to `pg_dump`/`pg_restore`, which used to get only host, port,
+  user, database, password and `sslmode`.
+- Configuration backups remember the target each run was uploaded to: changing a schedule's
+  target no longer leaves its earlier runs impossible to download or restore, and retention also
+  prunes the archives left in an earlier target or folder.
+
 ## [0.2.0] - 2026-12-02
 
 ### Upgrading

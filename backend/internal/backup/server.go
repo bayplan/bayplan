@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -302,7 +301,37 @@ func Restore(ctx context.Context, databaseURL, file string) error {
 	return nil
 }
 
-var sslmodeRE = regexp.MustCompile(`(?:^|\s)sslmode=(\S+)`)
+// libpqParams maps the connection parameters libpq reads from the
+// environment that pgconn.ParseConfig does not hand back in a form libpq
+// understands (it turns the TLS ones into a tls.Config, for instance). Without
+// them pg_dump would connect without the CA, client certificate or timeout
+// the server itself uses. sslpassword is left out on purpose: libpq has no
+// environment variable for it.
+var libpqParams = []struct{ param, env string }{
+	{"sslmode", "PGSSLMODE"},
+	{"sslrootcert", "PGSSLROOTCERT"},
+	{"sslcert", "PGSSLCERT"},
+	{"sslkey", "PGSSLKEY"},
+	{"sslcrl", "PGSSLCRL"},
+	{"sslcrldir", "PGSSLCRLDIR"},
+	{"sslsni", "PGSSLSNI"},
+	{"sslnegotiation", "PGSSLNEGOTIATION"},
+	{"sslcompression", "PGSSLCOMPRESSION"},
+	{"ssl_min_protocol_version", "PGSSLMINPROTOCOLVERSION"},
+	{"ssl_max_protocol_version", "PGSSLMAXPROTOCOLVERSION"},
+	{"requirepeer", "PGREQUIREPEER"},
+	{"require_auth", "PGREQUIREAUTH"},
+	{"channel_binding", "PGCHANNELBINDING"},
+	{"gssencmode", "PGGSSENCMODE"},
+	{"krbsrvname", "PGKRBSRVNAME"},
+	{"gsslib", "PGGSSLIB"},
+	{"connect_timeout", "PGCONNECT_TIMEOUT"},
+	{"application_name", "PGAPPNAME"},
+	{"options", "PGOPTIONS"},
+	{"client_encoding", "PGCLIENTENCODING"},
+	{"target_session_attrs", "PGTARGETSESSIONATTRS"},
+	{"load_balance_hosts", "PGLOADBALANCEHOSTS"},
+}
 
 // LibpqEnv turns a connection string into PG* variables for pg_dump and
 // pg_restore, so that the password does not show up in the process list as
@@ -321,17 +350,83 @@ func LibpqEnv(databaseURL string) ([]string, error) {
 	if cfg.Password != "" {
 		env = append(env, "PGPASSWORD="+cfg.Password)
 	}
-	// pgconn turns sslmode into a tls.Config; libpq needs the original word.
-	mode := ""
-	if u, err := url.Parse(databaseURL); err == nil && (u.Scheme == "postgres" || u.Scheme == "postgresql") {
-		mode = u.Query().Get("sslmode")
-	} else if m := sslmodeRE.FindStringSubmatch(databaseURL); m != nil {
-		mode = m[1]
-	}
-	if mode != "" {
-		env = append(env, "PGSSLMODE="+mode)
+	params := connParams(databaseURL)
+	for _, p := range libpqParams {
+		v, ok := params[p.param]
+		if !ok {
+			// pgx also honours these PG* variables when the URL does not set
+			// them; childEnv drops the server's environment, so carry them over
+			// or pg_dump would connect differently from the server.
+			v, ok = os.LookupEnv(p.env)
+		}
+		if ok && v != "" {
+			env = append(env, p.env+"="+v)
+		}
 	}
 	return env, nil
+}
+
+// connParams returns the raw parameters of a connection string, URL
+// (postgres://…?k=v) or keyword/value (k=v k='quoted value'). It is lenient:
+// pgconn.ParseConfig has already validated the string.
+func connParams(dsn string) map[string]string {
+	out := map[string]string{}
+	if u, err := url.Parse(dsn); err == nil && (u.Scheme == "postgres" || u.Scheme == "postgresql") {
+		// Percent-decoding only, like libpq and pgconn: a '+' is a '+', not
+		// a space as url.Values would have it (a path must stay the path).
+		for _, pair := range strings.Split(u.RawQuery, "&") {
+			k, v, ok := strings.Cut(pair, "=")
+			if !ok {
+				continue
+			}
+			key, err1 := url.PathUnescape(k)
+			val, err2 := url.PathUnescape(v)
+			if err1 == nil && err2 == nil {
+				out[key] = val
+			}
+		}
+		// pgconn's URL-only alias; libpq does not know it.
+		if out["ssl"] == "true" && out["sslmode"] == "" {
+			out["sslmode"] = "require"
+		}
+		return out
+	}
+	s := dsn
+	for {
+		s = strings.TrimLeft(s, " \t\n\r")
+		if s == "" {
+			return out
+		}
+		eq := strings.IndexByte(s, '=')
+		if eq < 0 {
+			return out
+		}
+		key := strings.TrimSpace(s[:eq])
+		s = strings.TrimLeft(s[eq+1:], " \t\n\r")
+		var val strings.Builder
+		if strings.HasPrefix(s, "'") {
+			s = s[1:]
+			for len(s) > 0 && s[0] != '\'' {
+				if s[0] == '\\' && len(s) > 1 {
+					s = s[1:]
+				}
+				val.WriteByte(s[0])
+				s = s[1:]
+			}
+			if len(s) > 0 {
+				s = s[1:] // closing quote
+			}
+		} else {
+			for len(s) > 0 && !strings.ContainsRune(" \t\n\r", rune(s[0])) {
+				if s[0] == '\\' && len(s) > 1 {
+					s = s[1:]
+				}
+				val.WriteByte(s[0])
+				s = s[1:]
+			}
+		}
+		out[key] = val.String()
+	}
 }
 
 // DumpTo writes a dump of the server's database to w.

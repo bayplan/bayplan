@@ -206,7 +206,11 @@ docker run -d --name bayplan -p 8443:8443 -v bayplan-new:/data ghcr.io/bayplan/b
 bayplan restore bayplan.dump
 ```
 
-In all-in-one the restore writes the key into the new volume, so the following starts use it.
+In all-in-one the restore writes the keys into the new volume, so the following starts use them.
+With only V1 the file holds the bare key, as before; otherwise (for example a restore with
+`ENCRYPTION_KEY_ACTIVE_ID=v2`, or with an older key still needed) it holds one `<ID>:<key>` line
+per key, active first, and each maps to `ENCRYPTION_KEY_<ID>` if you later pass them through the
+environment.
 
 ### Upgrading the embedded PostgreSQL
 
