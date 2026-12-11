@@ -240,14 +240,14 @@ function TopologyView() {
   const shapeKey = `${filters.ns}|${showPods}|${layout?.groups.length ?? 0}`
   useEffect(() => {
     if (!layout) return
-    const frame = requestAnimationFrame(() => void flow.fitView({ padding: 0.1, duration: 300 }))
+    const frame = requestAnimationFrame(() => void flow.fitView({ padding: '5%', duration: 300 }))
     return () => cancelAnimationFrame(frame)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shapeKey])
 
   const focus = (nodeId: string) => {
     setFilters({ sel: nodeId })
-    void flow.fitView({ nodes: [{ id: nodeId }], padding: 1.5, duration: 400, maxZoom: 1.2 })
+    void flow.fitView({ nodes: [{ id: nodeId }], padding: '30%', duration: 400, maxZoom: 1.2 })
   }
 
   const problems = useMemo(() => {
@@ -306,7 +306,7 @@ function TopologyView() {
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}
-              colorMode={dark ? 'dark' : 'light'}
+              forceColorMode={dark ? 'dark' : 'light'}
               nodesDraggable={false}
               nodesConnectable={false}
               onlyRenderVisibleElements

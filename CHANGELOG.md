@@ -25,6 +25,10 @@ All published versions are listed here. The format follows
 
 ### Changed
 
+- Dependencies: Alpine 3.25.0 in every image (server, agent, bundled Postgres `18.7-alpine3.25`),
+  Node 24.24.0 build stage, kubectl v1.37.4, Helm SDK 3.22.2, Kubernetes client 0.37.4, AWS SDK,
+  go-oidc 3.22.0, go-git 5.19.4, oras-go 2.7.1, i18next 27 / react-i18next 18, React Flow 13 and the other
+  frontend packages; govulncheck 1.11.0 in CI.
 - User menu: account (profile, API tokens, password), the administration pages for admins
   (settings, clusters, users, SSO groups, audit, and integrations in a submenu), help (API docs,
   keyboard shortcuts) and the server version. The administration is now reachable from inside a
@@ -97,6 +101,8 @@ All published versions are listed here. The format follows
 
 ### Security
 
+- Go 1.27.5 (GO-2026-7052, HTTP/2) and `golang.org/x/net` 0.64.0 (GO-2026-7051, IDNA); Trivy 0.77.0
+  in the image (CVE-2026-116591 in its zstd dependency).
 - Helm install, upgrade, rollback and uninstall refuse the protected namespace (the panel's own,
   or the agent's), like every other write; so do the credentials Secret of a Flux form and a
   manifest without `metadata.namespace` when the panel runs in `default`.
@@ -116,8 +122,10 @@ All published versions are listed here. The format follows
 - Editing an image registry: changing the server or turning TLS verification off now requires
   typing the password again, instead of sending the stored one to the new host and its pull
   Secrets.
-- Go 1.27.5 (GO-2026-7052, HTTP/2) and `golang.org/x/net` 0.64.0 (GO-2026-7051, IDNA); Trivy 0.77.0
-  in the image (CVE-2026-116591 in its zstd dependency).
+
+### Removed
+
+- The Trivy exceptions for kubectl: v1.37.4 is built with fixed dependencies.
 
 ## [0.2.0] - 2026-12-02
 

@@ -16,7 +16,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 TRIVY="${TRIVY:-trivy}"
-GOVULNCHECK_VERSION=v1.9.0
+GOVULNCHECK_VERSION=v1.11.0
 REPORT="${REPORT:-/dev/stdout}"
 found=0
 out=$(mktemp)

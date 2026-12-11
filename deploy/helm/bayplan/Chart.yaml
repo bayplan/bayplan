@@ -26,7 +26,7 @@ annotations:
     - name: bayplan-agent
       image: ghcr.io/bayplan/bayplan-agent:0.2.0
     - name: postgres
-      image: docker.io/library/postgres:18.7-alpine3.24
+      image: docker.io/library/postgres:18.7-alpine3.25
   artifacthub.io/changes: |
     - kind: added
       description: "Flux: install, upgrade and uninstall Flux v2.7.5 from the Flux view, and create, edit and delete GitRepositories, OCIRepositories, HelmRepositories, Kustomizations and HelmReleases from forms (cluster-admin identity required)."

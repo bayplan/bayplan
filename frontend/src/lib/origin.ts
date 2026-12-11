@@ -1,5 +1,6 @@
 import type { BadgeTone } from '../components/ui'
 import type { Origin } from '../api/flux'
+import type { TFunction } from 'i18next'
 
 const FLUX_CATEGORIES: ReadonlySet<string> = new Set(['gitops', 'platform', 'flux'])
 
@@ -68,7 +69,7 @@ export function originTone(o: Origin): BadgeTone {
  * English (all its messages are); the structured origin is enough to say the
  * same, per category, like the detail page does.
  */
-export function fluxRefusalText(r: { origin: Origin; objects?: { object: string }[] }, t: (k: string, opts?: Record<string, unknown>) => string): string {
+export function fluxRefusalText(r: { origin: Origin; objects?: { object: string }[] }, t: TFunction): string {
   const o = r.origin
   const object = r.objects?.[0]?.object ?? t('flux.refusal.thisObject')
   const opts = { object, owner: ownerText(o), name: originLabel(o, t), repo: o.repo || 'Git', via: o.via ?? '' }
@@ -77,7 +78,7 @@ export function fluxRefusalText(r: { origin: Origin; objects?: { object: string 
 }
 
 /** Short name of the origin: the configured engine name or the category's. */
-export function originLabel(o: Origin, t: (k: string, opts?: Record<string, unknown>) => string): string {
+export function originLabel(o: Origin, t: TFunction): string {
   if (o.unconfirmed) return t('origin.unconfirmed')
   if ((o.category === 'gitops' || o.category === 'platform') && o.name) return o.name
   return t(`origin.category.${o.category}`)

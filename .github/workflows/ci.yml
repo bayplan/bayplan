@@ -40,7 +40,7 @@ jobs:
         working-directory: backend
       # Fails only on vulnerabilities the code actually reaches (call graph),
       # not on every module that is merely present.
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
         working-directory: backend
 
   frontend:
