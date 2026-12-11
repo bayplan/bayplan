@@ -89,7 +89,7 @@ func guardedDialer() *net.Dialer {
 			if err != nil {
 				return err
 			}
-			if ip := net.ParseIP(host); ip != nil && netguard.IsMetadata(ip) {
+			if netguard.HostIsMetadata(host) {
 				return errors.New("the AI endpoint points to a link-local address (cloud metadata); not allowed")
 			}
 			return nil

@@ -403,3 +403,58 @@ func (h *OIDCHandler) Apply(r *http.Request, body json.RawMessage, actor string)
 	// reloading.
 	return h.Public(r)
 }
+
+// TestSettings: POST /api/settings/oidc/test {...oidc form}. Discovery plus a
+// check of the client id and secret against the token endpoint
+// (oidc.CheckClient), with the FORM's values; a blank secret uses the stored
+// one. Nothing is saved and SSO is not reloaded. See conntest.go.
+func (h *OIDCHandler) TestSettings(w http.ResponseWriter, r *http.Request) {
+	var in oidcUpdate
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	issuer := strings.TrimRight(strings.TrimSpace(in.Issuer), "/")
+	clientID := strings.TrimSpace(in.ClientID)
+	if u, err := url.Parse(issuer); err != nil || u.Scheme != "https" || u.Host == "" {
+		http.Error(w, "issuer must be an absolute https URL", http.StatusBadRequest)
+		return
+	}
+	if clientID == "" {
+		http.Error(w, "clientId is required", http.StatusBadRequest)
+		return
+	}
+	var current oidc.Settings
+	if err := h.Settings.Get(r.Context(), settings.KeyOIDC, &current); err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	secret := ""
+	if in.ClientSecret != nil && *in.ClientSecret != "" {
+		secret = *in.ClientSecret
+	} else if current.ClientSecret.IsSet() {
+		if issuer != strings.TrimRight(strings.TrimSpace(current.Issuer), "/") {
+			storedSecretElsewhere(w, "issuer")
+			return
+		}
+		pw, err := h.Settings.DecryptSecret(current.ClientSecret)
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		secret = pw
+	}
+	if secret == "" {
+		http.Error(w, "a client secret is required", http.StatusBadRequest)
+		return
+	}
+	var srv settings.Server
+	_ = h.Settings.Get(r.Context(), settings.KeyServer, &srv)
+	redirect := oidc.Settings{RedirectURI: strings.TrimSpace(in.RedirectURI)}.EffectiveRedirectURI(srv.PublicURL)
+	respondConnTest(w, r, h.DB, h.Logger, "oidc.test",
+		map[string]any{"issuer": issuer, "clientId": clientID}, 15*time.Second,
+		func(ctx context.Context) (string, map[string]any, error) {
+			msg, err := oidc.CheckClient(ctx, issuer, clientID, secret, redirect)
+			return msg, nil, err
+		})
+}

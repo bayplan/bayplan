@@ -1294,7 +1294,6 @@
     "order": "Reihenfolge",
     "add": "Link hinzufügen",
     "editTitle": "Link bearbeiten",
-    "new": "Neu",
     "empty": "Keine Erweiterungen konfiguriert.",
     "confirmDelete": "Link „{{name}}“ löschen?",
     "error": "Die Erweiterung konnte nicht gespeichert werden",
@@ -1604,5 +1603,13 @@
     "deleteSourceIntro": "Die Kustomizations und HelmReleases, die diese Quelle nutzen, werden nicht mehr aktualisiert.",
     "deleteSecret": "Auch das Secret mit den Zugangsdaten löschen",
     "deleteSecretHint": "Nur wenn Bayplan es für diese Quelle erstellt hat."
+  },
+  "connTest": {
+    "test": "Verbindung testen",
+    "testing": "Wird getestet…",
+    "ok": "Verbindung OK ({{ms}} ms)",
+    "failed": "Verbindung fehlgeschlagen",
+    "smtpTo": "Test-E-Mail senden an",
+    "smtpToHint": "Leer = deine eigene Adresse. Beim Testen wird nichts gespeichert."
   }
 }

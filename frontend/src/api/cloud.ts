@@ -1,4 +1,5 @@
 import { api } from '../lib/api'
+import type { ConnTestResult } from './conntest'
 
 export type CloudProvider = 'aws' | 'azure' | 'gcp'
 
@@ -72,6 +73,11 @@ export function createCloudCredential(payload: CloudCredentialPayload) {
 export function updateCloudCredential(id: number, payload: CloudCredentialPayload) {
   return api.patch<CloudCredential>(`/cloud/credentials/${id}`, payload).then((r) => r.data)
 }
+/** Checks the credential against the provider; the result carries the identity it authenticates as. */
+export function testCloudCredential(payload: CloudCredentialPayload, id?: number) {
+  return api.post<ConnTestResult>('/cloud/credentials/test', { ...payload, id }, { timeout: 45_000 }).then((r) => r.data)
+}
+
 export function deleteCloudCredential(id: number) {
   return api.delete(`/cloud/credentials/${id}`)
 }

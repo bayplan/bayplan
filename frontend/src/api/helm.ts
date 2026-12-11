@@ -1,6 +1,7 @@
 import { api } from '../lib/api'
 import { overrideParams, type Origin } from './flux'
 import { namespaceParams as ns } from '../lib/namespaces'
+import type { ConnTestResult } from './conntest'
 
 export interface HelmRepo {
   id: number
@@ -27,6 +28,11 @@ export function listHelmRepos() {
 
 export function createHelmRepo(payload: CreateHelmRepoPayload) {
   return api.post<HelmRepo>('/helm/repos', payload).then((r) => r.data)
+}
+
+/** Downloads index.yaml (HTTP repo) or logs in to the OCI registry, without saving. */
+export function testHelmRepo(payload: CreateHelmRepoPayload) {
+  return api.post<ConnTestResult>('/helm/repos/test', payload, { timeout: 40_000 }).then((r) => r.data)
 }
 
 export function deleteHelmRepo(id: number) {

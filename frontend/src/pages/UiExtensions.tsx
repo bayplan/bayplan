@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as extApi from '../api/extensions'
 import { listClusters } from '../api/clusters'
-import { Pencil, Trash2 } from 'lucide-react'
-import { Alert, Badge, Button, Card, DataTable, Field, Input, MenuItem, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Alert, Badge, Button, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { SearchInput } from '../components/SearchInput'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
@@ -14,8 +14,8 @@ const EMPTY: extApi.UiExtensionInput = { clusterId: null, name: '', url: '', mod
 
 
 /**
- * Links to external tools per cluster (global admin). The same
- * form creates and edits: picking a row fills it in; "New" clears it.
+ * Links to external tools per cluster (global admin). The same modal form
+ * creates and edits: the header button opens it empty, a row's "Edit" fills it in.
  */
 export function UiExtensions() {
   const { t } = useTranslation()
@@ -28,6 +28,12 @@ export function UiExtensions() {
   const [editing, setEditing] = useState<number | null>(null)
   const [form, setForm] = useState<extApi.UiExtensionInput>(EMPTY)
   const [error, setError] = useState<string | null>(null)
+  // The add/edit form lives in a modal (header button or row "Edit"): as a
+  // fixed side column it took 40% of the width even when unused. It shows its
+  // own error, the page-level alert would be hidden behind the overlay.
+  const [formOpen, setFormOpen] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const formId = useId()
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['extensions'] })
@@ -38,15 +44,20 @@ export function UiExtensions() {
     setEditing(null)
     setForm(EMPTY)
     setError(null)
+    setSaveError(null)
+  }
+  const closeForm = () => {
+    reset()
+    setFormOpen(false)
   }
 
   const saveMutation = useMutation({
     mutationFn: (payload: extApi.UiExtensionInput) => (editing === null ? extApi.createExtension(payload) : extApi.updateExtension(editing, payload)),
     onSuccess: () => {
       invalidate()
-      reset()
+      closeForm()
     },
-    onError: (err) => setError(apiErrorText(err, t('extensions.error'))),
+    onError: (err) => setSaveError(apiErrorText(err, t('extensions.error'))),
   })
   const deleteMutation = useMutation({
     mutationFn: extApi.deleteExtension,
@@ -59,7 +70,7 @@ export function UiExtensions() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    setError(null)
+    setSaveError(null)
     saveMutation.mutate(form)
   }
 
@@ -97,68 +108,91 @@ export function UiExtensions() {
         title={t('extensions.title')}
         description={t('extensions.description')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('extensions.title') }]}
+        actions={
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              reset()
+              setFormOpen(true)
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('extensions.add')}
+          </Button>
+        }
       />
       {error && (
         <Alert tone="danger" className="mb-4">
           {error}
         </Alert>
       )}
-      <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-        <div className="min-w-0">
-          <Toolbar>
-            <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
-            {search && (
-              <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
-                {t('common.clearFilters')}
+      <div className="min-w-0">
+        <Toolbar>
+          <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
+          {search && (
+            <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
+              {t('common.clearFilters')}
+            </Button>
+          )}
+        </Toolbar>
+        <DataTable
+          columns={columns}
+          data={extensions}
+          rowKey={(r) => String(r.id)}
+          isLoading={extQuery.isPending}
+          error={extQuery.isError ? apiErrorText(extQuery.error, t('common.error')) : undefined}
+          filtered={search !== ''}
+          emptyMessage={t('extensions.empty')}
+          state={tableState}
+          onStateChange={setTableState}
+          actions={(r) => (
+            <RowActions>
+              <MenuItem
+                onSelect={() => {
+                  setEditing(r.id)
+                  setForm({ clusterId: r.clusterId ?? null, name: r.name, url: r.url, mode: r.mode, minRole: r.minRole, sortOrder: r.sortOrder })
+                  setError(null)
+                  setSaveError(null)
+                  setFormOpen(true)
+                }}
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                {t('clusterAdmin.edit')}
+              </MenuItem>
+              <MenuItem
+                danger
+                onSelect={async () => {
+                  if (!(await confirm({ title: t('extensions.confirmDelete', { name: r.name }), danger: true, confirmLabel: t('clusterAdmin.delete') }))) return
+                  deleteMutation.mutate(r.id)
+                }}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {t('clusterAdmin.delete')}
+              </MenuItem>
+            </RowActions>
+          )}
+        />
+      </div>
+      {formOpen && (
+        <Modal
+          variant="center"
+          onClose={closeForm}
+          size="md"
+          title={editing === null ? t('extensions.add') : t('extensions.editTitle')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={closeForm} disabled={saveMutation.isPending}>
+                {t('clusterAdmin.cancel')}
               </Button>
-            )}
-          </Toolbar>
-          <DataTable
-            columns={columns}
-            data={extensions}
-            rowKey={(r) => String(r.id)}
-            isLoading={extQuery.isPending}
-            error={extQuery.isError ? apiErrorText(extQuery.error, t('common.error')) : undefined}
-            filtered={search !== ''}
-            emptyMessage={t('extensions.empty')}
-            state={tableState}
-            onStateChange={setTableState}
-            actions={(r) => (
-              <RowActions>
-                <MenuItem
-                  onSelect={() => {
-                    setEditing(r.id)
-                    setForm({ clusterId: r.clusterId ?? null, name: r.name, url: r.url, mode: r.mode, minRole: r.minRole, sortOrder: r.sortOrder })
-                    setError(null)
-                  }}
-                >
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  {t('clusterAdmin.edit')}
-                </MenuItem>
-                <MenuItem
-                  danger
-                  onSelect={async () => {
-                    if (!(await confirm({ title: t('extensions.confirmDelete', { name: r.name }), danger: true, confirmLabel: t('clusterAdmin.delete') }))) return
-                    deleteMutation.mutate(r.id)
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  {t('clusterAdmin.delete')}
-                </MenuItem>
-              </RowActions>
-            )}
-          />
-        </div>
-        <Card className="h-fit min-w-0 p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">{editing === null ? t('extensions.add') : t('extensions.editTitle')}</h2>
-            {editing !== null && (
-              <Button size="sm" onClick={reset}>
-                {t('extensions.new')}
+              <Button type="submit" form={formId} variant="primary" disabled={saveMutation.isPending}>
+                {editing === null ? t('extensions.add') : t('clusterAdmin.save')}
               </Button>
-            )}
-          </div>
-          <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+            </>
+          }
+        >
+          <form id={formId} onSubmit={handleSubmit} className="space-y-3">
+            {saveError && <Alert tone="danger">{saveError}</Alert>}
             <Field label={t('cluster.columns.name')}>
               <Input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} required maxLength={60} placeholder="Grafana" />
             </Field>
@@ -196,12 +230,9 @@ export function UiExtensions() {
               <Input type="number" value={form.sortOrder} min={-1000} max={1000} onChange={(e) => setForm((f) => ({ ...f, sortOrder: Number(e.target.value) || 0 }))} />
             </Field>
             {form.mode === 'embed' && <p className="text-xs text-fg-muted">{t('extensions.embedHint')}</p>}
-            <Button type="submit" variant="primary" disabled={saveMutation.isPending} className="w-full">
-              {editing === null ? t('extensions.add') : t('clusterAdmin.save')}
-            </Button>
           </form>
-        </Card>
-      </div>
+        </Modal>
+      )}
     </div>
   )
 }

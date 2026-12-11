@@ -186,10 +186,10 @@ func (m *Manager) ApplyWith(ctx context.Context, id int64, objs []*unstructured.
 			mappings[i] = mapping
 			namespaced = mapping.Scope.Name() == meta.RESTScopeNameNamespace
 		}
-		ns := obj.GetNamespace()
-		if ns == "" {
-			ns = defaultNamespace
-		}
+		// The namespace the write will really land in (the apply loop falls
+		// back to "default"): a panel installed in "default" is otherwise
+		// reachable by a manifest without metadata.namespace.
+		ns := applyNamespace(obj.GetNamespace(), defaultNamespace)
 		if target := guardTarget(namespaced, gvk.GroupKind(), ns, obj.GetName()); target != "" {
 			if err := m.GuardNamespace(id, target); err != nil {
 				return nil, err

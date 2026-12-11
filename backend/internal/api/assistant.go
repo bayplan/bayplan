@@ -250,7 +250,10 @@ func assistantRefusal(tool string, args map[string]any) string {
 	if tool != "get_resource" {
 		return ""
 	}
-	switch kind, _ := args["kind"].(string); kind {
+	// Normalized like the tool reads it (mcp str() trims): "secrets " must
+	// not slip past this check and still reach the Secret.
+	kind, _ := args["kind"].(string)
+	switch kind = strings.ToLower(strings.TrimSpace(kind)); kind {
 	case "secrets", "configmaps":
 		return "the assistant does not read the contents of " + kind + "; list them to see names and keys, and open the object in Bayplan to see its data"
 	}
