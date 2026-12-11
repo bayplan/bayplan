@@ -10,6 +10,7 @@ import (
 	"github.com/bayplan/bayplan/internal/gitops"
 	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/middleware"
+	"github.com/bayplan/bayplan/internal/tags"
 )
 
 // Write actions over a cluster. All of them:
@@ -204,6 +205,19 @@ func (h *ResourceHandler) DeleteResource(w http.ResponseWriter, r *http.Request)
 	h.auditAction(r, a, "resource.delete", id, namespace, name, err, withOverride(map[string]any{"kind": kind}, override))
 	if h.writeErr(w, err) {
 		return
+	}
+	// The object is gone: its tags go with it now instead of waiting a week
+	// for the sweeper (a later object with the same name starts untagged).
+	if err := tags.DeleteObjectTags(r.Context(), h.DB, tags.ObjectRef{ClusterID: id, Kind: kind, Namespace: namespace, Name: name}); err != nil {
+		h.Logger.Error("resources: failed to delete the tags of a deleted object", "error", err)
+	}
+	// A namespace takes its objects with it (Kubernetes deletes them while it
+	// is Terminating), so their tags go too. If a finalizer leaves it stuck,
+	// the objects keep running untagged: the delete was asked for all the same.
+	if kind == "namespaces" {
+		if err := tags.DeleteNamespaceContents(r.Context(), h.DB, id, name); err != nil {
+			h.Logger.Error("resources: failed to delete the tags of a deleted namespace", "error", err)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

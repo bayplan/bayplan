@@ -113,7 +113,7 @@ postgresql:
   # disable it and point to a managed database with externalDatabaseURL.
   enabled: true
   # Exact version: a floating tag would change under a running install. Keep
-  # the major (16): a new major does not start on the old data directory.
+  # the major (18): a new major does not start on the old data directory.
   image: docker.io/library/postgres:18.7-alpine3.24
   password: ""        # empty = generated and kept, like the encryption key
   storage: 5Gi
@@ -135,6 +135,12 @@ session:
   absoluteTimeout: 12h
 
 logLevel: info
+
+# Extra environment variables for the server container, as a list of
+# Kubernetes EnvVar entries (value or valueFrom). For settings the chart does
+# not template: TRIVY_DB_REPOSITORY / TRIVY_JAVA_DB_REPOSITORY for air-gapped
+# image scanning, HTTPS_PROXY / NO_PROXY behind an egress proxy.
+extraEnv: []
 
 # Initial password of the "admin" user. Empty =
 # generated and kept in the Secret <release>-bootstrap; NOTES shows how to read

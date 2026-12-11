@@ -50,6 +50,7 @@ import {
   Menu,
   X,
   Sparkles,
+  Tags,
   type LucideIcon,
 } from 'lucide-react'
 import { ThemeToggle } from './ThemeToggle'
@@ -425,6 +426,7 @@ export function Layout() {
                 <NavSection id="fleet" label={t('nav.sectionFleet')} {...sectionProps}>
                   <NavItem to="/" icon={LayoutDashboard} label={t('nav.dashboard')} end sidebar={sidebar} />
                   <NavItem to="/fleet/attention" icon={AlertTriangle} label={t('fleet.title')} sidebar={sidebar} />
+                  <NavItem to="/tags" icon={Tags} label={t('tags.searchTitle')} sidebar={sidebar} />
                 </NavSection>
                 {user?.role === 'admin' && (
                   <>

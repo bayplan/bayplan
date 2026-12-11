@@ -544,6 +544,11 @@ func (m *Manager) ApplyFluxObject(ctx context.Context, id int64, s FluxObjectSpe
 		// Only a Secret Bayplan created for this very source is replaced:
 		// another one may be someone else's credentials, or the bootstrap
 		// source's that Flux manages, and the Flux guard never sees it.
+		// Guarded here too: the Secret is written before Apply, whose own
+		// check would only refuse the batch after the Secret was created.
+		if err := m.GuardNamespace(id, s.Namespace); err != nil {
+			return nil, err
+		}
 		client, err := conn.actionClientset(actingUser, actingGroup)
 		if err != nil {
 			return nil, err
@@ -607,7 +612,16 @@ func (m *Manager) DeleteFluxObject(ctx context.Context, id int64, resource, name
 	if err != nil {
 		return err
 	}
-	gvr := conn.flux.Load().gvrs[resource]
+	// Loaded again: fluxGVR checked it, but the Flux state can be dropped
+	// (Flux uninstalled, connection rebuilt) in between.
+	st := conn.flux.Load()
+	if st == nil {
+		return fmt.Errorf("%w: Flux is not installed in this cluster", ErrUnsupportedKind)
+	}
+	gvr, ok := st.gvrs[resource]
+	if !ok {
+		return fmt.Errorf("%w: %q", ErrUnsupportedKind, resource)
+	}
 	obj, _, err := m.FluxObject(id, resource, namespace, name)
 	if err != nil {
 		return err

@@ -8,12 +8,12 @@ package rotate
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 
 	"github.com/bayplan/bayplan/internal/crypto"
+	"github.com/bayplan/bayplan/internal/settings"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -205,64 +205,8 @@ func rotateSettings(ctx context.Context, pool *pgxpool.Pool, kr *crypto.Keyring)
 }
 
 // RewriteSecrets re-encrypts in place the {keyId, ciphertext} objects of a
-// JSON document decoded into any. It returns how many it changed and how many
-// it could not decrypt. It is pure (no DB) so it can be tested.
+// JSON document decoded into any. It lives in settings because Store.Set
+// applies it too (a write from a stale cache must not bring an old key back).
 func RewriteSecrets(doc any, kr *crypto.Keyring) (changed, skipped int, err error) {
-	switch v := doc.(type) {
-	case map[string]any:
-		if isSecret(v) {
-			keyID, _ := v["keyId"].(string)
-			if keyID == kr.ActiveID() || keyID == "" {
-				return 0, 0, nil
-			}
-			ctB64, _ := v["ciphertext"].(string)
-			ct, err := base64.StdEncoding.DecodeString(ctB64)
-			if err != nil {
-				return 0, 0, fmt.Errorf("ciphertext is not base64: %w", err)
-			}
-			if len(ct) == 0 {
-				return 0, 0, nil
-			}
-			plain, err := kr.Decrypt(keyID, ct)
-			if err != nil {
-				return 0, 1, nil
-			}
-			newID, enc, err := kr.Encrypt(plain)
-			if err != nil {
-				return 0, 0, err
-			}
-			v["keyId"] = newID
-			v["ciphertext"] = base64.StdEncoding.EncodeToString(enc)
-			return 1, 0, nil
-		}
-		for _, child := range v {
-			c, s, err := RewriteSecrets(child, kr)
-			if err != nil {
-				return changed, skipped, err
-			}
-			changed += c
-			skipped += s
-		}
-	case []any:
-		for _, child := range v {
-			c, s, err := RewriteSecrets(child, kr)
-			if err != nil {
-				return changed, skipped, err
-			}
-			changed += c
-			skipped += s
-		}
-	}
-	return changed, skipped, nil
-}
-
-// isSecret recognizes the serialized form of settings.Secret: exactly the two
-// keys. A user object with those same keys plus others is not touched.
-func isSecret(m map[string]any) bool {
-	if len(m) != 2 {
-		return false
-	}
-	_, a := m["keyId"].(string)
-	_, b := m["ciphertext"].(string)
-	return a && b
+	return settings.RewriteSecrets(doc, kr)
 }

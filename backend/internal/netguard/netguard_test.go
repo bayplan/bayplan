@@ -1,6 +1,7 @@
 package netguard
 
 import (
+	"context"
 	"net"
 	"testing"
 )
@@ -20,5 +21,16 @@ func TestIsMetadata(t *testing.T) {
 	}
 	if IsMetadata(nil) {
 		t.Error("nil is not an address")
+	}
+}
+
+// A zoned link-local literal is refused too: the zone used to make ParseIP
+// fail and skip the check.
+func TestControlZonedLinkLocal(t *testing.T) {
+	if err := Control(context.Background(), "tcp6", "[fe80::1%eth0]:80", nil); err != ErrMetadata {
+		t.Fatalf("zoned fe80: got %v", err)
+	}
+	if err := Control(context.Background(), "tcp", "10.0.0.1:80", nil); err != nil {
+		t.Fatalf("private address must pass: %v", err)
 	}
 }

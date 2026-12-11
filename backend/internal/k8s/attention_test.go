@@ -101,6 +101,15 @@ func TestPodIssue(t *testing.T) {
 			wantIssue: true, wantSeverity: SeverityWarning, wantReason: "NotReady",
 		},
 		{
+			// An old pod that just failed its readiness probe is inside the
+			// grace: it counts from the Ready transition, not its creation.
+			name: "old pod that just turned not ready is not a problem yet",
+			pod: pod("flapping", 30*24*time.Hour, func(p *corev1.Pod) {
+				p.Status.ContainerStatuses = ready(1, false)
+				p.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionFalse, LastTransitionTime: ago(time.Minute)}}
+			}),
+		},
+		{
 			name: "failed is an error",
 			pod: pod("failed", time.Hour, func(p *corev1.Pod) {
 				p.Status.Phase = corev1.PodFailed
@@ -424,21 +433,21 @@ func statefulSet(name string, replicas, ready int32, age time.Duration) *appsv1.
 }
 
 func TestStatefulSetIssue(t *testing.T) {
-	if got := StatefulSetIssue(statefulSet("ok", 3, 3, 24*time.Hour), now); got != nil {
+	if got := StatefulSetIssue(statefulSet("ok", 3, 3, 24*time.Hour), time.Time{}, now); got != nil {
 		t.Errorf("complete: expected nil, got %+v", *got)
 	}
 	// They start one at a time and in order: a freshly created, half-done one is
 	// NOT a problem, which is why everything goes through the rollout grace.
-	if got := StatefulSetIssue(statefulSet("nuevo", 10, 2, time.Minute), now); got != nil {
+	if got := StatefulSetIssue(statefulSet("nuevo", 10, 2, time.Minute), time.Time{}, now); got != nil {
 		t.Errorf("freshly created: expected nil, got %+v", *got)
 	}
-	if got := StatefulSetIssue(statefulSet("parcial", 3, 2, 24*time.Hour), now); got == nil || got.Reason != "RolloutIncomplete" {
+	if got := StatefulSetIssue(statefulSet("parcial", 3, 2, 24*time.Hour), time.Time{}, now); got == nil || got.Reason != "RolloutIncomplete" {
 		t.Errorf("partial and old: expected RolloutIncomplete, got %+v", got)
 	}
-	if got := StatefulSetIssue(statefulSet("caido", 3, 0, 24*time.Hour), now); got == nil || got.Severity != SeverityError {
+	if got := StatefulSetIssue(statefulSet("caido", 3, 0, 24*time.Hour), time.Time{}, now); got == nil || got.Severity != SeverityError {
 		t.Errorf("no ready replicas: expected error, got %+v", got)
 	}
-	if got := StatefulSetIssue(statefulSet("cero", 0, 0, 24*time.Hour), now); got != nil {
+	if got := StatefulSetIssue(statefulSet("cero", 0, 0, 24*time.Hour), time.Time{}, now); got != nil {
 		t.Errorf("scaled to 0: expected nil, got %+v", *got)
 	}
 }
@@ -453,22 +462,82 @@ func daemonSet(name string, desired, ready, misscheduled int32, age time.Duratio
 }
 
 func TestDaemonSetIssue(t *testing.T) {
-	if got := DaemonSetIssue(daemonSet("ok", 5, 5, 0, 24*time.Hour), now); got != nil {
+	if got := DaemonSetIssue(daemonSet("ok", 5, 5, 0, 24*time.Hour), time.Time{}, now); got != nil {
 		t.Errorf("complete: expected nil, got %+v", *got)
 	}
 	// Without eligible nodes there is nothing to deploy.
-	if got := DaemonSetIssue(daemonSet("sin-nodos", 0, 0, 0, 24*time.Hour), now); got != nil {
+	if got := DaemonSetIssue(daemonSet("sin-nodos", 0, 0, 0, 24*time.Hour), time.Time{}, now); got != nil {
 		t.Errorf("0 eligible nodes: expected nil, got %+v", *got)
 	}
-	if got := DaemonSetIssue(daemonSet("parcial", 5, 3, 0, 24*time.Hour), now); got == nil || got.Reason != "RolloutIncomplete" {
+	if got := DaemonSetIssue(daemonSet("parcial", 5, 3, 0, 24*time.Hour), time.Time{}, now); got == nil || got.Reason != "RolloutIncomplete" {
 		t.Errorf("partial: expected RolloutIncomplete, got %+v", got)
 	}
-	if got := DaemonSetIssue(daemonSet("caido", 5, 0, 0, 24*time.Hour), now); got == nil || got.Severity != SeverityError {
+	if got := DaemonSetIssue(daemonSet("caido", 5, 0, 0, 24*time.Hour), time.Time{}, now); got == nil || got.Severity != SeverityError {
 		t.Errorf("no node ready: expected error, got %+v", got)
 	}
 	// Misscheduled does not wait for the grace: it is a configuration deviation,
 	// not a rollout in progress.
-	if got := DaemonSetIssue(daemonSet("descolocado", 5, 5, 2, time.Minute), now); got == nil || got.Reason != "Misscheduled" {
+	if got := DaemonSetIssue(daemonSet("descolocado", 5, 5, 2, time.Minute), time.Time{}, now); got == nil || got.Reason != "Misscheduled" {
 		t.Errorf("misscheduled: expected Misscheduled without grace, got %+v", got)
+	}
+}
+
+func workloadPod(name, kind, owner string, mutate func(*corev1.Pod)) *corev1.Pod {
+	controller := true
+	return pod(name, 30*24*time.Hour, func(p *corev1.Pod) {
+		p.OwnerReferences = []metav1.OwnerReference{{Kind: kind, Name: owner, Controller: &controller}}
+		if mutate != nil {
+			mutate(p)
+		}
+	})
+}
+
+func notReadyFor(d time.Duration) func(*corev1.Pod) {
+	return func(p *corev1.Pod) {
+		p.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionFalse, LastTransitionTime: ago(d)}}
+	}
+}
+
+// A rollout of an old StatefulSet/DaemonSet counts from when its pods went out
+// of service, not from the object's creation: otherwise every rollout fires
+// at once and Since makes the notify minimum duration hold from the start.
+func TestWorkloadIssuesCountFromThePods(t *testing.T) {
+	grace := int64(30)
+	deleting := metav1.NewTime(now.Add(-time.Minute + 30*time.Second)) // requested a minute ago
+	since := PodsNotReadySince([]*corev1.Pod{
+		workloadPod("db-0", "StatefulSet", "db", func(p *corev1.Pod) {
+			p.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue, LastTransitionTime: ago(time.Hour)}}
+		}),
+		workloadPod("db-1", "StatefulSet", "db", notReadyFor(2*time.Minute)),
+		workloadPod("db-2", "StatefulSet", "db", notReadyFor(time.Minute)),
+		workloadPod("old-0", "StatefulSet", "old", notReadyFor(time.Hour)),
+		workloadPod("agent-x", "DaemonSet", "agent", func(p *corev1.Pod) {
+			p.DeletionTimestamp, p.DeletionGracePeriodSeconds = &deleting, &grace
+		}),
+		workloadPod("rs-pod", "ReplicaSet", "web-123", notReadyFor(time.Hour)),
+	})
+	if _, ok := since[WorkloadKey("ReplicaSet", "ns", "web-123")]; ok {
+		t.Errorf("only StatefulSets and DaemonSets are indexed: %v", since)
+	}
+	if got := since[WorkloadKey("DaemonSet", "ns", "agent")]; !got.Equal(now.Add(-time.Minute)) {
+		t.Errorf("terminating pod: since = %v, expected the deletion request", got)
+	}
+
+	cases := []struct {
+		name string
+		got  *Issue
+		want bool
+	}{
+		{"old sts in a fresh rollout", StatefulSetIssue(statefulSet("db", 3, 2, 365*24*time.Hour), since[WorkloadKey("StatefulSet", "ns", "db")], now), false},
+		{"old sts not ready for an hour", StatefulSetIssue(statefulSet("old", 3, 2, 365*24*time.Hour), since[WorkloadKey("StatefulSet", "ns", "old")], now), true},
+		{"old ds in a fresh rollout", DaemonSetIssue(daemonSet("agent", 5, 4, 0, 365*24*time.Hour), since[WorkloadKey("DaemonSet", "ns", "agent")], now), false},
+	}
+	for _, c := range cases {
+		if (c.got != nil) != c.want {
+			t.Errorf("%s: issue = %+v, expected one: %v", c.name, c.got, c.want)
+		}
+	}
+	if got := StatefulSetIssue(statefulSet("old", 3, 2, 365*24*time.Hour), since[WorkloadKey("StatefulSet", "ns", "old")], now); got == nil || !got.Since.Equal(now.Add(-time.Hour)) {
+		t.Errorf("Since must be when the pods went out of service, got %+v", got)
 	}
 }

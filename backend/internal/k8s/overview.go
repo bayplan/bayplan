@@ -84,6 +84,7 @@ func (m *Manager) ClusterOverview(id int64, now time.Time) (ClusterOverview, err
 	if err != nil {
 		return ClusterOverview{}, fmt.Errorf("k8s: failed to list pods for the overview: %w", err)
 	}
+	podsSince := PodsNotReadySince(pods)
 	podCount := ResourceCount{Total: len(pods)}
 	for _, p := range pods {
 		if issue := PodIssue(p, now); issue != nil {
@@ -112,7 +113,7 @@ func (m *Manager) ClusterOverview(id int64, now time.Time) (ClusterOverview, err
 	}
 	statefulSetCount := ResourceCount{Total: len(statefulSets)}
 	for _, s := range statefulSets {
-		if issue := StatefulSetIssue(s, now); issue != nil {
+		if issue := StatefulSetIssue(s, podsSince[WorkloadKey("StatefulSet", s.Namespace, s.Name)], now); issue != nil {
 			issues = append(issues, *issue)
 			countIssue(&statefulSetCount, issue.Severity)
 		}
@@ -125,7 +126,7 @@ func (m *Manager) ClusterOverview(id int64, now time.Time) (ClusterOverview, err
 	}
 	daemonSetCount := ResourceCount{Total: len(daemonSets)}
 	for _, d := range daemonSets {
-		if issue := DaemonSetIssue(d, now); issue != nil {
+		if issue := DaemonSetIssue(d, podsSince[WorkloadKey("DaemonSet", d.Namespace, d.Name)], now); issue != nil {
 			issues = append(issues, *issue)
 			countIssue(&daemonSetCount, issue.Severity)
 		}

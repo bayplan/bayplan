@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Copy, Download, FileCode, Pencil, Power, RefreshCw, Search, ShieldCheck, Trash2 } from 'lucide-react'
+import { Copy, Download, FileCode, Pencil, Plus, Power, RefreshCw, Search, ShieldCheck, Trash2 } from 'lucide-react'
 import * as clustersApi from '../api/clusters'
 import * as cloudApi from '../api/cloud'
 import { Alert, Badge, Button, Card, Checkbox, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, SegmentedControl, Select, StatusDot, Textarea, Toolbar, type DataTableColumn } from '../components/ui'
@@ -302,11 +302,11 @@ export function ClusterAdmin() {
   const [tableState, setTableState] = useTableState({ sortKey: 'name' })
   const [filters, setFilters] = useUrlState(['q'] as const)
 
-  const [form, setForm] = useState<clustersApi.ClusterPayload>(EMPTY_FORM)
-  const [mode, setMode] = useState<CredentialMode>('agent')
-  const [error, setError] = useState<string | null>(null)
+  // The create form lives in a modal opened from the header, like the edit
+  // one: as a fixed side column it took 40% of the width even when unused.
+  const [creating, setCreating] = useState(false)
   // Errors of the row actions, shown above the table: the create form's alert
-  // is out of view (and on mobile, a whole screen away) from the row clicked.
+  // lives in its modal, closed when a row action is clicked.
   const [rowError, setRowError] = useState<string | null>(null)
   const [onboarding, setOnboarding] = useState<clustersApi.AgentOnboarding | null>(null)
   const [cloudOnboarding, setCloudOnboarding] = useState<clustersApi.CloudOnboarding | null>(null)
@@ -315,18 +315,6 @@ export function ClusterAdmin() {
   const [deleteTarget, setDeleteTarget] = useState<clustersApi.Cluster | null>(null)
   const [confirmText, setConfirmText] = useState('')
   const [deleteError, setDeleteError] = useState<string | null>(null)
-
-  const createMutation = useMutation({
-    mutationFn: clustersApi.createCluster,
-    onSuccess: (res) => {
-      invalidate()
-      setForm(EMPTY_FORM)
-      setError(null)
-      if (clustersApi.isAgentOnboarding(res)) setOnboarding(res)
-      else if (clustersApi.isCloudOnboarding(res)) setCloudOnboarding(res)
-    },
-    onError: (err) => setError(apiErrorText(err, t('clusterAdmin.error'))),
-  })
 
   const manifestMutation = useMutation({
     mutationFn: (id: number) => clustersApi.regenerateAgentManifest(id),
@@ -367,12 +355,6 @@ export function ClusterAdmin() {
     // retry without having to find the cluster in the table again.
     onError: (err) => setDeleteError(apiErrorText(err, t('clusterAdmin.error'))),
   })
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    setError(null)
-    createMutation.mutate(cleanPayload(form, mode))
-  }
 
   const search = filters.q.trim().toLowerCase()
   const clusters = (clustersQuery.data ?? []).filter(
@@ -464,113 +446,89 @@ export function ClusterAdmin() {
       <PageHeader
         title={t('clusterAdmin.title')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('clusterAdmin.title') }]}
+        actions={
+          <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('clusterAdmin.addTitle')}
+          </Button>
+        }
       />
-      <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
-        <div className="min-w-0 space-y-4">
-          <Toolbar>
-            <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
-            {search && (
-              <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
-                {t('common.clearFilters')}
-              </Button>
-            )}
-          </Toolbar>
-          {rowError && <Alert tone="danger">{rowError}</Alert>}
-          <DataTable
-            columns={columns}
-            data={clusters}
-            rowKey={(c) => String(c.id)}
-            emptyMessage={t('clusterAdmin.empty')}
-            isLoading={clustersQuery.isPending}
-            error={clustersQuery.isError ? apiErrorText(clustersQuery.error, t('common.error')) : undefined}
-            filtered={search !== ''}
-            state={tableState}
-            onStateChange={setTableState}
-            actions={(c) => (
-              <RowActions>
-                {c.connector === 'agent' && (
-                  <MenuItem onSelect={() => manifestMutation.mutate(c.id)}>
-                    <FileCode className="h-4 w-4" aria-hidden="true" />
-                    {t('clusterAdmin.manifest')}
-                  </MenuItem>
-                )}
-                {c.connector === 'cloud' && (
-                  <MenuItem onSelect={() => rbacMutation.mutate(c.id)}>
-                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                    {t('clusterAdmin.cloudRbac')}
-                  </MenuItem>
-                )}
-                <MenuItem onSelect={() => setEditTarget(c)}>
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  {t('clusterAdmin.edit')}
-                </MenuItem>
-                {/* The local cluster cannot be disabled (the API answers 400): it is where the panel runs. */}
-                {c.connector !== 'incluster' && (
-                  <MenuItem onSelect={() => toggleMutation.mutate({ id: c.id, enabled: !c.enabled })}>
-                    <Power className="h-4 w-4" aria-hidden="true" />
-                    {c.enabled ? t('userAdmin.disable') : t('userAdmin.enable')}
-                  </MenuItem>
-                )}
-                {c.connector !== 'incluster' && (
-                  <MenuItem
-                    danger
-                    onSelect={() => {
-                      setDeleteTarget(c)
-                      setConfirmText('')
-                      setDeleteError(null)
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    {t('clusterAdmin.delete')}
-                  </MenuItem>
-                )}
-              </RowActions>
-            )}
-          />
-          {withErrors.length > 0 && (
-            <Card className="p-4 text-sm">
-              <h3 className="font-semibold text-danger">{t('clusterAdmin.errorsTitle')}</h3>
-              <ul className="mt-2 space-y-1">
-                {withErrors.map((c) => (
-                  <li key={c.id} className="flex gap-2">
-                    <span className="shrink-0 font-mono">{c.displayName}:</span>
-                    <span className="break-all text-fg-muted">{c.status.lastError}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-        </div>
-
-        <Card className="h-fit min-w-0 p-5">
-          <h2 className="text-lg font-semibold">{t('clusterAdmin.addTitle')}</h2>
-          <form className="mt-4 space-y-4" onSubmit={handleSubmit}>
-            <Field label={t('clusterAdmin.displayName')}>
-              <Input
-                value={form.displayName ?? ''}
-                onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
-                placeholder="prod-eu, staging, …"
-                required
-              />
-            </Field>
-            <Field label={t('clusterAdmin.description')}>
-              <Input
-                value={form.description ?? ''}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                maxLength={200}
-              />
-            </Field>
-
-            <ConnectionFields mode={mode} setMode={setMode} form={form} setForm={setForm} editing={false} />
-
-            {error && <Alert tone="danger">{error}</Alert>}
-
-            <Button type="submit" variant="primary" disabled={createMutation.isPending} className="w-full">
-              {createMutation.isPending ? t('clusterAdmin.validating') : t('clusterAdmin.submit')}
+      <div className="min-w-0 space-y-4">
+        <Toolbar>
+          <SearchInput value={filters.q} onChange={(v) => setFilters({ q: v })} />
+          {search && (
+            <Button variant="ghost" size="sm" onClick={() => setFilters({ q: '' })}>
+              {t('common.clearFilters')}
             </Button>
-          </form>
-        </Card>
+          )}
+        </Toolbar>
+        {rowError && <Alert tone="danger">{rowError}</Alert>}
+        <DataTable
+          columns={columns}
+          data={clusters}
+          rowKey={(c) => String(c.id)}
+          emptyMessage={t('clusterAdmin.empty')}
+          isLoading={clustersQuery.isPending}
+          error={clustersQuery.isError ? apiErrorText(clustersQuery.error, t('common.error')) : undefined}
+          filtered={search !== ''}
+          state={tableState}
+          onStateChange={setTableState}
+          actions={(c) => (
+            <RowActions>
+              {c.connector === 'agent' && (
+                <MenuItem onSelect={() => manifestMutation.mutate(c.id)}>
+                  <FileCode className="h-4 w-4" aria-hidden="true" />
+                  {t('clusterAdmin.manifest')}
+                </MenuItem>
+              )}
+              {c.connector === 'cloud' && (
+                <MenuItem onSelect={() => rbacMutation.mutate(c.id)}>
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  {t('clusterAdmin.cloudRbac')}
+                </MenuItem>
+              )}
+              <MenuItem onSelect={() => setEditTarget(c)}>
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                {t('clusterAdmin.edit')}
+              </MenuItem>
+              {/* The local cluster cannot be disabled (the API answers 400): it is where the panel runs. */}
+              {c.connector !== 'incluster' && (
+                <MenuItem onSelect={() => toggleMutation.mutate({ id: c.id, enabled: !c.enabled })}>
+                  <Power className="h-4 w-4" aria-hidden="true" />
+                  {c.enabled ? t('userAdmin.disable') : t('userAdmin.enable')}
+                </MenuItem>
+              )}
+              {c.connector !== 'incluster' && (
+                <MenuItem
+                  danger
+                  onSelect={() => {
+                    setDeleteTarget(c)
+                    setConfirmText('')
+                    setDeleteError(null)
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  {t('clusterAdmin.delete')}
+                </MenuItem>
+              )}
+            </RowActions>
+          )}
+        />
+        {withErrors.length > 0 && (
+          <Card className="p-4 text-sm">
+            <h3 className="font-semibold text-danger">{t('clusterAdmin.errorsTitle')}</h3>
+            <ul className="mt-2 space-y-1">
+              {withErrors.map((c) => (
+                <li key={c.id} className="flex gap-2">
+                  <span className="shrink-0 font-mono">{c.displayName}:</span>
+                  <span className="break-all text-fg-muted">{c.status.lastError}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
       </div>
+      {creating && <AddClusterFlow onClose={() => setCreating(false)} />}
 
       {onboarding && <AgentOnboardingModal onboarding={onboarding} onClose={() => setOnboarding(null)} />}
       {cloudOnboarding && <CloudOnboardingModal onboarding={cloudOnboarding} onClose={() => setCloudOnboarding(null)} />}
@@ -625,6 +583,91 @@ export function ClusterAdmin() {
 }
 
 /**
+ * "Add cluster": the form, then the step that finishes it (the agent's
+ * kubectl command, the cloud RBAC). Its own component so the Dashboard opens
+ * the same window in place, without sending the admin to this page first.
+ */
+export function AddClusterFlow({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const formId = useId()
+  const [form, setForm] = useState<clustersApi.ClusterPayload>(EMPTY_FORM)
+  const [mode, setMode] = useState<CredentialMode>('agent')
+  const [error, setError] = useState<string | null>(null)
+  const [formOpen, setFormOpen] = useState(true)
+  const [onboarding, setOnboarding] = useState<clustersApi.AgentOnboarding | null>(null)
+  const [cloudOnboarding, setCloudOnboarding] = useState<clustersApi.CloudOnboarding | null>(null)
+
+  const createMutation = useMutation({
+    mutationFn: clustersApi.createCluster,
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['clusters'] })
+      setFormOpen(false)
+      if (clustersApi.isAgentOnboarding(res)) setOnboarding(res)
+      else if (clustersApi.isCloudOnboarding(res)) setCloudOnboarding(res)
+      else onClose()
+    },
+    onError: (err) => setError(apiErrorText(err, t('clusterAdmin.error'))),
+  })
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    createMutation.mutate(cleanPayload(form, mode))
+  }
+
+  return (
+    <>
+      {formOpen && (
+        <Modal
+          variant="center"
+          // Not while the cluster is being created: closing would unmount the
+          // flow before its next step (the agent command, the cloud RBAC).
+          onClose={() => {
+            if (!createMutation.isPending) onClose()
+          }}
+          size="md"
+          title={t('clusterAdmin.addTitle')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={onClose} disabled={createMutation.isPending}>
+                {t('clusterAdmin.cancel')}
+              </Button>
+              <Button type="submit" form={formId} variant="primary" disabled={createMutation.isPending}>
+                {createMutation.isPending ? t('clusterAdmin.validating') : t('clusterAdmin.submit')}
+              </Button>
+            </>
+          }
+        >
+          <form id={formId} className="space-y-4" onSubmit={handleSubmit}>
+            {error && <Alert tone="danger">{error}</Alert>}
+            <Field label={t('clusterAdmin.displayName')}>
+              <Input
+                value={form.displayName ?? ''}
+                onChange={(e) => setForm((f) => ({ ...f, displayName: e.target.value }))}
+                placeholder="prod-eu, staging, …"
+                required
+              />
+            </Field>
+            <Field label={t('clusterAdmin.description')}>
+              <Input
+                value={form.description ?? ''}
+                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                maxLength={200}
+              />
+            </Field>
+
+            <ConnectionFields mode={mode} setMode={setMode} form={form} setForm={setForm} editing={false} />
+          </form>
+        </Modal>
+      )}
+      {onboarding && <AgentOnboardingModal onboarding={onboarding} onClose={onClose} />}
+      {cloudOnboarding && <CloudOnboardingModal onboarding={cloudOnboarding} onClose={onClose} />}
+    </>
+  )
+}
+
+/**
  * Leaves in the payload only the fields of the chosen mode: if the admin filled
  * in the token and then switched to kubeconfig, the token must not travel.
  */
@@ -660,7 +703,7 @@ function cleanPayload(form: clustersApi.ClusterPayload, mode: CredentialMode): c
 }
 
 /**
- * Edit in a drawer. Name and description always; the connection is only touched
+ * Edit in a modal. Name and description always; the connection is only touched
  * if the admin fills something in (empty credential fields keep the current
  * one): rotating a token no longer requires deleting the cluster and losing its
  * permissions.
@@ -707,6 +750,7 @@ function EditClusterModal({
 
   return (
     <Modal
+      variant="center"
       onClose={onClose}
       size="md"
       title={t('clusterAdmin.editTitle', { name: cluster.displayName })}

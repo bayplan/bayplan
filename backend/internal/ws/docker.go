@@ -98,14 +98,20 @@ func (h *DockerHandler) Logs(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	buf := make([]byte, 4096)
+	var text textChunker // a read can end mid-rune: see textChunker
 	for {
 		n, readErr := stream.Read(buf)
 		if n > 0 {
-			if err := conn.Write(ctx, websocket.MessageText, buf[:n]); err != nil {
-				return
+			if chunk := text.next(buf[:n]); chunk != "" {
+				if err := conn.Write(ctx, websocket.MessageText, []byte(chunk)); err != nil {
+					return
+				}
 			}
 		}
 		if readErr != nil {
+			if rest := text.flush(); rest != "" {
+				_ = conn.Write(ctx, websocket.MessageText, []byte(rest))
+			}
 			conn.Close(websocket.StatusNormalClosure, "stream finished")
 			return
 		}
