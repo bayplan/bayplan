@@ -43,6 +43,8 @@ All published versions are listed here. The format follows
 
 ### Fixed
 
+- Logs: the 5000-message cap of a followed stream also holds while the browser tab is in the
+  background.
 - Saving the AI, identity provider or SMTP settings after `bayplan reencrypt` ran with the server
   up no longer writes the secrets back under the old key: every settings save re-encrypts them
   with the active key, so the old key can be removed safely.
@@ -101,6 +103,11 @@ All published versions are listed here. The format follows
 
 ### Security
 
+- Behind an egress proxy, outbound integrations still refuse cloud metadata addresses: the target
+  host is resolved and checked before the request is handed to the proxy.
+- Saving a notification channel, the SMTP settings, OIDC or a backup target with a blank secret no
+  longer moves the stored secret to a new URL, server, issuer or endpoint (the connection tests
+  already refused it); type the secret again.
 - Go 1.27.5 (GO-2026-7052, HTTP/2) and `golang.org/x/net` 0.64.0 (GO-2026-7051, IDNA); Trivy 0.77.0
   in the image (CVE-2026-116591 in its zstd dependency).
 - Helm install, upgrade, rollback and uninstall refuse the protected namespace (the panel's own,

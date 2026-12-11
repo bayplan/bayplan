@@ -68,7 +68,7 @@ func NewClient() *Client {
 			// would keep them across a cross-host redirect, so none is followed.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 			Transport: &http.Transport{
-				Proxy:               http.ProxyFromEnvironment,
+				Proxy:               netguard.Proxy,
 				DialContext:         guardedDialer().DialContext,
 				TLSHandshakeTimeout: 10 * time.Second,
 			},

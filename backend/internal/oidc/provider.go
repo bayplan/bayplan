@@ -137,7 +137,7 @@ func (p *Provider) ParseClaims(ctx context.Context, rawIDToken string) (IDClaims
 // addresses after DNS resolution (a name pointing there does not slip by).
 func probeHTTPClient() *http.Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, ControlContext: netguard.Control}
-	return &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{DialContext: dialer.DialContext, Proxy: http.ProxyFromEnvironment, IdleConnTimeout: 30 * time.Second}}
+	return &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{DialContext: dialer.DialContext, Proxy: netguard.Proxy, IdleConnTimeout: 30 * time.Second}}
 }
 
 // probeCode is an authorization code no provider ever issued: exchanging it

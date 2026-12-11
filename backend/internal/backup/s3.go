@@ -31,7 +31,11 @@ func s3Client(t *Target) *s3.Client {
 	}
 	// The endpoint is typed by an admin: a cloud metadata address is refused
 	// at connect time, as every other outbound integration does.
-	client := awshttp.NewBuildableClient().WithDialerOptions(func(d *net.Dialer) { d.ControlContext = netguard.Control })
+	// Behind an egress proxy the dialer only sees the proxy: netguard.Proxy
+	// checks the endpoint's own addresses then.
+	client := awshttp.NewBuildableClient().
+		WithDialerOptions(func(d *net.Dialer) { d.ControlContext = netguard.Control }).
+		WithTransportOptions(func(tr *http.Transport) { tr.Proxy = netguard.Proxy })
 	if t.InsecureSkipTLS {
 		client = client.WithTransportOptions(func(tr *http.Transport) {
 			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit admin option

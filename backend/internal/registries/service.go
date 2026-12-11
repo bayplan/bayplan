@@ -264,7 +264,7 @@ var validateTransports = [2]*http.Transport{newValidateTransport(false), newVali
 func newValidateTransport(insecureSkipTLS bool) *http.Transport {
 	t := &http.Transport{
 		DialContext:         guardedDialer().DialContext,
-		Proxy:               http.ProxyFromEnvironment,
+		Proxy:               netguard.Proxy,
 		TLSHandshakeTimeout: 10 * time.Second,
 		IdleConnTimeout:     90 * time.Second,
 	}

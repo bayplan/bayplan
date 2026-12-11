@@ -61,6 +61,9 @@ export function LogsPanel({ clusterId, namespace, pod, container, onClose, openS
     ws.onopen = () => setConnected(true)
     ws.onmessage = (ev) => {
       pending.push(String(ev.data))
+      // Frames do not run in a background tab: the buffer is capped too, or a
+      // busy stream left open behind another tab grew it without bound.
+      if (pending.length > 2 * MAX_LOG_MESSAGES) pending = pending.slice(-MAX_LOG_MESSAGES)
       if (!frame) frame = requestAnimationFrame(flush)
     }
     ws.onclose = () => setConnected(false)

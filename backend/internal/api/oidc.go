@@ -366,6 +366,12 @@ func (h *OIDCHandler) Apply(r *http.Request, body json.RawMessage, actor string)
 			return nil, err
 		}
 		next.ClientSecret = sec
+	} else if current.ClientSecret.IsSet() && next.Issuer != "" &&
+		next.Issuer != strings.TrimRight(strings.TrimSpace(current.Issuer), "/") {
+		// Saved, the login and the test send the client secret to this
+		// issuer's token endpoint: the stored one only goes to the saved
+		// issuer, as in the test of an unsaved form (storedSecretElsewhere).
+		return nil, &ValidationError{Msg: "the stored secret is only reused against the saved issuer; type it again to use another one"}
 	}
 	if next.RedirectURI != "" {
 		u, err := url.Parse(next.RedirectURI)

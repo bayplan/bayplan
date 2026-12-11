@@ -331,7 +331,7 @@ func newGuardedTransport(insecureSkipTLS bool) *http.Transport {
 	// Timeouts too: getter.All added Helm's default 120 s and this bypasses it;
 	// a server that accepts and never answers must not hang a fetch for good.
 	return &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
+		Proxy:                 netguard.Proxy,
 		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, ControlContext: netguard.Control}).DialContext,
 		TLSClientConfig:       &tls.Config{InsecureSkipVerify: insecureSkipTLS}, //nolint:gosec // explicit admin option
 		TLSHandshakeTimeout:   10 * time.Second,

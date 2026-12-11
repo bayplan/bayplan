@@ -74,7 +74,7 @@ func postJSON(ctx context.Context, ch Channel, payload any) error {
 	if ch.Config.HeaderName != "" && ch.Secret.HeaderValue != "" {
 		req.Header.Set(ch.Config.HeaderName, ch.Secret.HeaderValue)
 	}
-	transport := &http.Transport{DialContext: guardedDialer().DialContext, Proxy: http.ProxyFromEnvironment}
+	transport := &http.Transport{DialContext: guardedDialer().DialContext, Proxy: netguard.Proxy}
 	if ch.Config.InsecureSkipVerify {
 		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit admin option
 	}
