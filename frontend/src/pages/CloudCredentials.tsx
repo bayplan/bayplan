@@ -234,7 +234,15 @@ export function CloudCredentials() {
         description={t('cloud.description')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('cloud.title') }]}
         actions={
-          <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              // A new form must not open with the last failed attempt's error.
+              createMutation.reset()
+              setCreating(true)
+            }}
+          >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             {t('cloud.add')}
           </Button>

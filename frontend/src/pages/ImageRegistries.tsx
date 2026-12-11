@@ -139,7 +139,15 @@ export function ImageRegistries() {
         description={t('registries.description')}
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('registries.title') }]}
         actions={
-          <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              // A new form must not open with the last failed attempt's error.
+              createMutation.reset()
+              setCreating(true)
+            }}
+          >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             {t('registries.add')}
           </Button>

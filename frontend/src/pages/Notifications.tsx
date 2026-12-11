@@ -230,7 +230,15 @@ function ChannelsTab() {
         )}
         <Toolbar
           actions={
-            <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                // A new form must not open with the last failed attempt's error.
+                createMutation.reset()
+                setCreating(true)
+              }}
+            >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {t('notify.addChannel')}
             </Button>
@@ -636,7 +644,15 @@ function RulesTab() {
         {error && <Alert tone="danger">{error}</Alert>}
         <Toolbar
           actions={
-            <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                // A new form must not open with the last failed attempt's error.
+                createMutation.reset()
+                setCreating(true)
+              }}
+            >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {t('notify.addRule')}
             </Button>

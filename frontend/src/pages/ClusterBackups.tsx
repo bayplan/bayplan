@@ -255,7 +255,15 @@ export function ClusterBackups() {
         breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: cluster?.displayName ?? t('cluster.title'), to: `/clusters/${clusterId}` }, { label: t('backups.title') }]}
         actions={
           isAdmin && (
-            <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                // A new form must not open with the last failed attempt's error.
+                createMutation.reset()
+                setCreating(true)
+              }}
+            >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {t('backups.addSchedule')}
             </Button>
