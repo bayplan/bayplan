@@ -167,3 +167,26 @@ func TestScheduleDue(t *testing.T) {
 		t.Fatal("manual or disabled is never due")
 	}
 }
+
+// A run whose target was deleted must say so, not fetch the same key from
+// whatever target the schedule points at now.
+func TestArchiveOfDeletedTarget(t *testing.T) {
+	s := &Service{}
+	if _, err := s.Archive(context.Background(), Run{ObjectKey: "p/cluster-1/daily/x.tar.gz"}); err == nil || !strings.Contains(err.Error(), "deleted") {
+		t.Fatalf("got %v, want the deleted-target error", err)
+	}
+}
+
+func TestDeleteObject(t *testing.T) {
+	target, f := newFakeTarget(t)
+	ctx := context.Background()
+	if err := upload(ctx, target, "old/x.tar.gz", []byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := deleteObject(ctx, target, "old/x.tar.gz"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.objects["old/x.tar.gz"]; ok {
+		t.Fatal("the object is still there")
+	}
+}

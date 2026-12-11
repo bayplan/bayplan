@@ -226,10 +226,12 @@ func (s *Store) DeleteSchedule(ctx context.Context, id int64) error {
 }
 
 // StartRun records the start of a run and marks last_run_at (so two
-// consecutive ticks do not launch it twice).
-func (s *Store) StartRun(ctx context.Context, scheduleID int64, trigger string) (int64, error) {
+// consecutive ticks do not launch it twice). targetID is where the archive
+// goes: the run keeps it, so a later change of the schedule's target does not
+// lose the archives already uploaded.
+func (s *Store) StartRun(ctx context.Context, scheduleID, targetID int64, trigger string) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `INSERT INTO backup_runs (schedule_id, trigger) VALUES ($1, $2) RETURNING id`, scheduleID, trigger).Scan(&id)
+	err := s.pool.QueryRow(ctx, `INSERT INTO backup_runs (schedule_id, target_id, trigger) VALUES ($1, $2, $3) RETURNING id`, scheduleID, targetID, trigger).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -262,11 +264,14 @@ func (s *Store) FinishRun(ctx context.Context, runID int64, key string, size int
 func scanRun(row pgx.Row) (Run, error) {
 	var r Run
 	var key, errText *string
-	var size *int64
+	var size, targetID *int64
 	var objects *int
 	var sk []byte
-	if err := row.Scan(&r.ID, &r.ScheduleID, &r.StartedAt, &r.FinishedAt, &r.Status, &r.Trigger, &key, &size, &objects, &sk, &errText); err != nil {
+	if err := row.Scan(&r.ID, &r.ScheduleID, &r.StartedAt, &r.FinishedAt, &r.Status, &r.Trigger, &key, &size, &objects, &sk, &errText, &targetID); err != nil {
 		return Run{}, err
+	}
+	if targetID != nil {
+		r.TargetID = *targetID
 	}
 	if key != nil {
 		r.ObjectKey = *key
@@ -286,7 +291,7 @@ func scanRun(row pgx.Row) (Run, error) {
 	return r, nil
 }
 
-const runColumns = `id, schedule_id, started_at, finished_at, status, trigger, object_key, size_bytes, objects, skipped, error`
+const runColumns = `id, schedule_id, started_at, finished_at, status, trigger, object_key, size_bytes, objects, skipped, error, target_id`
 
 // RunsForCluster lists the latest runs of every schedule of the cluster.
 func (s *Store) RunsForCluster(ctx context.Context, clusterID int64, limit int) ([]Run, error) {
@@ -318,14 +323,42 @@ func (s *Store) Run(ctx context.Context, id int64) (*Run, error) {
 }
 
 // PruneRuns removes from the history the runs whose object was deleted from
-// the bucket by retention, and the failed ones older than 90 days.
-func (s *Store) PruneRuns(ctx context.Context, scheduleID int64, deletedKeys []string) error {
+// targetID's bucket by retention, and the failed ones older than 90 days.
+// The target is part of the match: the same key in another target is another
+// archive.
+func (s *Store) PruneRuns(ctx context.Context, scheduleID, targetID int64, deletedKeys []string) error {
 	for _, k := range deletedKeys {
-		if _, err := s.pool.Exec(ctx, `DELETE FROM backup_runs WHERE schedule_id = $1 AND object_key = $2`, scheduleID, k); err != nil {
+		if _, err := s.pool.Exec(ctx, `DELETE FROM backup_runs WHERE schedule_id = $1 AND target_id = $2 AND object_key = $3`, scheduleID, targetID, k); err != nil {
 			return err
 		}
 	}
 	_, err := s.pool.Exec(ctx, `DELETE FROM backup_runs WHERE schedule_id = $1 AND status = 'error' AND started_at < now() - interval '90 days'`, scheduleID)
+	return err
+}
+
+// SurplusRuns returns the schedule's successful runs beyond the newest keep.
+// The bucket listing only sees the current folder of the current target; the
+// archives left behind by a change of target or name are found through here.
+func (s *Store) SurplusRuns(ctx context.Context, scheduleID int64, keep int) ([]Run, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+runColumns+` FROM backup_runs WHERE schedule_id = $1 AND status = 'ok' AND object_key IS NOT NULL ORDER BY started_at DESC, id DESC OFFSET $2`, scheduleID, keep)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Run{}
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// DeleteRun removes a run from the history.
+func (s *Store) DeleteRun(ctx context.Context, id int64) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM backup_runs WHERE id = $1`, id)
 	return err
 }
 

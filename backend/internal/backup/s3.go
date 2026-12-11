@@ -132,6 +132,17 @@ func download(ctx context.Context, t *Target, key string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(out.Body, maxArchiveBytes))
 }
 
+// deleteObject deletes one archive. S3 answers success for a key that no
+// longer exists, so pruning twice is harmless.
+func deleteObject(ctx context.Context, t *Target, key string) error {
+	ctx, cancel := context.WithTimeout(ctx, s3Timeout)
+	defer cancel()
+	if _, err := s3Client(t).DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(t.Bucket), Key: aws.String(key)}); err != nil {
+		return redactAWS(err)
+	}
+	return nil
+}
+
 // prune deletes a schedule's oldest copies beyond the retention. It lists by
 // prefix (one folder per schedule) and sorts by name: the key carries the date
 // in a sortable format.

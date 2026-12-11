@@ -229,7 +229,10 @@ up), and walks the `settings` JSON looking for `{keyId, ciphertext}` objects (`s
 It is idempotent. It prints a report and fails if any row has a key the keyring does not know: in
 that case no key can be retired. `rotate.Tables` is the list of encrypted columns and
 `TestTablesCoverSchema` compares it against the migrations: a new secret that is not there makes
-the test fail, not the rotation silently.
+the test fail, not the rotation silently. Because the running server's `settings.Store` cache still
+holds the pre-rotation ciphertexts, `Store.Set` re-encrypts every `settings.Secret` not under the
+active key before writing (`settings.RewriteSecrets`, shared with the command): a partial save
+merged over that cache must not bring the old key back.
 
 
 Only the irreducible bootstrap goes through the environment (`internal/config`: `DATABASE_URL`,
@@ -252,7 +255,8 @@ and each is opt-in so the chart/Compose path does not change:
   PostgreSQL 18 of the image as a child process (Unix socket only in a 0700 dir under `/tmp`,
   `trust` because only our UID reaches it; data in `DATA_DIR/postgres`), stops it with SIGINT on
   shutdown, and refuses a data dir of another major version with the upgrade procedure in the
-  message. The key is generated in `DATA_DIR/encryption-key` (`crypto.LoadOrCreateKeyFile`)
+  message. The key is generated in `DATA_DIR/encryption-key` (`crypto.LoadOrCreateKeyFile`; a
+  bare key is V1, `<ID>:<key>` lines with the active one first keep other ids)
   **only in this mode, only if the environment brings none, and only by the server**: `reencrypt`
   requires the existing file and `backup`/`restore` never create it. Subcommands (`reencrypt`,
   `backup`) attach to the running instance's socket instead of starting a second one, and log to
@@ -275,8 +279,11 @@ and each is opt-in so the chart/Compose path does not change:
   migration `0029`, pruned to 100), download on the spot, and `bayplan backup|restore` on the
   CLI. Connection data goes to pg_dump through `PG*` variables, never in argv. **The key is never
   in the dump.** Restore only into a DB without Bayplan tables, before the server starts; in
-  all-in-one it writes the given key into the new volume (and `ensureEncryptionKey` is skipped
-  for `restore`, or it would generate a fresh one). A target used by the server backup cannot be
+  all-in-one it writes the given keys, with their ids, into the new volume (and
+  `ensureEncryptionKey` is skipped for `restore`, or it would generate a fresh one). Besides
+  host/user/password, the libpq parameters of `DATABASE_URL` (`sslrootcert`, `sslcert`, `sslkey`,
+  `connect_timeout`, `options`…; `LibpqEnv`) go as their `PG*` variables, also when pgx took them
+  from the server's environment. A target used by the server backup cannot be
   deleted (409).
 - Chart: `ingress.tls.source` = `secret | letsEncrypt | selfSigned` (cert-manager Issuers in
   `templates/certificates.yaml`), `bootstrapPassword` (Secret `<release>-bootstrap`, generated,
@@ -584,6 +591,11 @@ backup. The UI says everywhere that PVCs are not backed up: that is what Velero 
   scheduler (`tick` every minute) launches the due schedules; `StartRun` marks `last_run_at`
   before executing so that two ticks do not launch it twice, and a mutex per schedule prevents
   manual and scheduled runs from overlapping.
+- Each run records its `target_id` (migration `0039`): download, index, restore and retention use
+  the target the archive went to, not the schedule's current one, so changing the target or the
+  name (the folder) leaves earlier runs reachable. After a successful run, besides listing the
+  current folder, the runs beyond the retention are pruned from their own target; a deleted target
+  sets it to NULL and the run says so.
 - Secrets exported **without** values keep their keys in `stringData` with `<redacted>` and the
   `bayplan.io/redacted` annotation; `Restore` rejects them by that annotation (in `data` the
   marker would be base64 and would pass as a real value, which is the bug there was). Restoring is
