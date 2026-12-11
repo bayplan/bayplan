@@ -251,7 +251,7 @@ func (h *TagsHandler) Search(w http.ResponseWriter, r *http.Request) {
 	onlyClusters := r.URL.Query().Get("kind") == "cluster"
 
 	role, _ := middleware.RoleFromContext(r.Context())
-	visible, err := visibleClusters(r.Context(), h.DB, sess.UserID, role)
+	visible, err := visibleClusters(r.Context(), h.DB, sess.UserID, role, true)
 	if err != nil {
 		h.Logger.Error("tags.search: failed to query clusters", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -328,7 +328,7 @@ func (h *TagsHandler) Keys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	role, _ := middleware.RoleFromContext(r.Context())
-	visible, err := visibleClusters(r.Context(), h.DB, sess.UserID, role)
+	visible, err := visibleClusters(r.Context(), h.DB, sess.UserID, role, true)
 	if err != nil {
 		h.Logger.Error("tags.keys: failed to query clusters", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)

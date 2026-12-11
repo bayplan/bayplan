@@ -37,7 +37,7 @@ func (h *FleetHandler) Attention(w http.ResponseWriter, r *http.Request) {
 	}
 	role, _ := middleware.RoleFromContext(r.Context())
 
-	clusters, err := visibleClusters(r.Context(), h.DB, sess.UserID, role)
+	clusters, err := visibleClusters(r.Context(), h.DB, sess.UserID, role, false)
 	if err != nil {
 		h.Logger.Error("fleet.attention: failed to query clusters", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -47,19 +47,24 @@ func (h *FleetHandler) Attention(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.K8s.FleetAttention(clusters, time.Now()))
 }
 
-// visibleClusters returns id -> name of the ENABLED clusters a user can see.
-// Same rule as ClusterHandler.List: a global role sees all, and without a
-// global role only those held through a 'cluster'-scoped assignment. Only
-// enabled clusters: a disabled one has no informer and would always show as
-// "not connected", which would be permanent noise.
-func visibleClusters(ctx context.Context, db *pgxpool.Pool, userID int64, globalRole rbac.Role) (map[int64]string, error) {
-	query := `SELECT id, display_name FROM clusters WHERE enabled`
+// visibleClusters returns id -> name of the clusters a user can see. Same rule
+// as ClusterHandler.List: a global role sees all, and without a global role
+// only those held through a 'cluster'-scoped assignment. The fleet view asks
+// for enabled clusters only (a disabled one has no informer and would always
+// show as "not connected", permanent noise); tags include disabled ones, as
+// the cluster list shows and filters them.
+func visibleClusters(ctx context.Context, db *pgxpool.Pool, userID int64, globalRole rbac.Role, includeDisabled bool) (map[int64]string, error) {
+	enabled := " AND c.enabled"
+	if includeDisabled {
+		enabled = ""
+	}
+	query := `SELECT c.id, c.display_name FROM clusters c WHERE true` + enabled
 	args := []any{}
 	if globalRole == "" {
 		query = `SELECT c.id, c.display_name
 		         FROM clusters c
 		         JOIN role_assignments ra ON ra.scope_type = 'cluster' AND ra.scope_ref = c.id::text
-		         WHERE ra.user_id = $1 AND c.enabled`
+		         WHERE ra.user_id = $1` + enabled
 		args = []any{userID}
 	}
 	rows, err := db.Query(ctx, query, args...)
