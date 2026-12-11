@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/bayplan/bayplan/internal/crypto"
+
+	"github.com/bayplan/bayplan/internal/netguard"
 )
 
 // Commit status: after a sync, the source can report its result on the
@@ -169,7 +171,7 @@ func bitbucketKey(context string) string {
 // forwarded to whatever host the redirect names.
 var commitStatusClient = &http.Client{
 	Timeout:   commitStatusTimeout,
-	Transport: &http.Transport{DialContext: guardedDialer().DialContext, Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 10 * time.Second},
+	Transport: &http.Transport{DialContext: guardedDialer().DialContext, Proxy: netguard.Proxy, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 10 * time.Second},
 	CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	},

@@ -170,7 +170,14 @@ func (h *BackupHandler) UpdateTarget(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	saved := *t
 	in.applyTo(t)
+	// The save checks the bucket with these values (backup.Validate) and
+	// every later run signs with them: same rule as the test.
+	if targetSecretElsewhere(&saved, t, in) {
+		storedSecretElsewhere(w, "endpoint")
+		return
+	}
 	if err := t.Validate(true); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -189,6 +196,16 @@ func (h *BackupHandler) UpdateTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	h.audit(r, "backup.target.update", 0, t.Name, nil, map[string]any{"bucket": t.Bucket})
 	writeJSON(w, http.StatusOK, toTargetResponse(*t))
+}
+
+// targetSecretElsewhere reports whether an edit keeps the stored secret key
+// (blank in the form) while moving it to another endpoint or region, or over a
+// TLS check the saved target does not skip: the key signs every request.
+func targetSecretElsewhere(saved, t *backup.Target, in targetInput) bool {
+	typed := in.SecretAccessKey != nil && strings.TrimSpace(*in.SecretAccessKey) != ""
+	return !typed && saved.SecretAccessKey != "" &&
+		(strings.TrimSpace(t.Endpoint) != strings.TrimSpace(saved.Endpoint) || strings.TrimSpace(t.Region) != strings.TrimSpace(saved.Region) ||
+			(t.InsecureSkipTLS && !saved.InsecureSkipTLS))
 }
 
 // TestTarget: POST /api/backup/targets/test {...target, id?}. Checks the
@@ -218,13 +235,7 @@ func (h *BackupHandler) TestTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	saved := *t
 	in.applyTo(t)
-	// A blank secret means the stored one, which signs every request: only
-	// against the saved endpoint and region, and not over a TLS check the
-	// saved target does not skip (see storedSecretElsewhere).
-	typedSecret := in.SecretAccessKey != nil && strings.TrimSpace(*in.SecretAccessKey) != ""
-	if in.ID > 0 && !typedSecret && saved.SecretAccessKey != "" &&
-		(strings.TrimSpace(t.Endpoint) != strings.TrimSpace(saved.Endpoint) || strings.TrimSpace(t.Region) != strings.TrimSpace(saved.Region) ||
-			(t.InsecureSkipTLS && !saved.InsecureSkipTLS)) {
+	if in.ID > 0 && targetSecretElsewhere(&saved, t, in.targetInput) {
 		storedSecretElsewhere(w, "endpoint")
 		return
 	}

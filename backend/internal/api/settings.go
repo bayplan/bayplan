@@ -242,6 +242,12 @@ func (h *SettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		// Saved, every mail and the test use these values: the same rule as
+		// the test of an unsaved form.
+		if newPassword == nil && s.Password.IsSet() && smtpPasswordElsewhere(s, current) {
+			storedSecretElsewhere(w, "server")
+			return
+		}
 		if newPassword != nil {
 			sec, err := h.Store.EncryptSecret(*newPassword)
 			if err != nil {
@@ -440,6 +446,13 @@ func validCertPEM(s string) bool {
 // keeps the stored one and no username means no password. The plaintext
 // password, when the form brings one, is returned apart because it never goes
 // into settings.SMTP's serialized form.
+// smtpPasswordElsewhere reports whether cfg, keeping the stored password,
+// points it at another server or over weaker transport security than saved.
+func smtpPasswordElsewhere(cfg, current settings.SMTP) bool {
+	return !strings.EqualFold(cfg.Host, current.Host) || cfg.EffectivePort() != current.EffectivePort() ||
+		cfg.StartTLS != current.StartTLS || (cfg.InsecureSkipVerify && !current.InsecureSkipVerify)
+}
+
 func smtpFromInput(in smtpInput, current settings.SMTP) (cfg settings.SMTP, newPassword *string, err error) {
 	cfg = settings.SMTP{
 		Host: strings.TrimSpace(in.Host), Port: in.Port, Username: strings.TrimSpace(in.Username),
@@ -491,10 +504,7 @@ func (h *SettingsHandler) TestSMTP(w http.ResponseWriter, r *http.Request) {
 	if newPassword != nil {
 		cfg.SetPassword(*newPassword)
 	} else if cfg.Password.IsSet() {
-		// Same server and same transport security as saved, or the stored
-		// password could go to another host or over a weaker channel.
-		if !strings.EqualFold(cfg.Host, current.Host) || cfg.EffectivePort() != current.EffectivePort() ||
-			cfg.StartTLS != current.StartTLS || (cfg.InsecureSkipVerify && !current.InsecureSkipVerify) {
+		if smtpPasswordElsewhere(cfg, current) {
 			storedSecretElsewhere(w, "server")
 			return
 		}

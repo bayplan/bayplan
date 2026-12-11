@@ -56,6 +56,30 @@ type channelInput struct {
 	Enabled *bool                 `json:"enabled"`
 }
 
+// channelSecretElsewhere names what an edit changes that the stored secret
+// must not follow ("" if nothing). A stored header value (e.g. a bearer
+// token) is only sent to the saved URL; neither it nor a stored URL (for
+// Slack and Teams the URL is itself the secret) goes over a TLS check the
+// saved channel does not skip; and a stored header value does not travel
+// under another header name.
+func channelSecretElsewhere(ch *notify.Channel, in channelInput) string {
+	newURL := in.Secret != nil && in.Secret.URL != "" && strings.TrimSpace(in.Secret.URL) != ch.Secret.URL
+	keepsHeader := ch.Secret.HeaderValue != "" && (in.Secret == nil || in.Secret.HeaderValue == "")
+	if newURL && keepsHeader {
+		return "URL"
+	}
+	if in.Config != nil {
+		keepsURL := ch.Secret.URL != "" && !newURL
+		if (keepsURL || keepsHeader) && in.Config.InsecureSkipVerify && !ch.Config.InsecureSkipVerify {
+			return "TLS settings"
+		}
+		if keepsHeader && strings.TrimSpace(in.Config.HeaderName) != ch.Config.HeaderName {
+			return "header"
+		}
+	}
+	return ""
+}
+
 func (in *channelInput) secretGiven() bool {
 	return in.Secret != nil && (in.Secret.URL != "" || in.Secret.HeaderValue != "")
 }
@@ -173,6 +197,12 @@ func (h *NotificationsHandler) UpdateChannel(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	// Saved, the channel's "Send test" and every alert use these values: the
+	// same rule as the draft test.
+	if what := channelSecretElsewhere(ch, in); what != "" {
+		storedSecretElsewhere(w, what)
+		return
+	}
 	applyChannelInput(ch, in)
 	if err := ch.Validate(ch.Type != notify.TypeEmail); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -279,25 +309,9 @@ func (h *NotificationsHandler) TestChannelDraft(w http.ResponseWriter, r *http.R
 		http.Error(w, "type and config are required", http.StatusBadRequest)
 		return
 	}
-	// A stored header value (e.g. a bearer token) is only sent to the saved
-	// URL: a new URL in the form needs the header value typed again.
-	newURL := in.Secret != nil && in.Secret.URL != "" && strings.TrimSpace(in.Secret.URL) != ch.Secret.URL
-	keepsHeader := ch.Secret.HeaderValue != "" && (in.Secret == nil || in.Secret.HeaderValue == "")
-	if in.ID > 0 && newURL && keepsHeader {
-		storedSecretElsewhere(w, "URL")
-		return
-	}
-	// Nor over a TLS check the saved channel does not skip (for Slack and
-	// Teams the stored URL is itself the secret), nor under another header
-	// name (a stored bearer token must not travel as some other header).
-	if in.ID > 0 && in.Config != nil {
-		keepsURL := ch.Secret.URL != "" && !newURL
-		if (keepsURL || keepsHeader) && in.Config.InsecureSkipVerify && !ch.Config.InsecureSkipVerify {
-			storedSecretElsewhere(w, "TLS settings")
-			return
-		}
-		if keepsHeader && strings.TrimSpace(in.Config.HeaderName) != ch.Config.HeaderName {
-			storedSecretElsewhere(w, "header")
+	if in.ID > 0 {
+		if what := channelSecretElsewhere(ch, in.channelInput); what != "" {
+			storedSecretElsewhere(w, what)
 			return
 		}
 	}

@@ -1176,7 +1176,7 @@ func guardedDialer() *net.Dialer {
 // dialer in go-git. go-git resolves the transport by scheme in a global
 // registry, so it is done once when building the Reconciler.
 func installGuardedTransports() {
-	tr := &http.Transport{DialContext: guardedDialer().DialContext, Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 15 * time.Second}
+	tr := &http.Transport{DialContext: guardedDialer().DialContext, Proxy: netguard.Proxy, ForceAttemptHTTP2: true, TLSHandshakeTimeout: 15 * time.Second}
 	c := githttp.NewClient(&http.Client{Transport: tr})
 	gitclient.InstallProtocol("http", c)
 	gitclient.InstallProtocol("https", c)

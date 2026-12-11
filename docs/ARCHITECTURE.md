@@ -874,7 +874,11 @@ list without having to look at it; for alerts on metrics there is Alertmanager.
   lives in `settings.smtp` (an instance section, not per channel). Outgoing webhooks go wherever
   the admin says (SSRF "by design"), except the cloud metadata endpoints: `netguard.IsMetadata`
   (link-local, plus AWS IMDS over IPv6 `fd00:ec2::254` and Alibaba's `100.100.100.200`), checked on the
-  RESOLVED address in the dialer's control hook, shared by notify, gitops, registries and the AI client. Teams receives
+  RESOLVED address in the dialer's control hook, shared by notify, gitops, registries and the AI client.
+  Behind an egress proxy (`HTTPS_PROXY`, chart `extraEnv`) the dialer only sees the proxy, so the
+  guarded transports use `netguard.Proxy`: when a proxy applies, it resolves the target host itself and
+  refuses a metadata address before handing the request over (a name that changes its answer between
+  that lookup and the proxy's is beyond a client: keep the metadata range out of the proxy's reach too). Teams receives
   an Adaptive Card (works for classic webhooks and Power Automate flows); the generic webhook a
   flat, stable JSON (`event, severity, cluster, kind, namespace, name, reason, detail, title,
   text, url, timestamp`).
@@ -898,7 +902,11 @@ GitOps sources (the AI provider has its own older test of the saved config). One
   server, S3 endpoint and region, channel URL for a stored header) and never with a TLS check the
   saved item does not skip, nor a channel's header value under another header name: otherwise the route answers 400 asking for the secret
   again (`storedSecretElsewhere`), because a test saves nothing and would hand a write-only
-  secret to any host typed in the form. Editing an image registry follows the same rule
+  secret to any host typed in the form. **Saving follows the same rule**: editing a channel
+  (`channelSecretElsewhere`), the SMTP settings (`smtpPasswordElsewhere`), OIDC (the issuer) or a
+  backup target (`targetSecretElsewhere`) with a blank secret and another destination is a 400 too,
+  since the saved item's own test and every delivery or run would then send the stored secret
+  there. Editing an image registry follows the same rule
   (`reusesStoredPasswordElsewhere`): changing the server or turning TLS verification off with a
   blank password is a 400, since the edit would validate against the new host and push the stored
   password into its pull Secrets.

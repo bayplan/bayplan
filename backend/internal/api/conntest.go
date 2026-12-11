@@ -97,11 +97,12 @@ func isTimeout(err error) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-// storedSecretElsewhere is the 400 of a test that would send a stored secret
-// to a destination other than the one it was saved for. A blank secret in the
-// form means "the stored one", and that is only safe against the saved
-// destination: otherwise a test (which saves nothing and only leaves a *.test
-// audit row) would hand a write-only secret to any host typed in the form.
+// storedSecretElsewhere is the 400 of a test or a save that would send a
+// stored secret to a destination other than the one it was saved for. A blank
+// secret in the form means "the stored one", and that is only safe against the
+// saved destination: otherwise a test (which saves nothing and only leaves a
+// *.test audit row), or a save followed by a test or a delivery, would hand a
+// write-only secret to any host typed in the form.
 func storedSecretElsewhere(w http.ResponseWriter, what string) {
-	http.Error(w, "the stored secret is only reused against the saved "+what+"; type it again to test another one", http.StatusBadRequest)
+	http.Error(w, "the stored secret is only reused against the saved "+what+"; type it again to use another one", http.StatusBadRequest)
 }
