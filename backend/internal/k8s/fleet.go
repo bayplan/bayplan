@@ -107,7 +107,9 @@ func (conn *clusterConn) collectIssues(now time.Time) ([]Issue, map[string]Resou
 	counts := map[string]ResourceCount{}
 	var nodeList []*corev1.Node
 
+	var podsSince map[string]time.Time
 	if pods, err := conn.podLister.Pods("").List(labels.Everything()); err == nil {
+		podsSince = PodsNotReadySince(pods)
 		c := ResourceCount{Total: len(pods)}
 		for _, p := range pods {
 			if issue := PodIssue(p, now); issue != nil {
@@ -135,14 +137,14 @@ func (conn *clusterConn) collectIssues(now time.Time) ([]Issue, map[string]Resou
 	// number of problems does not already say.
 	if sets, err := conn.statefulSetLister.StatefulSets("").List(labels.Everything()); err == nil {
 		for _, s := range sets {
-			if issue := StatefulSetIssue(s, now); issue != nil {
+			if issue := StatefulSetIssue(s, podsSince[WorkloadKey("StatefulSet", s.Namespace, s.Name)], now); issue != nil {
 				issues = append(issues, *issue)
 			}
 		}
 	}
 	if sets, err := conn.daemonSetLister.DaemonSets("").List(labels.Everything()); err == nil {
 		for _, d := range sets {
-			if issue := DaemonSetIssue(d, now); issue != nil {
+			if issue := DaemonSetIssue(d, podsSince[WorkloadKey("DaemonSet", d.Namespace, d.Name)], now); issue != nil {
 				issues = append(issues, *issue)
 			}
 		}

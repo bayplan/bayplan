@@ -126,14 +126,20 @@ func (h *LogsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	buf := make([]byte, 4096)
+	var text textChunker // a read can end mid-rune: see textChunker
 	for {
 		n, readErr := stream.Read(buf)
 		if n > 0 {
-			if writeErr := conn.Write(ctx, websocket.MessageText, buf[:n]); writeErr != nil {
-				return
+			if chunk := text.next(buf[:n]); chunk != "" {
+				if writeErr := conn.Write(ctx, websocket.MessageText, []byte(chunk)); writeErr != nil {
+					return
+				}
 			}
 		}
 		if readErr != nil {
+			if rest := text.flush(); rest != "" {
+				_ = conn.Write(ctx, websocket.MessageText, []byte(rest))
+			}
 			if readErr != io.EOF {
 				h.Logger.Warn("ws logs: log stream closed with error", "error", readErr)
 			}

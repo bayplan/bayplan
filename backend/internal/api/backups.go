@@ -143,7 +143,10 @@ func (h *BackupHandler) CreateTarget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.audit(r, "backup.target.create", 0, t.Name, nil, map[string]any{"bucket": t.Bucket, "endpoint": t.Endpoint})
-	created, _ := h.Svc.Store.Target(r.Context(), id)
+	created, err := h.Svc.Store.Target(r.Context(), id)
+	if !h.reloaded(w, err, "target", "backup.targets") {
+		return
+	}
 	writeJSON(w, http.StatusCreated, toTargetResponse(*created))
 }
 
@@ -384,8 +387,26 @@ func (h *BackupHandler) CreateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.audit(r, "backup.schedule.create", id, s.Name, nil, map[string]any{"target": s.TargetID, "namespaces": s.Namespaces, "includeSecrets": s.IncludeSecrets, "intervalHours": s.IntervalHours})
-	created, _ := h.Svc.Store.Schedule(r.Context(), sid)
+	created, err := h.Svc.Store.Schedule(r.Context(), sid)
+	if !h.reloaded(w, err, "schedule", "backup.schedules") {
+		return
+	}
 	writeJSON(w, http.StatusCreated, toScheduleResponse(*created))
+}
+
+// reloaded answers the error of re-reading a row after a write: 404 if it was
+// deleted meanwhile, 500 otherwise. It returns true when there is none.
+func (h *BackupHandler) reloaded(w http.ResponseWriter, err error, what, op string) bool {
+	if errors.Is(err, backup.ErrNotFound) {
+		http.Error(w, what+" not found", http.StatusNotFound)
+		return false
+	}
+	if err != nil {
+		h.Logger.Error(op+": reload failed", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return false
+	}
+	return true
 }
 
 func (h *BackupHandler) scheduleFor(w http.ResponseWriter, r *http.Request) (*backup.Schedule, bool) {
@@ -435,7 +456,10 @@ func (h *BackupHandler) UpdateSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.audit(r, "backup.schedule.update", s.ClusterID, s.Name, nil, map[string]any{"enabled": s.Enabled, "intervalHours": s.IntervalHours})
-	updated, _ := h.Svc.Store.Schedule(r.Context(), s.ID)
+	updated, err := h.Svc.Store.Schedule(r.Context(), s.ID)
+	if !h.reloaded(w, err, "schedule", "backup.schedules") {
+		return
+	}
 	writeJSON(w, http.StatusOK, toScheduleResponse(*updated))
 }
 
@@ -464,7 +488,15 @@ func (h *BackupHandler) RunNow(w http.ResponseWriter, r *http.Request) {
 	run, err := h.Svc.Run(ctx, *s, "manual")
 	h.audit(r, "backup.run", s.ClusterID, s.Name, err, map[string]any{"objects": run.Objects, "sizeBytes": run.SizeBytes, "key": run.ObjectKey})
 	if err != nil && run.ID == 0 {
-		http.Error(w, err.Error(), http.StatusConflict)
+		// No run row: only a concurrent run is the client's business (409);
+		// anything else failed before starting (database) and its text is
+		// for the log, not the browser.
+		if errors.Is(err, backup.ErrInProgress) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		h.Logger.Error("backup.run: failed to start", "error", err, "schedule", s.ID)
+		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	status := http.StatusOK
@@ -513,8 +545,12 @@ func (h *BackupHandler) runFor(w http.ResponseWriter, r *http.Request) (*backup.
 		return nil, nil, false
 	}
 	s, err := h.Svc.Store.Schedule(r.Context(), run.ScheduleID)
-	if err != nil || s.ClusterID != id {
+	if errors.Is(err, backup.ErrNotFound) || (err == nil && s.ClusterID != id) {
 		http.Error(w, "run not found", http.StatusNotFound)
+		return nil, nil, false
+	}
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
 		return nil, nil, false
 	}
 	return run, s, true
@@ -569,7 +605,14 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess, _ := middleware.SessionFromContext(r.Context())
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+	// A real restore does not follow the request (like the Flux install or a
+	// GitOps sync): closing the tab midway would leave half the objects
+	// applied. The dry-run has nothing to leave behind and stays cancellable.
+	base := r.Context()
+	if !in.DryRun {
+		base = context.WithoutCancel(base)
+	}
+	ctx, cancel := context.WithTimeout(base, 5*time.Minute)
 	defer cancel()
 	// The Flux guard, like the YAML editor's apply: a restored object Flux
 	// manages is reverted at its next reconciliation. It also runs on the

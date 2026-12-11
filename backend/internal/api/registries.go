@@ -390,7 +390,12 @@ func (h *RegistriesHandler) CreateBinding(w http.ResponseWriter, r *http.Request
 	}
 	syncErr := h.Svc.Sync(r.Context(), *created, user, group)
 	h.audit(r, "registry.bind", id, created.RegistryName, syncErr, map[string]any{"namespace": created.Namespace, "attachDefaultSA": created.AttachDefaultSA})
-	created, _ = h.Svc.Store.Binding(r.Context(), bid)
+	// Re-read for last_error/synced_at. The row may have been deleted in the
+	// meantime: answer instead of dereferencing nil.
+	created, err = h.Svc.Store.Binding(r.Context(), bid)
+	if !h.reloaded(w, err, "registries.bind") {
+		return
+	}
 	status := http.StatusCreated
 	if syncErr != nil {
 		// 207: the binding exists but the first sync failed; the UI shows
@@ -438,7 +443,10 @@ func (h *RegistriesHandler) SyncBinding(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	updated, _ := h.Svc.Store.Binding(r.Context(), b.ID)
+	updated, err := h.Svc.Store.Binding(r.Context(), b.ID)
+	if !h.reloaded(w, err, "registries.sync") {
+		return
+	}
 	writeJSON(w, http.StatusOK, toBindingResponse(*updated))
 }
 
@@ -463,6 +471,21 @@ func (h *RegistriesHandler) DeleteBinding(w http.ResponseWriter, r *http.Request
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// reloaded answers the error of re-reading a binding after a write: 404 if it
+// was deleted meanwhile, 500 otherwise. It returns true when there is none.
+func (h *RegistriesHandler) reloaded(w http.ResponseWriter, err error, op string) bool {
+	if errors.Is(err, registries.ErrNotFound) {
+		http.Error(w, "binding not found", http.StatusNotFound)
+		return false
+	}
+	if err != nil {
+		h.Logger.Error(op+": reload failed", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return false
+	}
+	return true
 }
 
 func (h *RegistriesHandler) audit(r *http.Request, action string, clusterID int64, name string, err error, detail map[string]any) {

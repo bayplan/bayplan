@@ -33,12 +33,18 @@ func TestAggregate(t *testing.T) {
 	if !near(web.UsedMonthly, 0.054*730) {
 		t.Fatalf("used web = %v", web.UsedMonthly)
 	}
-	// Billable: max(2000,1100) cores and max(1,2) GiB = 0.08 + 0.01.
-	if !near(web.BillableMonthly, 0.09*730) {
+	// Billable, PER POD and then summed: a = max(2000,100) m + max(1,2) GiB,
+	// b = max(0,1000) m + 0 → 3 cores × 0.04 + 2 GiB × 0.005 = 0.13. On the
+	// namespace totals it would be max(2000,1100) = 2 cores (0.09): b's core
+	// used without a request hidden by a's idle reservation.
+	if !near(web.BillableMonthly, 0.13*730) {
 		t.Fatalf("billable web = %v", web.BillableMonthly)
 	}
 	if !near(rep.Totals.ReservedMonthly, web.ReservedMonthly+rep.Namespaces[1].ReservedMonthly) {
 		t.Fatalf("totals: %+v", rep.Totals)
+	}
+	if !near(rep.Totals.BillableMonthly, web.BillableMonthly+rep.Namespaces[1].BillableMonthly) {
+		t.Fatalf("billable totals: %+v", rep.Totals)
 	}
 }
 
