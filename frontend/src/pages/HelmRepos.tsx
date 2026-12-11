@@ -8,6 +8,7 @@ import { SearchInput } from '../components/SearchInput'
 import { useTableState } from '../hooks/useTableState'
 import { useUrlState } from '../hooks/useUrlState'
 import { apiErrorText } from '../lib/errors'
+import { useConnectionTest } from '../components/ConnectionTest'
 
 /**
  * Chart repositories (platform, global admin). Adding one downloads the index
@@ -28,6 +29,7 @@ export function HelmRepos() {
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const createFormId = useId()
+  const test = useConnectionTest(() => helmApi.testHelmRepo(form), JSON.stringify(form), !form.url)
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ['helm-repos'] })
 
   const createMutation = useMutation({
@@ -148,6 +150,7 @@ export function HelmRepos() {
           title={t('helm.addRepo')}
           footer={
             <>
+              {test.button}
               <Button variant="secondary" onClick={() => setCreating(false)} disabled={createMutation.isPending}>
                 {t('clusterAdmin.cancel')}
               </Button>
@@ -174,6 +177,7 @@ export function HelmRepos() {
               </Field>
             </div>
             <Checkbox label={t('clusterAdmin.insecure')} checked={form.insecureSkipTLS ?? false} onChange={(e) => setForm((f) => ({ ...f, insecureSkipTLS: e.target.checked }))} />
+            {test.result}
           </form>
         </Modal>
       )}

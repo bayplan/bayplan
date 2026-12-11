@@ -1,4 +1,5 @@
 import { api } from '../lib/api'
+import type { ConnTestResult } from './conntest'
 
 export interface ServerSettings {
   publicURL: string
@@ -108,6 +109,16 @@ export function updateServer(payload: ServerSettings) {
 
 export function updateOIDC(payload: OIDCSettingsPayload) {
   return api.put<OIDCSettings>('/settings/auth.oidc', payload).then((r) => r.data)
+}
+
+/** Sends a test email with the form's SMTP settings (blank password = stored one); empty `to` = your own email. */
+export function testSMTP(payload: SMTPSettingsPayload, to: string) {
+  return api.post<ConnTestResult>('/settings/smtp/test', { ...payload, to }, { timeout: 30_000 }).then((r) => r.data)
+}
+
+/** Discovery plus a check of the client id/secret against the token endpoint (blank secret = stored one). */
+export function testOIDC(payload: OIDCSettingsPayload) {
+  return api.post<ConnTestResult>('/settings/oidc/test', payload, { timeout: 25_000 }).then((r) => r.data)
 }
 
 export function updateSMTP(payload: SMTPSettingsPayload) {

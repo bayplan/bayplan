@@ -1,4 +1,5 @@
 import { api } from '../lib/api'
+import type { ConnTestResult } from './conntest'
 import type { ApplyResult } from './resources'
 
 export type CommitStatusProvider = 'github' | 'gitlab' | 'gitea' | 'bitbucket'
@@ -141,6 +142,15 @@ export function updateGitSource(clusterId: number, id: number, payload: UpdateGi
 /** Replaces the webhook token; the old one stops working at once. */
 export function rotateWebhookToken(clusterId: number, id: number) {
   return api.post<CreatedGitSource>(`/clusters/${clusterId}/gitops/${id}/webhook-token`).then((r) => r.data)
+}
+
+/**
+ * Lists the repo's refs with the form's credential and checks the ref; nothing
+ * is cloned nor applied. With id (the source being edited) a blank credential
+ * or known_hosts means the stored one, only for the same repository.
+ */
+export function testGitSource(clusterId: number, payload: CreateGitSourcePayload & { id?: number }) {
+  return api.post<ConnTestResult>(`/clusters/${clusterId}/gitops/test`, payload, { timeout: 50_000 }).then((r) => r.data)
 }
 
 export function setGitSourceEnabled(clusterId: number, id: number, enabled: boolean) {

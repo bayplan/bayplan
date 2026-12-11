@@ -6,6 +6,7 @@ import * as settingsApi from '../../api/settings'
 import { Alert, Button, Card, Checkbox, Field, Input, Select } from '../ui'
 import { useCopy } from '../../hooks/useCopy'
 import { apiErrorText } from '../../lib/errors'
+import { useConnectionTest } from '../ConnectionTest'
 
 type Preset = 'generic' | 'entra' | 'keycloak' | 'google' | 'okta'
 
@@ -95,6 +96,12 @@ export function OIDCSettingsCard({ initial, publicURL, onSaved }: Props) {
     setForm((f) => ({ ...f, ...PRESETS[preset] }))
   }
 
+  // Discovery plus the client id/secret, with what is typed (blank secret = stored).
+  const test = useConnectionTest(
+    () => settingsApi.testOIDC({ ...form, ...(clientSecret ? { clientSecret } : {}) }),
+    JSON.stringify([form, clientSecret]),
+    !form.issuer || !form.clientId,
+  )
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setSaved(false)
@@ -192,10 +199,13 @@ export function OIDCSettingsCard({ initial, publicURL, onSaved }: Props) {
           </Alert>
         )}
 
-        <div className="md:col-span-2">
+        {test.result && <div className="md:col-span-2">{test.result}</div>}
+
+        <div className="flex flex-wrap gap-2 md:col-span-2">
           <Button type="submit" variant="primary" disabled={mutation.isPending}>
             {mutation.isPending ? t('settings.oidc.validating') : t('settings.save')}
           </Button>
+          {test.button}
         </div>
       </form>
     </Card>

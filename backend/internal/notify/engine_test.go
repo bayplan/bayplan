@@ -440,3 +440,34 @@ func TestEngineRestartBeforeSyncKeepsRestored(t *testing.T) {
 		t.Fatalf("a restart must not resolve and re-fire: %v", snd.sent)
 	}
 }
+
+// The "Test" button of an unsaved channel (ID 0) sends but leaves no row in
+// the history; a saved one is recorded as before.
+func TestEngineTestRecordsOnlySavedChannels(t *testing.T) {
+	store := &fakeStore{}
+	snd := &fakeSender{}
+	e := newTestEngine(store, &fakeSource{}, snd)
+
+	if err := e.Test(context.Background(), Channel{Name: "draft", Type: TypeWebhook}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(snd.sent) != 1 || len(store.deliveries) != 0 {
+		t.Fatalf("unsaved channel: sent=%d deliveries=%d, want 1 and 0", len(snd.sent), len(store.deliveries))
+	}
+	if err := e.Test(context.Background(), Channel{ID: 7, Name: "saved", Type: TypeWebhook}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(store.deliveries) != 1 || *store.deliveries[0].ChannelID != 7 {
+		t.Fatalf("saved channel: deliveries=%v", store.deliveries)
+	}
+}
+
+// A zoned link-local literal is refused too (the zone used to defeat ParseIP).
+func TestGuardedDialerBlocksZonedLinkLocal(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, err := guardedDialer().DialContext(ctx, "tcp6", "[fe80::1%lo]:25")
+	if !errors.Is(err, errLinkLocal) {
+		t.Fatalf("expected errLinkLocal, got %v", err)
+	}
+}

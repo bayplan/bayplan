@@ -1146,7 +1146,8 @@ func RejectLinkLocal(raw string) error {
 	} else if i := strings.IndexAny(host, "/?#:"); i >= 0 {
 		host = host[:i]
 	}
-	if ip := net.ParseIP(host); ip != nil && (ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()) {
+	// Same rule as the dialers (zones included: a URL carries them as %25).
+	if netguard.HostIsMetadata(host) {
 		return errLinkLocal
 	}
 	return nil
@@ -1163,7 +1164,7 @@ func guardedDialer() *net.Dialer {
 			if err != nil {
 				return err
 			}
-			if ip := net.ParseIP(host); ip != nil && netguard.IsMetadata(ip) {
+			if netguard.HostIsMetadata(host) {
 				return errLinkLocal
 			}
 			return nil

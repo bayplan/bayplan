@@ -6,6 +6,14 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- "Test connection" in every form that connects to an external service: SMTP and OIDC (Settings),
+  notification channels, S3 backup targets, image registries, cloud credentials, Helm repos and
+  GitOps sources. It tests the typed values before saving (a blank secret reuses the stored one,
+  only against the saved destination), has no side effects (no bucket created, nothing cloned or
+  applied) and every run is audited as `<integration>.test`. OIDC also checks the client secret.
+
 ### Changed
 
 - Admin and integration pages (users, SSO groups, clusters, Helm repos, cloud credentials, image
@@ -18,6 +26,15 @@ All published versions are listed here. The format follows
 
 ### Security
 
+- Helm chart downloads (install, upgrade, chart view) and every OCI Helm request now refuse cloud
+  metadata addresses and have timeouts, like the index fetch already did; a literal metadata
+  address in a repository URL is rejected on save.
+- OCI Helm repositories no longer share a login per host: each uses only its own credentials, so a
+  repository without credentials on the same host no longer reuses another one's account, and
+  nothing is left behind when a repository is deleted.
+- Editing an image registry: changing the server or turning TLS verification off now requires
+  typing the password again, instead of sending the stored one to the new host and its pull
+  Secrets.
 - Go 1.27.5 (GO-2026-7052, HTTP/2) and `golang.org/x/net` 0.64.0 (GO-2026-7051, IDNA); Trivy 0.77.0
   in the image (CVE-2026-116591 in its zstd dependency).
 

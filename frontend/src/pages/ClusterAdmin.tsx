@@ -621,7 +621,11 @@ export function AddClusterFlow({ onClose }: { onClose: () => void }) {
       {formOpen && (
         <Modal
           variant="center"
-          onClose={onClose}
+          // Not while the cluster is being created: closing would unmount the
+          // flow before its next step (the agent command, the cloud RBAC).
+          onClose={() => {
+            if (!createMutation.isPending) onClose()
+          }}
           size="md"
           title={t('clusterAdmin.addTitle')}
           footer={
