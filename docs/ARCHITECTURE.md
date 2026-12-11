@@ -690,6 +690,49 @@ and say when they were cut; the topology goes as text lines, problems first. Log
 route (`GET .../pods/{ns}/{name}/logs`, no follow, audited as `pod.logs.read`) because the UI only
 had the WebSocket. Tested with a fake router (`server_test.go`).
 
+### Tags (`internal/tags`, `api/tags.go`)
+
+Users tag clusters and the objects of their caches (`key` or `key=value`, one value per key, like
+labels; at most 20) and filter by tag in the cluster list, in each cluster's lists and in a search
+across clusters (`/tags`, `GET /api/tags/search`). **Tags live in the panel's database
+(`cluster_tags`, `object_tags`), never on the objects**: writing labels or annotations would need
+write permission on the cluster, drift from what GitOps/Flux declares (and Bayplan's own prune and
+drift checks look at metadata), not exist on Docker hosts, and turn a pure organising feature into a
+cluster write. The price: `kubectl` does not see them. They are the panel's first grouping of its
+own (see `api/projects.go`): it is acceptable because a tag grants and restricts nothing; visibility
+stays with RBAC, and **a tag must never become a permission scope**.
+
+- Object tags are **keyed by name** (cluster, kind, namespace, name), not UID, so a Deployment
+  recreated by GitOps or Helm keeps them. Pods are not taggable (`k8s.TaggableKind`): they come
+  back under another name on every rollout. Instead they **inherit** the tags of their workload:
+  `PodSummary.owner` (`podWorkload`) names the topmost owner that keeps its name (the Deployment
+  behind the ReplicaSet, StatefulSet, DaemonSet, the CronJob behind a Job) and the UI shows and
+  filters pods by its tags, drawn dashed; they are edited on the workload. The global search lists
+  workloads, not their replicas. Setting tags requires the object to be in the cache.
+- Nothing tells the panel about a delete made outside it, so absence is observed: `tags.Sweeper`
+  (hourly) marks `missing_since` on objects missing from a **synced** cache, clears it if they come
+  back and deletes the rows after 7 days. A cache that cannot answer (cluster down, informer without
+  permission) leaves them untouched: an outage must not erase tags. A delete from Bayplan
+  (`DeleteResource`) drops them at once, and deleting a namespace drops the tags of everything in it
+  (Kubernetes deletes its objects with it). Cluster deletes cascade (FK).
+- The per-kind summaries do **not** carry tags: the UI joins `GET /api/clusters/{id}/object-tags`
+  with the lists it already has and filters in the browser. The selector syntax (`key`, `key=value`,
+  `key!=value`, `!key`, comma = AND) is implemented twice, `tags.ParseSelector` and `lib/tags.ts`;
+  change both together.
+  In the global search a cluster with no tags is matched too (a negative term holds for it), but
+  objects are only those with at least one tag: untagged objects have no row to search.
+- Ctrl+K has a tag mode (`#…` or `tag:…`): it fetches `/api/tags/keys` only then and suggests
+  completions of the selector's last term, so it stays a cache-only palette otherwise.
+- Permissions: an object's tags need editor on its cluster; a cluster's need global admin, like the
+  rest of its settings. Search and keys narrow to the visible clusters with `visibleClusters`
+  (`api/fleet.go`), the same rule as the fleet. Changes are audited (`resource.tags.update`,
+  `cluster.tags.update`, with before/after); there is no DB trigger, they are not security-relevant.
+- MCP gets **read-only** tools (`find_by_tag`, `list_tags`); no write tool on purpose: a model
+  steered by text from the cluster could retag in bulk, and tags gain nothing from it. Tag values
+  are user-written data: the tool description says so, and the assistant's gate filters the search
+  result like the fleet (`gateTagSearch`), and `list_tags` asks `/api/tags/keys` per allowed cluster
+  without its hidden namespace (`gatedTagKeys`): a tool must not reveal what its sibling filters.
+
 ### kubectl web shell (`internal/kubectl`, `ws/kubectl.go`)
 
 `GET /ws/clusters/{id}/kubectl` (admin on the cluster, same defense as the pod terminal) runs the

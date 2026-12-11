@@ -1,4 +1,5 @@
 import { api } from '../lib/api'
+import type { Tag } from './tags'
 import type { CloudProvider, CloudRef } from './cloud'
 
 /** Connection state the backend keeps in memory (k8s.ClusterStatus). */
@@ -51,6 +52,8 @@ export interface Cluster {
   // instead of the session's global role.
   role: 'admin' | 'editor' | 'readonly' | ''
   status: ClusterStatus
+  /** The cluster's own Bayplan tags (its objects' are served by /object-tags). */
+  tags: Tag[]
 }
 
 export function listClusters() {

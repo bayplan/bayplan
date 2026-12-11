@@ -89,6 +89,7 @@ func (m *Manager) ListPods(id int64, namespaces []string) ([]PodSummary, error) 
 			CreatedAt:  p.CreationTimestamp.Time,
 			Origin:     conn.originOf(idx, p, "", "Pod"),
 			Containers: containers,
+			Owner:      podWorkload(conn, p),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -257,6 +258,7 @@ func (m *Manager) ListDeploymentPods(id int64, namespace, name string) ([]PodSum
 			CreatedAt:  p.CreationTimestamp.Time,
 			Origin:     conn.originOf(idx, p, "", "Pod"),
 			Containers: containers,
+			Owner:      podWorkload(conn, p),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

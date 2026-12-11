@@ -7,7 +7,12 @@ import * as metricsApi from '../api/metrics'
 import { listClusters } from '../api/clusters'
 import { YamlEditor } from '../components/YamlEditor'
 import { SearchInput } from '../components/SearchInput'
-import { Ban, Boxes, CircleCheck, FileCode, Plus, RefreshCw, RotateCcw, Scaling, ScrollText, SquareTerminal, Trash2, Wind, X } from 'lucide-react'
+import { TagChips } from '../components/TagChips'
+import { TagFilterInput } from '../components/TagFilterInput'
+import { listObjectTags, setObjectTags } from '../api/tags'
+import { TagEditor } from '../components/TagEditor'
+import { matchesSelector, objectKey, objectTagIndex, parseSelector } from '../lib/tags'
+import { Ban, Boxes, CircleCheck, FileCode, Plus, RefreshCw, RotateCcw, Scaling, ScrollText, SquareTerminal, Tags, Trash2, Wind, X } from 'lucide-react'
 import { Age, Alert, Badge, Button, DataTable, Input, MenuItem, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { capacityTone, clusterConnection, connectionTone, deploymentTone, nodeTone, podTone } from '../lib/status'
 import { useUrlState } from '../hooks/useUrlState'
@@ -32,7 +37,7 @@ const EVENT_TYPES: string[] = ['Normal', 'Warning']
 
 // Names of the URL parameters. Short because they are visible, and in English
 // like the rest of the project's identifiers and the API query params.
-const FILTER_KEYS = ['ns', 'q', 'type', 'since', 'from', 'to', 'owner'] as const
+const FILTER_KEYS = ['ns', 'q', 'type', 'since', 'from', 'to', 'owner', 'tag'] as const
 
 // Reads served from the backend's informer cache: refreshing every few
 // seconds is cheap and does not hit the managed cluster's API server.
@@ -41,6 +46,11 @@ const POLL_INTERVAL_MS = 15000
 // Kinds created from the YAML editor ("New resource"): the namespaced ones.
 // A node is not created by hand and neither is an event.
 const CREATABLE_TABS: ReadonlySet<Tab> = new Set<Tab>(['pods', 'deployments', 'statefulsets', 'daemonsets', 'services'])
+
+// Tabs filtered by Bayplan tags (k8s.TaggableKind). Pods are not taggable
+// (they are replaced under new names on every rollout) but show and filter by
+// the tags of their workload (PodSummary.owner); events are not objects to keep.
+const TAGGABLE_TABS: ReadonlySet<Tab> = new Set<Tab>(['pods', 'deployments', 'statefulsets', 'daemonsets', 'services', 'nodes'])
 
 const ICON = 'h-4 w-4 shrink-0'
 
@@ -299,45 +309,42 @@ export function ClusterView() {
   // tabs changes the route and with it the `q` parameter.
   const query = searchTerm.trim().toLowerCase()
 
-  const filteredPods = useMemo(() => {
-    if (!query) return podsQuery.data
-    return podsQuery.data?.filter(
-      (p) => p.name.toLowerCase().includes(query) || p.namespace.toLowerCase().includes(query),
-    )
-  }, [podsQuery.data, query])
+  // Bayplan tags of this cluster's objects, joined with the lists here (the
+  // per-kind summaries do not carry them). One query for the whole cluster:
+  // tags are few, and switching tabs needs no new request.
+  const taggable = TAGGABLE_TABS.has(tab)
+  const objectTagsQuery = useQuery({
+    queryKey: ['object-tags', clusterId],
+    queryFn: () => listObjectTags(clusterId),
+    enabled: validCluster && taggable,
+    refetchInterval: POLL_INTERVAL_MS,
+  })
+  const tagIndex = useMemo(() => objectTagIndex(objectTagsQuery.data), [objectTagsQuery.data])
+  const tagTerms = useMemo(() => (taggable ? parseSelector(filters.tag) : []), [filters.tag, taggable])
+  const listFiltered = query !== '' || tagTerms.length > 0
+  const tagsOf = (kind: string, ns: string | undefined, name: string) => tagIndex.get(objectKey(kind, ns ?? '', name))
+  const addTagFilter = (sel: string) => {
+    const cur = filters.tag.split(',').map((x) => x.trim()).filter(Boolean)
+    if (!cur.includes(sel)) setFilters({ tag: [...cur, sel].join(',') })
+  }
 
-  const filteredDeployments = useMemo(() => {
-    if (!query) return deploymentsQuery.data
-    return deploymentsQuery.data?.filter(
-      (d) => d.name.toLowerCase().includes(query) || d.namespace.toLowerCase().includes(query),
-    )
-  }, [deploymentsQuery.data, query])
+  // Name/namespace search plus the tag selector.
+  const keep = (kind: string, name: string, ns?: string) =>
+    (!query || name.toLowerCase().includes(query) || (ns ?? '').toLowerCase().includes(query)) &&
+    (tagTerms.length === 0 || matchesSelector(tagsOf(kind, ns, name), tagTerms))
 
-  const filteredStatefulSets = useMemo(() => {
-    if (!query) return statefulSetsQuery.data
-    return statefulSetsQuery.data?.filter(
-      (s) => s.name.toLowerCase().includes(query) || s.namespace.toLowerCase().includes(query),
-    )
-  }, [statefulSetsQuery.data, query])
-
-  const filteredDaemonSets = useMemo(() => {
-    if (!query) return daemonSetsQuery.data
-    return daemonSetsQuery.data?.filter(
-      (d) => d.name.toLowerCase().includes(query) || d.namespace.toLowerCase().includes(query),
-    )
-  }, [daemonSetsQuery.data, query])
-
-  const filteredServices = useMemo(() => {
-    if (!query) return servicesQuery.data
-    return servicesQuery.data?.filter(
-      (s) => s.name.toLowerCase().includes(query) || s.namespace.toLowerCase().includes(query),
-    )
-  }, [servicesQuery.data, query])
-
-  const filteredNodes = useMemo(() => {
-    if (!query) return nodesQuery.data
-    return nodesQuery.data?.filter((n) => n.name.toLowerCase().includes(query))
-  }, [nodesQuery.data, query])
+  // Recomputed on every render: the lists are already in memory and small.
+  // A pod is matched against its workload's tags; a bare pod has none.
+  const filteredPods = podsQuery.data?.filter(
+    (p) =>
+      (!query || p.name.toLowerCase().includes(query) || p.namespace.toLowerCase().includes(query)) &&
+      (tagTerms.length === 0 || matchesSelector(p.owner ? tagsOf(p.owner.kind, p.namespace, p.owner.name) : undefined, tagTerms)),
+  )
+  const filteredDeployments = deploymentsQuery.data?.filter((d) => keep('deployments', d.name, d.namespace))
+  const filteredStatefulSets = statefulSetsQuery.data?.filter((x) => keep('statefulsets', x.name, x.namespace))
+  const filteredDaemonSets = daemonSetsQuery.data?.filter((d) => keep('daemonsets', d.name, d.namespace))
+  const filteredServices = servicesQuery.data?.filter((x) => keep('services', x.name, x.namespace))
+  const filteredNodes = nodesQuery.data?.filter((n) => keep('nodes', n.name))
 
   // Actions return the API server error as is (cluster RBAC, admission
   // webhook…): it is what the operator needs to read.
@@ -475,6 +482,27 @@ export function ClusterView() {
     )
   }
 
+  // "Tags" entry of the row menus (editor and up; tags live in Bayplan, so a
+  // Flux-managed object can be tagged too). A pod's entry edits its workload's.
+  const [tagTarget, setTagTarget] = useState<{ kind: string; ns?: string; name: string; title: string } | null>(null)
+  // Offered only once the tags are loaded: the editor saves the whole set, and
+  // starting from an empty list (pending or failed load) would erase them.
+  const tagsItem = (kind: string, ns: string | undefined, name: string, owner?: { kind: string; name: string }) =>
+    canWrite && objectTagsQuery.isSuccess ? (
+      <MenuItem
+        onSelect={() =>
+          setTagTarget(
+            owner
+              ? { kind: owner.kind, ns, name: owner.name, title: t('tags.editTitle', { name: `${t(`cluster.tabs.${owner.kind}`, { defaultValue: owner.kind })} ${owner.name}` }) }
+              : { kind, ns, name, title: t('tags.editTitle', { name }) },
+          )
+        }
+      >
+        <Tags className={ICON} aria-hidden="true" />
+        {owner ? t('tags.editOnOwner') : t('tags.edit')}
+      </MenuItem>
+    ) : null
+
   // Delete entry reused in several menus; admin only.
   // Not offered either when the cluster's policy locks the object (Flux).
   const deleteItem = (kind: resources.YamlKind, ns: string | undefined, name: string, origin?: Origin) =>
@@ -489,12 +517,22 @@ export function ClusterView() {
   // kinds (nodes), same as in the API.
   const detailHref = (kind: string, ns: string | undefined, name: string, view?: string) =>
     `/clusters/${clusterId}/${kind}/${ns || '-'}/${name}${view ? `/${view}` : ''}`
-  const nameLink = (kind: string, ns: string | undefined, name: string, origin?: Origin) => (
+  const nameLink = (kind: string, ns: string | undefined, name: string, origin?: Origin, owner?: { kind: string; name: string }) => (
     <span className="inline-flex flex-wrap items-center gap-2">
       <Link to={detailHref(kind, ns, name)} className="font-mono text-link hover:underline">
         {name}
       </Link>
       {origin && <OriginBadge origin={origin} clusterId={clusterId} compact />}
+      {owner ? (
+        <TagChips
+          tags={tagsOf(owner.kind, ns, owner.name)}
+          onSelect={addTagFilter}
+          max={4}
+          inheritedFrom={t('tags.inheritedFrom', { kind: t(`cluster.tabs.${owner.kind}`, { defaultValue: owner.kind }), name: owner.name })}
+        />
+      ) : (
+        <TagChips tags={tagsOf(kind, ns, name)} onSelect={addTagFilter} max={4} />
+      )}
     </span>
   )
 
@@ -514,7 +552,7 @@ export function ClusterView() {
       key: 'name',
       header: t('cluster.columns.name'),
       primary: true,
-      render: (p) => nameLink('pods', p.namespace, p.name, p.origin),
+      render: (p) => nameLink('pods', p.namespace, p.name, p.origin, p.owner),
       sortValue: (p) => p.name,
     },
     {
@@ -606,6 +644,7 @@ export function ClusterView() {
           {t('terminal.open')}
         </MenuItem>
       )}
+      {pod.owner && tagsItem('pods', pod.namespace, pod.name, pod.owner)}
       {deleteItem('pods', pod.namespace, pod.name)}
     </RowActions>
   )
@@ -682,6 +721,7 @@ export function ClusterView() {
           )}
         </>
       )}
+      {tagsItem('deployments', d.namespace, d.name)}
       {deleteItem('deployments', d.namespace, d.name, d.origin)}
     </RowActions>
   )
@@ -746,6 +786,7 @@ export function ClusterView() {
           </MenuItem>
         </>
       )}
+      {tagsItem('statefulsets', s.namespace, s.name)}
       {deleteItem('statefulsets', s.namespace, s.name, s.origin)}
     </RowActions>
   )
@@ -806,6 +847,7 @@ export function ClusterView() {
           {t('cluster.restart')}
         </MenuItem>
       )}
+      {tagsItem('daemonsets', d.namespace, d.name)}
       {deleteItem('daemonsets', d.namespace, d.name, d.origin)}
     </RowActions>
   )
@@ -848,6 +890,7 @@ export function ClusterView() {
         <FileCode className={ICON} aria-hidden="true" />
         {t('cluster.viewYaml')}
       </MenuItem>
+      {tagsItem('services', s.namespace, s.name)}
       {deleteItem('services', s.namespace, s.name, s.origin)}
     </RowActions>
   )
@@ -927,6 +970,7 @@ export function ClusterView() {
           {n.unschedulable ? t('cluster.uncordon') : t('cluster.cordon')}
         </MenuItem>
       )}
+      {tagsItem('nodes', undefined, n.name)}
       {isAdmin && (
         <MenuItem danger onSelect={() => void handleDrain(n.name)}>
           <Wind className={ICON} aria-hidden="true" />
@@ -992,11 +1036,23 @@ export function ClusterView() {
 
   const clusterName = currentCluster?.displayName ?? t('cluster.title')
   const tabTitle = t(`cluster.tabs.${tab}`)
-  const filtersActive = query !== '' || eventsFiltered || (tab === 'pods' && owner !== '')
+  const filtersActive = listFiltered || eventsFiltered || (tab === 'pods' && owner !== '')
   const loadError = (q: { isError: boolean; error: unknown }) => (q.isError ? apiErrorText(q.error, t('common.error')) : undefined)
 
   return (
     <div>
+      {tagTarget && (
+        <TagEditor
+          title={tagTarget.title}
+          initial={tagsOf(tagTarget.kind, tagTarget.ns, tagTarget.name) ?? []}
+          save={(tags, before) => setObjectTags(clusterId, tagTarget.kind, tagTarget.ns ?? '', tagTarget.name, tags, before)}
+          onClose={() => setTagTarget(null)}
+          onSaved={() => {
+            void queryClient.invalidateQueries({ queryKey: ['object-tags', clusterId] })
+            void queryClient.invalidateQueries({ queryKey: ['tagKeys'] })
+          }}
+        />
+      )}
       {yamlTarget && (
         <YamlEditor
           clusterId={clusterId}
@@ -1044,6 +1100,7 @@ export function ClusterView() {
             placeholder={t('common.searchPlaceholder')}
           />
         )}
+        {taggable && <TagFilterInput value={filters.tag} onChange={(v) => setFilters({ tag: v })} />}
         {tab === 'events' && (
           <>
             <Select value={eventType} onChange={(e) => setFilters({ type: e.target.value })} className="w-auto">
@@ -1100,7 +1157,7 @@ export function ClusterView() {
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => setFilters({ q: '', type: '', since: '', from: '', to: '', owner: '' })}
+            onClick={() => setFilters({ q: '', type: '', since: '', from: '', to: '', owner: '', tag: '' })}
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
             {t('common.clearFilters')}
@@ -1129,7 +1186,7 @@ export function ClusterView() {
           data={filteredDeployments ?? []}
           rowKey={(d) => `${d.namespace}/${d.name}`}
           rowHref={(d) => detailHref('deployments', d.namespace, d.name)}
-          filtered={query !== ''}
+          filtered={listFiltered}
           isLoading={deploymentsQuery.isPending}
           error={loadError(deploymentsQuery)}
           actions={deploymentActions}
@@ -1144,7 +1201,7 @@ export function ClusterView() {
           data={filteredStatefulSets ?? []}
           rowKey={(s) => `${s.namespace}/${s.name}`}
           rowHref={(s) => detailHref('statefulsets', s.namespace, s.name)}
-          filtered={query !== ''}
+          filtered={listFiltered}
           isLoading={statefulSetsQuery.isPending}
           error={loadError(statefulSetsQuery)}
           actions={statefulSetActions}
@@ -1159,7 +1216,7 @@ export function ClusterView() {
           data={filteredDaemonSets ?? []}
           rowKey={(d) => `${d.namespace}/${d.name}`}
           rowHref={(d) => detailHref('daemonsets', d.namespace, d.name)}
-          filtered={query !== ''}
+          filtered={listFiltered}
           isLoading={daemonSetsQuery.isPending}
           error={loadError(daemonSetsQuery)}
           actions={daemonSetActions}
@@ -1174,7 +1231,7 @@ export function ClusterView() {
           data={filteredServices ?? []}
           rowKey={(s) => `${s.namespace}/${s.name}`}
           rowHref={(s) => detailHref('services', s.namespace, s.name)}
-          filtered={query !== ''}
+          filtered={listFiltered}
           isLoading={servicesQuery.isPending}
           error={loadError(servicesQuery)}
           actions={serviceActions}
@@ -1189,7 +1246,7 @@ export function ClusterView() {
           data={filteredNodes ?? []}
           rowKey={(n) => n.name}
           rowHref={(n) => detailHref('nodes', undefined, n.name)}
-          filtered={query !== ''}
+          filtered={listFiltered}
           isLoading={nodesQuery.isPending}
           error={loadError(nodesQuery)}
           actions={nodeActions}

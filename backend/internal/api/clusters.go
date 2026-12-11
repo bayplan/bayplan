@@ -24,6 +24,7 @@ import (
 	"github.com/bayplan/bayplan/internal/rbac"
 	"github.com/bayplan/bayplan/internal/session"
 	"github.com/bayplan/bayplan/internal/settings"
+	"github.com/bayplan/bayplan/internal/tags"
 )
 
 // ClusterHandler manages cluster creation/editing/removal. Credentials are
@@ -93,6 +94,9 @@ type clusterResponse struct {
 	// Status comes from the in-memory Manager: connected, synced, version and
 	// last error. The frontend used to cross-reference it by name with /readyz.
 	Status k8s.ClusterStatus `json:"status"`
+	// Tags: the cluster's own tags (internal/tags). Its objects' tags are
+	// served apart, by /object-tags.
+	Tags []tags.Tag `json:"tags"`
 }
 
 // clusterCloudInfo is what the UI shows for a cluster with the cloud connector.
@@ -120,6 +124,10 @@ type clusterRow struct {
 	agentRBACHash         *string
 	agentRBACAppliedAt    *time.Time
 	agentRBACError        *string
+	// tags is filled by List in one query for every row; toResponse reads them
+	// itself when tagsLoaded is false (single-cluster responses).
+	tags       []tags.Tag
+	tagsLoaded bool
 }
 
 // agentRBACInfo: whether the agent has applied the RBAC the panel expects today.
@@ -176,6 +184,17 @@ func (h *ClusterHandler) toResponse(ctx context.Context, userID int64, row clust
 		h.Logger.Error("clusters: failed to resolve effective role", "error", err, "clusterId", row.id)
 	}
 	c.Role = string(effRole)
+	c.Tags = row.tags
+	if !row.tagsLoaded {
+		if m, err := tags.ClusterTags(ctx, h.DB, []int64{row.id}); err != nil {
+			h.Logger.Error("clusters: failed to read tags", "error", err, "clusterId", row.id)
+		} else {
+			c.Tags = m[row.id]
+		}
+	}
+	if c.Tags == nil {
+		c.Tags = []tags.Tag{}
+	}
 	if row.kind == "docker" && h.Docker != nil {
 		c.Status = h.Docker.Status(row.id)
 	} else {
@@ -247,8 +266,19 @@ func (h *ClusterHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 
+	ids := make([]int64, len(list))
+	for i, row := range list {
+		ids[i] = row.id
+	}
+	allTags, err := tags.ClusterTags(r.Context(), h.DB, ids)
+	if err != nil {
+		h.Logger.Error("clusters.list: failed to read tags", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
 	out := make([]clusterResponse, 0, len(list))
 	for _, row := range list {
+		row.tags, row.tagsLoaded = allTags[row.id], true
 		out = append(out, h.toResponse(r.Context(), sess.UserID, row))
 	}
 	writeJSON(w, http.StatusOK, out)

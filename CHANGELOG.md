@@ -8,6 +8,13 @@ All published versions are listed here. The format follows
 
 ### Added
 
+- Tags: `key` or `key=value` tags on clusters (global admin) and on the objects of each cluster
+  (editor), kept in Bayplan rather than on the objects. Filter by tag in the cluster list and in
+  every resource list, and search across clusters in the new Tag search page (also from Ctrl+K:
+  type `#` or `tag:` for tag mode, with the tags in use as suggestions).
+  API routes under `/api/tags` and `/api/clusters/{id}/…/tags`; read-only MCP tools `find_by_tag`
+  and `list_tags`. Tags of objects deleted outside Bayplan are removed after 7 days.
+  Pods are not tagged themselves: they show, and can be filtered by, the tags of their workload.
 - Chart: `extraEnv` adds environment variables to the server (air-gapped Trivy databases, an
   egress proxy).
 - "Test connection" in every form that connects to an external service: SMTP and OIDC (Settings),

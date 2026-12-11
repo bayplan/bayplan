@@ -25,6 +25,8 @@ export interface PodSummary {
   /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
   origin?: Origin
   containers: string[]
+  /** Workload the pod inherits its Bayplan tags from (a pod is not taggable itself). */
+  owner?: { kind: string; name: string }
 }
 
 export interface DeploymentSummary {

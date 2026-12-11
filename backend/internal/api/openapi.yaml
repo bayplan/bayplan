@@ -13,6 +13,7 @@ tags:
 - name: Auth
 - name: Instance
 - name: Clusters
+- name: Tags
 - name: Cloud
 - name: Resources
 - name: Writes
@@ -123,6 +124,28 @@ components:
           type: string
         dryRun:
           type: boolean
+    Tag:
+      type: object
+      properties:
+        key:
+          type: string
+          description: Lowercase; letters, digits, '-', '_', '.', up to 63, with an optional DNS prefix and '/'
+        value:
+          type: string
+          description: Empty for a plain tag; letters, digits, '-', '_', '.', up to 63
+    TagList:
+      type: object
+      properties:
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Tag'
+        before:
+          type: array
+          description: Optional. The set the client started from; if the stored set differs the save is refused with 409.
+          items:
+            $ref: '#/components/schemas/Tag'
 paths:
   /api/auth/status:
     get:
@@ -1143,6 +1166,176 @@ paths:
       security:
       - cookieAuth: []
       - bearerAuth: []
+  /api/tags/search:
+    get:
+      tags:
+      - Tags
+      summary: Clusters and objects whose Bayplan tags match a selector
+      description: Any signed-in user; only the enabled clusters they can see. Tags are kept in Bayplan, not on the objects.
+        Objects are capped at 500 (truncated=true); missing=true marks an object no longer in the cache.
+      responses:
+        '200':
+          description: '{clusters:[{id,name,tags}], objects:[{clusterId,clusterName,kind,namespace,name,tags,missing}], truncated}'
+        '400':
+          description: Missing or invalid selector, or unknown kind
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: selector
+        in: query
+        required: true
+        description: Comma-separated terms that must all hold - key, key=value, key!=value or !key (e.g. env=prod,critical)
+        schema:
+          type: string
+      - name: kind
+        in: query
+        required: false
+        description: Only objects of this kind (API plural, e.g. deployments), or 'cluster' for clusters only
+        schema:
+          type: string
+  /api/tags/keys:
+    get:
+      tags:
+      - Tags
+      summary: Tag keys in use and their values
+      description: Any signed-in user; only the clusters they can see and their objects. Body {key:[values]}.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: cluster
+        in: query
+        required: false
+        description: Only this cluster (empty answer if the user cannot see it)
+        schema:
+          type: integer
+      - name: excludeNamespace
+        in: query
+        required: false
+        description: Leave out the objects of this namespace and the Namespace itself
+        schema:
+          type: string
+  /api/clusters/{id}/tags:
+    put:
+      tags:
+      - Tags
+      summary: Replace a cluster's tags
+      description: Global admin. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagList'
+      responses:
+        '200':
+          description: The normalized tags (keys lowercased, sorted)
+        '400':
+          description: Invalid tag, duplicate key or more than 20
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '404':
+          description: Cluster not found
+        '409':
+          description: The tags changed since the given 'before' set
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/clusters/{id}/object-tags:
+    get:
+      tags:
+      - Tags
+      summary: Tagged objects of a cluster
+      description: Readonly role or higher on cluster {id}. Body [{clusterId,kind,namespace,name,tags,missingSince?}];
+        namespace is empty for cluster-scoped objects.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: kind
+        in: query
+        required: false
+        description: Only this kind (API plural)
+        schema:
+          type: string
+  /api/clusters/{id}/resources/{kind}/{namespace}/{name}/tags:
+    put:
+      tags:
+      - Tags
+      summary: Replace an object's tags
+      description: Editor role or higher on cluster {id}. The object must be in the cache; every kind with a YAML view but
+        pods. "-" as namespace for cluster-scoped kinds. An empty list removes them. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagList'
+      responses:
+        '200':
+          description: The normalized tags
+        '400':
+          description: Invalid tag, or namespace that does not match the kind's scope
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '404':
+          description: Unknown or untaggable kind, or object not in the cache
+        '409':
+          description: The tags changed since the given 'before' set
+        '503':
+          description: Cluster not synced or kind unavailable (the body carries the reason)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
   /api/cloud/credentials:
     get:
       tags:

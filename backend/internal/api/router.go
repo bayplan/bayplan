@@ -233,6 +233,17 @@ func NewRouter(d Deps) http.Handler {
 	fleetHandler := &FleetHandler{DB: d.DB, Logger: d.Logger, K8s: d.K8sManager}
 	mux.Handle("GET /api/fleet/attention", requireSession(http.HandlerFunc(fleetHandler.Attention)))
 
+	// --- Tags (internal/tags): kept in the panel's database, never on the
+	// objects. Search and keys narrow to the visible clusters like the fleet;
+	// an object's tags need editor on its cluster, a cluster's need global
+	// admin like the rest of its settings.
+	tagsHandler := &TagsHandler{DB: d.DB, Logger: d.Logger, K8s: d.K8sManager}
+	mux.Handle("GET /api/tags/search", requireSession(http.HandlerFunc(tagsHandler.Search)))
+	mux.Handle("GET /api/tags/keys", requireSession(http.HandlerFunc(tagsHandler.Keys)))
+	mux.Handle("PUT /api/clusters/{id}/tags", requireAdminMutation(tagsHandler.SetClusterTags))
+	mux.Handle("GET /api/clusters/{id}/object-tags", requireClusterRead(tagsHandler.ListObjectTags))
+	mux.Handle("PUT /api/clusters/{id}/resources/{kind}/{namespace}/{name}/tags", requireClusterEditorMutation(tagsHandler.SetObjectTags))
+
 	// --- Cluster resources (read from the informer cache) ---
 	// Each route requires at least the readonly role OVER THAT specific
 	// CLUSTER (global or 'cluster'-scoped), so that a permission scoped to one
