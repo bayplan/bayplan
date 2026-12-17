@@ -248,6 +248,19 @@ the UI show the tabs. "Needs attention" (`GatewayIssue`, `RouteIssue`) only coun
 creating it. Like Flux, `GatewayIssuesKnown` keeps the notification engine from resolving those
 reasons before the informers synced after a restart.
 
+**The HTTPRoute form** (`k8s/gatewayforms.go`, `api/gatewayforms.go`, `components/HTTPRouteModal.tsx`)
+edits Gateways/listeners, hostnames, and rules (matches with path, method, headers and query
+parameters; Service backends with weights). The server builds the object, never the browser, and
+**rebuilds it on top of the current route**: `parentRefs`, `hostnames`, `rules` and `backendRefs` are
+atomic lists in the CRDs, so a server-side apply replaces each one whole and anything the form omitted
+would be deleted. Each rule carries `source`, the index of the rule it came from, and is rebuilt from
+it, keeping its filters, timeouts, retries, session persistence and name; a backend keeps its filters
+when it is still the same backend (kind, namespace, name, port); a parent or backend of another kind is
+passed through untouched. Metadata is never copied (labels and annotations stay with whoever set them),
+and an update carries the cached `resourceVersion`, so a change made by someone else meanwhile fails
+with a 409 instead of being overwritten. The write goes through the same path as "apply YAML" (Flux
+guard, impersonated server-side apply, dry run with "Check", audit as `httproute.create`/`update`).
+
 RBAC follows the roles the Gateway API itself defines: routes belong to the application team
 (editors may create and patch them, like an Ingress), Gateways and GatewayClasses are infrastructure
 (admins only). The agent's RBAC ceiling (`cmd/agent/rbac.go`) carries the same group.

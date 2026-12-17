@@ -281,6 +281,9 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("GET /api/clusters/{id}/gateways", requireClusterRead(resourceHandler.Gateways))
 	mux.Handle("GET /api/clusters/{id}/httproutes", requireClusterRead(resourceHandler.HTTPRoutes))
 	mux.Handle("GET /api/clusters/{id}/grpcroutes", requireClusterRead(resourceHandler.GRPCRoutes))
+	// HTTPRoute form (k8s/gatewayforms.go): editors write routes, like an Ingress.
+	mux.Handle("GET /api/clusters/{id}/httproutes/{namespace}/{name}/form", requireClusterRead(resourceHandler.HTTPRouteForm))
+	mux.Handle("POST /api/clusters/{id}/httproutes/form", requireClusterEditorMutation(resourceHandler.ApplyHTTPRouteForm))
 	mux.Handle("GET /api/clusters/{id}/networkpolicies", requireClusterRead(resourceHandler.NetworkPolicies))
 	mux.Handle("GET /api/clusters/{id}/persistentvolumeclaims", requireClusterRead(resourceHandler.PVCs))
 	mux.Handle("GET /api/clusters/{id}/persistentvolumes", requireClusterRead(resourceHandler.PVs))
