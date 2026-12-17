@@ -6,6 +6,13 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The YAML editor for new resources opens as a wide centered window (85% of the height, growing
+  with the screen) instead of a side panel, keeps the fullscreen toggle, and starts from a
+  template for the tab's kind (Deployment, Service, HTTPRoute, Gateway…), with a selector to
+  switch templates.
+
 ## [0.3.0] - 2026-12-11
 
 ### Upgrading

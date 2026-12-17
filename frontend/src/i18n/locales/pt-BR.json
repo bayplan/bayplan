@@ -914,7 +914,11 @@
       "created": "criar",
       "configured": "modificar",
       "pendingCrd": "aguardando CRD"
-    }
+    },
+    "template": "Modelo",
+    "templateReplace": "Substituir o YAML pelo modelo?",
+    "templateReplaceHint": "Suas alterações no editor serão perdidas.",
+    "templateReplaceConfirm": "Substituir"
   },
   "table": {
     "range": "{{from}}–{{to}} de {{total}}",

@@ -914,7 +914,11 @@
       "created": "作成",
       "configured": "変更",
       "pendingCrd": "CRD 待ち"
-    }
+    },
+    "template": "テンプレート",
+    "templateReplace": "YAML をテンプレートで置き換えますか？",
+    "templateReplaceHint": "エディターでの変更は失われます。",
+    "templateReplaceConfirm": "置き換える"
   },
   "table": {
     "range": "{{total}} 件中 {{from}}–{{to}}",

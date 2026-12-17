@@ -395,6 +395,7 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
           clusterId={clusterId}
           namespace={yamlTarget.namespace}
           defaultNamespace={namespaces.length === 1 ? namespaces[0] : undefined}
+          templateKind={kind}
           canWrite={canWrite}
           onClose={() => setYamlTarget(null)}
           onApplied={() => void queryClient.invalidateQueries({ queryKey: [kind, clusterId] })}
