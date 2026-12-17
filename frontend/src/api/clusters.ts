@@ -15,6 +15,8 @@ export interface ClusterStatus {
   lastCheckedAt?: string
   /** The cluster serves Flux's CRDs: the Flux view exists and writes to what it manages are guarded. */
   flux?: boolean
+  /** The cluster serves the Gateway API v1 CRDs: its tabs are shown. */
+  gatewayAPI?: boolean
 }
 
 export type ClusterAuthType = 'token' | 'clientCert' | 'agent' | 'cloud' | 'incluster'

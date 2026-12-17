@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -15,23 +14,16 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
-	"k8s.io/client-go/dynamic/dynamicinformer"
-	"k8s.io/client-go/tools/cache"
 )
 
 // The Flux view: Kustomizations, sources and HelmReleases of a cluster, read
 // from dynamic informers like any other secondary type. They are CRDs, so the
 // typed factory cannot serve them, and they may not exist at all: discovery
-// decides at connection time (and again every fluxDiscoveryInterval until it
-// finds them) whether the informers are started. A cluster without Flux never
-// lists or watches a resource it does not serve, so it never accumulates 404
-// errors and the UI simply does not show the view.
-
-// fluxDiscoveryInterval is how often a cluster is checked again for Flux:
-// installing or removing Flux by hand must show up without reconnecting.
-const fluxDiscoveryInterval = 5 * time.Minute
+// decides at connection time (and again every crdDiscoveryInterval until it
+// finds them) whether the informers are started (see crdwatch.go). A cluster
+// without Flux never lists or watches a resource it does not serve, so it
+// never accumulates 404 errors and the UI simply does not show the view.
 
 // Flux reconcile/suspend annotation and field, as the flux CLI writes them.
 const fluxReconcileAnnotation = "reconcile.fluxcd.io/requestedAt"
@@ -63,153 +55,32 @@ func fluxKindFor(resource string) (fluxKind, bool) {
 	return fluxKind{}, false
 }
 
-// fluxState is set once Flux is detected; nil means "this cluster has no Flux
-// (yet)". It is published through clusterConn.flux (an atomic pointer) because
-// detection happens in the background after Connect returned.
-type fluxState struct {
-	gvrs      map[string]schema.GroupVersionResource
-	informers map[string]cache.SharedIndexInformer
-	// stop ends these informers alone: Flux can be uninstalled (or upgraded
-	// with new kinds) while the connection stays up.
-	stop chan struct{}
-
-	errMu  sync.RWMutex
-	errors map[string]string
-}
-
-func (s *fluxState) kindError(resource string) string {
-	s.errMu.RLock()
-	defer s.errMu.RUnlock()
-	return s.errors[resource]
-}
-
-// DiscoveredGroupVersion is one group/version as discovery serves it, with its
-// top-level resources (no subresources).
-type DiscoveredGroupVersion struct {
-	GroupVersion string
-	Resources    []string
-}
-
-// pickFluxGVRs chooses, for every Flux kind, the first group/version of the
-// list that serves it. The caller passes each group's preferred version first,
-// so on Flux 2.7 an OCIRepository is read as v1 and on an older Flux, where it
-// only exists in v1beta2, it is still found. Pure (fluxview_test.go).
-func pickFluxGVRs(gvs []DiscoveredGroupVersion) map[string]schema.GroupVersionResource {
-	out := map[string]schema.GroupVersionResource{}
+// fluxResources is fluxKinds as discovery looks them up.
+func fluxResources() []crdResource {
+	out := make([]crdResource, 0, len(fluxKinds))
 	for _, k := range fluxKinds {
-		for _, gv := range gvs {
-			parsed, err := schema.ParseGroupVersion(gv.GroupVersion)
-			if err != nil || parsed.Group != k.Group {
-				continue
-			}
-			found := false
-			for _, r := range gv.Resources {
-				if r == k.Resource {
-					found = true
-					break
-				}
-			}
-			if found {
-				out[k.Resource] = parsed.WithResource(k.Resource)
-				break
-			}
-		}
+		out = append(out, crdResource{Group: k.Group, Resource: k.Resource})
 	}
 	return out
 }
 
-// discoverFlux asks the cluster which Flux types it serves, with the technical
-// SA (discovery is allowed to every authenticated identity).
-func discoverFlux(conn *clusterConn) (map[string]schema.GroupVersionResource, error) {
-	cfg := conn.restConfig
-	disc, err := discovery.NewDiscoveryClientForConfig(boundedConfig(&cfg))
-	if err != nil {
-		return nil, err
-	}
-	groups, err := disc.ServerGroups()
-	if err != nil {
-		return nil, err
-	}
-	wanted := map[string]bool{}
-	for _, k := range fluxKinds {
-		wanted[k.Group] = true
-	}
-	var gvs []DiscoveredGroupVersion
-	for _, g := range groups.Groups {
-		if !wanted[g.Name] {
-			continue
-		}
-		versions := []string{g.PreferredVersion.GroupVersion}
-		for _, v := range g.Versions {
-			if v.GroupVersion != g.PreferredVersion.GroupVersion {
-				versions = append(versions, v.GroupVersion)
-			}
-		}
-		for _, gv := range versions {
-			list, err := disc.ServerResourcesForGroupVersion(gv)
-			if err != nil {
-				continue // a broken aggregated version must not hide the others
-			}
-			d := DiscoveredGroupVersion{GroupVersion: gv}
-			for _, r := range list.APIResources {
-				if !strings.Contains(r.Name, "/") {
-					d.Resources = append(d.Resources, r.Name)
-				}
-			}
-			gvs = append(gvs, d)
-		}
-	}
-	return pickFluxGVRs(gvs), nil
+// fluxState is set once Flux is detected; nil means "this cluster has no Flux
+// (yet)". It is published through clusterConn.flux (an atomic pointer) because
+// detection happens in the background after Connect returned.
+type fluxState = crdState
+
+// pickFluxGVRs chooses, for every Flux kind, the first group/version of the
+// list that serves it: on Flux 2.7 an OCIRepository is read as v1 and on an
+// older Flux, where it only exists in v1beta2, it is still found. Pure
+// (fluxview_test.go).
+func pickFluxGVRs(gvs []DiscoveredGroupVersion) map[string]schema.GroupVersionResource {
+	return pickGVRs(fluxResources(), gvs)
 }
 
-// fluxLoop keeps the Flux informers in step with what the cluster serves:
-// it starts them when discovery finds Flux, restarts them when the set of
-// kinds changes (an upgrade) and stops them when Flux is gone (an uninstall).
-// It checks every fluxDiscoveryInterval, or at once when kicked (KickFlux,
-// after Bayplan installs or removes Flux). It ends with the connection.
+// fluxLoop keeps the Flux informers in step with what the cluster serves (see
+// crdLoop). Kicked by KickFlux after Bayplan installs or removes Flux.
 func (m *Manager) fluxLoop(conn *clusterConn) {
-	defer func() {
-		if st := conn.flux.Swap(nil); st != nil {
-			close(st.stop)
-		}
-	}()
-	check := func() {
-		gvrs, err := discoverFlux(conn)
-		if err != nil {
-			m.logger.Debug("k8s: flux discovery failed", "cluster", conn.displayName, "error", err)
-			return
-		}
-		defer conn.fluxChecked.Store(true)
-		cur := conn.flux.Load()
-		if cur != nil && sameGVRs(cur.gvrs, gvrs) {
-			return
-		}
-		if cur != nil {
-			conn.flux.Store(nil)
-			close(cur.stop)
-		}
-		if len(gvrs) == 0 {
-			if cur != nil {
-				m.logger.Info("k8s: flux removed", "cluster", conn.displayName)
-			}
-			return
-		}
-		m.startFluxInformers(conn, gvrs)
-		m.logger.Info("k8s: flux detected", "cluster", conn.displayName, "kinds", len(gvrs))
-	}
-	check()
-	ticker := time.NewTicker(fluxDiscoveryInterval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-conn.stopCh:
-			return
-		case <-ticker.C:
-			check()
-		case <-conn.fluxKick:
-			check()
-		}
-	}
+	m.crdLoop(conn, crdWatch{name: "flux", wanted: fluxResources(), state: &conn.flux, checked: &conn.fluxChecked, kick: conn.fluxKick})
 }
 
 // KickFlux asks the cluster's Flux discovery to run now instead of at the
@@ -225,50 +96,6 @@ func (m *Manager) KickFlux(id int64) {
 	}
 }
 
-func sameGVRs(a, b map[string]schema.GroupVersionResource) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
-func (m *Manager) startFluxInformers(conn *clusterConn, gvrs map[string]schema.GroupVersionResource) {
-	// The base config without Timeout: these clients watch.
-	cfg := conn.restConfig
-	dyn, err := dynamic.NewForConfig(&cfg)
-	if err != nil {
-		m.logger.Error("k8s: failed to create the flux dynamic client", "cluster", conn.displayName, "error", err)
-		return
-	}
-	factory := dynamicinformer.NewDynamicSharedInformerFactory(dyn, resyncPeriod)
-	st := &fluxState{gvrs: gvrs, informers: map[string]cache.SharedIndexInformer{}, errors: map[string]string{}, stop: make(chan struct{})}
-	for res, gvr := range gvrs {
-		res := res
-		inf := factory.ForResource(gvr).Informer()
-		// managedFields are most of an object's size and nothing here reads
-		// them; dropping them before they reach the cache keeps it small.
-		_ = inf.SetTransform(func(obj any) (any, error) {
-			if u, ok := obj.(*unstructured.Unstructured); ok {
-				u.SetManagedFields(nil)
-			}
-			return obj, nil
-		})
-		_ = inf.SetWatchErrorHandler(func(_ *cache.Reflector, err error) {
-			st.errMu.Lock()
-			st.errors[res] = describeAPIError(err)
-			st.errMu.Unlock()
-		})
-		st.informers[res] = inf
-	}
-	conn.flux.Store(st)
-	factory.Start(st.stop)
-}
-
 // FluxIssuesKnown says whether the Flux problems of a cluster can be trusted:
 // the first discovery answered and, where Flux runs, its informers synced.
 // Right after a restart they cannot, and the notification engine must not take
@@ -279,15 +106,7 @@ func (m *Manager) FluxIssuesKnown(id int64) bool {
 		return false
 	}
 	st := conn.flux.Load()
-	if st == nil {
-		return true
-	}
-	for _, inf := range st.informers {
-		if !inf.HasSynced() {
-			return false
-		}
-	}
-	return true
+	return st == nil || st.synced()
 }
 
 // FluxInstalled says whether Flux was detected in the cluster. It drives the

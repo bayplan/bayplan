@@ -148,7 +148,11 @@
       "horizontalpodautoscalers": "HPAs",
       "resourcequotas": "Quotas",
       "limitranges": "LimitRanges",
-      "costs": "Kosten"
+      "costs": "Kosten",
+      "gatewayclasses": "Gateway-Klassen",
+      "gateways": "Gateways",
+      "httproutes": "HTTP-Routen",
+      "grpcroutes": "gRPC-Routen"
     },
     "events": {
       "allTypes": "Alle Typen",
@@ -510,7 +514,10 @@
       "PIDPressure": "PID-Druck",
       "NetworkUnavailable": "Netzwerk nicht verfügbar",
       "FluxNotReady": "Flux-Objekt fehlerhaft",
-      "GitOpsSyncFailed": "GitOps-Synchronisation fehlgeschlagen"
+      "GitOpsSyncFailed": "GitOps-Synchronisation fehlgeschlagen",
+      "GatewayNotProgrammed": "Gateway nicht programmiert",
+      "RouteNotAccepted": "Route nicht akzeptiert",
+      "RouteRefsNotResolved": "Routenreferenzen nicht aufgelöst"
     },
     "usageTitle": "Tatsächliche Nutzung",
     "usageHint": "metrics-server, alle 30 s aktualisiert",
@@ -1352,7 +1359,7 @@
   },
   "topology": {
     "title": "Topologie",
-    "hint": "Wie die Objekte zusammenhängen: Ingress → Service → Workload → Pods → Volumes. Konfigurierte Beziehungen, kein beobachteter Datenverkehr.",
+    "hint": "Wie die Objekte zusammenhängen: Gateway → Ingress/HTTPRoute → Service → Workload → Pods → Volumes. Konfigurierte Beziehungen, kein beobachteter Datenverkehr.",
     "live": "Live · alle 5 s",
     "stale": "Keine Aktualisierung",
     "error": "Die Topologie konnte nicht geladen werden",
@@ -1391,7 +1398,8 @@
       "EndpointsNotReady": "Einige Endpoints nicht bereit",
       "BackendNotFound": "Backend-Service nicht gefunden",
       "ClaimPending": "Claim ausstehend",
-      "ClaimLost": "Volume verloren"
+      "ClaimLost": "Volume verloren",
+      "RefNotPermitted": "Backend in anderem Namespace ohne ReferenceGrant"
     }
   },
   "explain": {
@@ -1667,5 +1675,20 @@
     "failed": "Verbindung fehlgeschlagen",
     "smtpTo": "Test-E-Mail senden an",
     "smtpToHint": "Leer = deine eigene Adresse. Beim Testen wird nichts gespeichert."
+  },
+  "gatewayapi": {
+    "accepted": "Akzeptiert",
+    "programmed": "Programmiert",
+    "resolvedRefs": "Referenzen",
+    "noParent": "Kein Gateway",
+    "columns": {
+      "controller": "Controller",
+      "description": "Beschreibung",
+      "listeners": "Listener",
+      "routes": "Routen",
+      "gateways": "Gateways",
+      "rules": "Regeln",
+      "hostnames": "Hosts"
+    }
   }
 }

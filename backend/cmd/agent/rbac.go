@@ -185,6 +185,13 @@ var (
 		"source.toolkit.fluxcd.io/ocirepositories":   {"get", "list", "watch", "patch"},
 		"source.toolkit.fluxcd.io/helmrepositories":  {"get", "list", "watch", "patch"},
 		"helm.toolkit.fluxcd.io/helmreleases":        {"get", "list", "watch", "patch"},
+		// Gateway API: read for the tabs and the topology, written by the
+		// editors (routes) and admins groups like any other applied object.
+		"gateway.networking.k8s.io/gatewayclasses":  rwVerbs,
+		"gateway.networking.k8s.io/gateways":        rwVerbs,
+		"gateway.networking.k8s.io/httproutes":      rwVerbs,
+		"gateway.networking.k8s.io/grpcroutes":      rwVerbs,
+		"gateway.networking.k8s.io/referencegrants": rwVerbs,
 	}
 )
 
