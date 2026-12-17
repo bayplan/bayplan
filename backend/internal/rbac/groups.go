@@ -69,23 +69,24 @@ func ReduceSSOGrants(rows []MappingRow) []SSOGrant {
 	return out
 }
 
-// GrantsFromGroups resolves, from the user's identity provider group IDs
-// (token claim or Microsoft Graph fallback), the assignments their
+// GrantsFromGroups resolves, from the user's group IDs at one identity source
+// (provider "oidc": token claim or Microsoft Graph fallback; "ldap":
+// normalized group DNs), the assignments their
 // group_role_mappings give them: global and per-cluster. An empty result is
 // not an error here: the login decides, after syncing, whether a manual
 // assignment remains. Mappings to a cluster that no longer exists are skipped
 // (scope_ref is TEXT, not an FK, see ClusterHandler.Delete).
-func GrantsFromGroups(ctx context.Context, pool *pgxpool.Pool, groupIDs []string) ([]SSOGrant, error) {
+func GrantsFromGroups(ctx context.Context, pool *pgxpool.Pool, provider string, groupIDs []string) ([]SSOGrant, error) {
 	if len(groupIDs) == 0 {
 		return nil, nil
 	}
 	rows, err := pool.Query(ctx,
 		`SELECT gm.role, gm.scope_type, COALESCE(gm.scope_ref, '')
 		 FROM group_role_mappings gm
-		 WHERE gm.ad_group_id = ANY($1)
+		 WHERE gm.provider = $2 AND gm.ad_group_id = ANY($1)
 		   AND (gm.scope_type = 'global'
 		        OR (gm.scope_type = 'cluster' AND EXISTS (SELECT 1 FROM clusters c WHERE c.id::text = gm.scope_ref)))`,
-		groupIDs,
+		groupIDs, provider,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("rbac: failed querying group_role_mappings: %w", err)

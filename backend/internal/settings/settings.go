@@ -30,8 +30,10 @@ import (
 const (
 	KeyServer = "server"
 	KeyOIDC   = "auth.oidc"
-	KeySMTP   = "smtp"
-	KeyCosts  = "costs"
+	// KeyLDAP is the LDAP directory login (internal/ldap).
+	KeyLDAP  = "auth.ldap"
+	KeySMTP  = "smtp"
+	KeyCosts = "costs"
 	// KeyServerBackup is the schedule of the backups of Bayplan's own
 	// database (internal/backup/server.go).
 	KeyServerBackup = "serverBackup"

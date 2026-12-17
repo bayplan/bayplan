@@ -33,6 +33,39 @@ export interface OIDCSettingsPayload extends Omit<OIDCSettings, 'clientSecretSet
   clientSecret?: string
 }
 
+/**
+ * LDAP directory login. The bind password never comes back, only whether it
+ * is set; send `bindPassword` to change it, omit it to keep the stored one.
+ */
+export interface LDAPSettings {
+  enabled: boolean
+  displayName: string
+  url: string
+  startTLS: boolean
+  caCert: string
+  insecureSkipVerify: boolean
+  allowPlaintext: boolean
+  bindDN: string
+  bindPasswordSet: boolean
+  userBaseDN: string
+  userFilter: string
+  usernameAttr: string
+  displayNameAttr: string
+  emailAttr: string
+  uidAttr: string
+  groupMode: 'memberOf' | 'search'
+  groupBaseDN: string
+  groupFilter: string
+  nestedGroups: boolean
+  /** Enabled and loaded correctly; lastError says why not. */
+  active: boolean
+  lastError?: string
+}
+
+export interface LDAPSettingsPayload extends Omit<LDAPSettings, 'bindPasswordSet' | 'active' | 'lastError'> {
+  bindPassword?: string
+}
+
 /** Outgoing mail server for the email notification channels. The password never comes back. */
 export interface SMTPSettings {
   host: string
@@ -84,6 +117,7 @@ export interface GitOpsSettings extends GitOpsScope {
 export interface AllSettings {
   server: ServerSettings
   oidc?: OIDCSettings
+  ldap?: LDAPSettings
   smtp: SMTPSettings
   costs: CostSettings
   ai: AISettings
@@ -105,6 +139,15 @@ export function getSettings() {
 
 export function updateServer(payload: ServerSettings) {
   return api.put<ServerSettings>('/settings/server', payload).then((r) => r.data)
+}
+
+export function updateLDAP(payload: LDAPSettingsPayload) {
+  return api.put<LDAPSettings>('/settings/auth.ldap', payload, { timeout: 25_000 }).then((r) => r.data)
+}
+
+/** Service account bind and, with testUser, that user's DN and groups (nothing is saved). */
+export function testLDAP(payload: LDAPSettingsPayload, testUser: string) {
+  return api.post<ConnTestResult>('/settings/ldap/test', { ...payload, testUser }, { timeout: 30_000 }).then((r) => r.data)
 }
 
 export function updateOIDC(payload: OIDCSettingsPayload) {

@@ -16,7 +16,10 @@
     "errorNoRole": "アカウントにロールが割り当てられていません。管理者に連絡してください。",
     "errorDisabled": "アカウントは無効化されています。管理者に連絡してください。",
     "errorUsernameConflict": "同じ名前のユーザー（ローカルまたは別の SSO アカウント）がすでに存在します。管理者に連絡してください。",
-    "errorInvalidUsername": "ID プロバイダーから無効なユーザー名（空、長すぎる、または制御文字を含む）が送信されました。管理者に連絡してください。"
+    "errorInvalidUsername": "ID プロバイダーから無効なユーザー名（空、長すぎる、または制御文字を含む）が送信されました。管理者に連絡してください。",
+    "ldapHint": "ローカルまたは{{directory}}のユーザー名",
+    "ldapDefaultName": "ディレクトリ",
+    "errorDirectory": "ユーザーディレクトリが応答しません。数分後に再試行するか、管理者に連絡してください。"
   },
   "setup": {
     "title": "初期セットアップ",
@@ -671,7 +674,7 @@
   "groupMappings": {
     "navTitle": "SSO グループ",
     "title": "SSO グループのマッピング",
-    "subtitle": "ID プロバイダー（OIDC）のグループへの所属をアプリケーションのロールに変換します。SSO サインインにおける権限の唯一の由来です。",
+    "subtitle": "ID プロバイダー (OIDC) のグループまたは LDAP ディレクトリのグループへの所属を、アプリケーションのロールに変換します。SSO およびディレクトリによるサインインの唯一の権限ソースです。",
     "noMappingsWarning": "SSO は設定されていますがマッピングがありません：手動のロール割り当てがないユーザーの SSO サインインは、ID プロバイダーが認証情報を受け入れても、すべて「no_role_mapped」で失敗します。",
     "empty": "グループのマッピングはありません",
     "addTitle": "マッピングを追加",
@@ -683,7 +686,12 @@
     "confirmDelete": "グループ {{group}} とロール「{{role}}」のマッピングを削除しますか？これだけに依存しているユーザーは次回のサインインでアクセスを失います。",
     "createError": "マッピングを作成できませんでした",
     "deleteError": "マッピングを削除できませんでした",
-    "orphanCluster": "存在しないクラスター（{{ref}}）"
+    "orphanCluster": "存在しないクラスター（{{ref}}）",
+    "provider": "ソース",
+    "providerOidc": "OIDC プロバイダー",
+    "providerLdap": "LDAP ディレクトリ",
+    "ldapGroupDN": "グループ DN",
+    "ldapGroupDNHint": "ディレクトリグループの完全な識別名。例: cn=ops,ou=groups,dc=example,dc=com。大文字小文字や空白は区別されません。設定の「接続テスト」でユーザーのグループを確認できます。"
   },
   "settings": {
     "title": "設定",
@@ -769,7 +777,7 @@
     "nav": {
       "general": "一般",
       "agents": "エージェント",
-      "auth": "シングルサインオン",
+      "auth": "サインイン",
       "smtp": "メール（SMTP）",
       "ai": "AI",
       "costs": "コスト",
@@ -809,6 +817,47 @@
         "admins": "管理者は確認後、任意の Flux オブジェクトへの変更を強制できます。監査され、Flux は次回のリコンシリエーションで元に戻します。",
         "nobody": "管理者を含め誰も、Flux が適用するものへの変更を強制できません。Git で変更するか、先に Flux ビューで Flux オブジェクトを一時停止してください。kubectl シェルは対象外です。"
       }
+    },
+    "ldap": {
+      "title": "ディレクトリサインイン (LDAP)",
+      "hint": "Active Directory、OpenLDAP、FreeIPA など。ディレクトリユーザーはローカルユーザーと同じフォームでサインインし、ロールは「SSO グループ」のグループから決まります。ローカルアカウントが常に優先されます。",
+      "enabled": "このディレクトリでのサインインを有効にする",
+      "enabledHint": "保存時に、ディレクトリが応答し、サービスアカウントでバインドできることを確認します。",
+      "displayName": "名前",
+      "displayNameHint": "サインイン画面に表示されます。",
+      "url": "サーバー URL",
+      "startTLS": "StartTLS を使用 (ldap:// URL)",
+      "bindDN": "サービスアカウントの DN",
+      "bindDNHint": "ユーザーとそのグループを検索する読み取り専用アカウント。空欄 = 匿名検索。",
+      "bindPassword": "サービスアカウントのパスワード",
+      "userBaseDN": "ユーザーのベース DN",
+      "userFilter": "ユーザーフィルター",
+      "userFilterHint": "{username} はユーザーの入力値をエスケープして置き換えます。",
+      "advanced": "属性・グループ・TLS",
+      "usernameAttr": "ユーザー名の属性",
+      "uidAttr": "一意 ID の属性",
+      "uidAttrHint": "ユーザー名を変更しても変わらない属性: AD では objectGUID、OpenLDAP では entryUUID、FreeIPA では ipaUniqueID。",
+      "displayNameAttr": "表示名の属性",
+      "emailAttr": "メールの属性",
+      "groupMode": "グループの取得方法",
+      "groupModeMemberOf": "ユーザーの memberOf 属性",
+      "groupModeSearch": "フィルターでグループを検索",
+      "groupBaseDN": "グループのベース DN",
+      "groupBaseDNHint": "グループを検索する場所。空欄 = ユーザーのベース DN。",
+      "groupFilter": "グループフィルター",
+      "groupFilterHint": "{dn} はユーザーの DN、{username} はユーザー名で、どちらもエスケープされます。例: (member={dn}) または (memberUid={username})。",
+      "nestedGroups": "ネストされたグループを含める (Active Directory)",
+      "nestedGroupsHint": "他のグループを介して所属するグループ。グループのベース DN を使用します。",
+      "caCert": "CA 証明書 (PEM)",
+      "caCertHint": "ディレクトリの証明書がプライベート CA で署名されている場合のみ。",
+      "insecure": "サーバー証明書を検証しない (検証環境のみ)",
+      "allowPlaintext": "StartTLS なしの ldap:// を許可",
+      "allowPlaintextHint": "パスワードが平文で送信されます。検証環境または同一ホスト上のディレクトリのみに使用してください。",
+      "insecureWarning": "この設定ではパスワードまたはサーバーの身元が保護されません。本番環境では使用しないでください。",
+      "testUser": "テストユーザー (任意)",
+      "testUserHint": "「接続テスト」でこのユーザーを検索し、パスワードなしでグループを一覧表示します。",
+      "validating": "ディレクトリを確認しています…",
+      "inactive": "ディレクトリサインインは有効ですが動作していません: {{error}}"
     }
   },
   "audit": {
@@ -1621,7 +1670,8 @@
     "shortcutPalette": "検索 (クラスター、リソース、ページ)",
     "shortcutNavigate": "検索内で移動して開く",
     "shortcutClose": "ダイアログやメニューを閉じる",
-    "shortcutTags": "検索でタグ検索 (例: #env=prod)"
+    "shortcutTags": "検索でタグ検索 (例: #env=prod)",
+    "sourceLdap": "ディレクトリアカウント (LDAP)"
   },
   "tags": {
     "title": "タグ",

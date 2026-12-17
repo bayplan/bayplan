@@ -16,7 +16,10 @@
     "errorNoRole": "你的账户尚未分配角色，请联系管理员。",
     "errorDisabled": "你的账户已被禁用，请联系管理员。",
     "errorUsernameConflict": "已存在同名用户（本地用户或其他 SSO 账户），请联系管理员。",
-    "errorInvalidUsername": "身份提供商发送的用户名无效（为空、过长或包含控制字符），请联系管理员。"
+    "errorInvalidUsername": "身份提供商发送的用户名无效（为空、过长或包含控制字符），请联系管理员。",
+    "ldapHint": "本地或{{directory}}用户名",
+    "ldapDefaultName": "目录",
+    "errorDirectory": "用户目录没有响应。请几分钟后重试或联系管理员。"
   },
   "setup": {
     "title": "初始设置",
@@ -671,7 +674,7 @@
   "groupMappings": {
     "navTitle": "SSO 组",
     "title": "SSO 组映射",
-    "subtitle": "将身份提供商（OIDC）组的成员身份转换为应用角色。这是 SSO 登录唯一的权限来源。",
+    "subtitle": "将身份提供商 (OIDC) 组或 LDAP 目录组的成员身份转换为应用角色。这是 SSO 和目录登录的唯一权限来源。",
     "noMappingsWarning": "已配置 SSO 但没有任何映射：没有手动角色分配的用户进行 SSO 登录时都会以“no_role_mapped”失败，即使身份提供商接受了其凭据。",
     "empty": "没有组映射",
     "addTitle": "添加映射",
@@ -683,7 +686,12 @@
     "confirmDelete": "删除组 {{group}} 与角色“{{role}}”的映射？仅依赖该映射的用户下次登录时将失去访问权限。",
     "createError": "无法创建映射",
     "deleteError": "无法删除映射",
-    "orphanCluster": "集群不存在（{{ref}}）"
+    "orphanCluster": "集群不存在（{{ref}}）",
+    "provider": "来源",
+    "providerOidc": "OIDC 提供商",
+    "providerLdap": "LDAP 目录",
+    "ldapGroupDN": "组 DN",
+    "ldapGroupDNHint": "目录组的完整可分辨名称，例如 cn=ops,ou=groups,dc=example,dc=com。不区分大小写和空格。设置中的“测试连接”会列出用户的组。"
   },
   "settings": {
     "title": "设置",
@@ -769,7 +777,7 @@
     "nav": {
       "general": "常规",
       "agents": "Agent",
-      "auth": "单点登录",
+      "auth": "登录",
       "smtp": "邮件（SMTP）",
       "ai": "AI",
       "costs": "成本",
@@ -809,6 +817,47 @@
         "admins": "管理员确认后可强制更改任何 Flux 对象；操作会被审计，Flux 会在下次协调时还原。",
         "nobody": "任何人（包括管理员）都不能强制更改 Flux 应用的对象：请在 Git 中修改，或先在 Flux 视图中暂停该 Flux 对象。不涵盖 kubectl shell。"
       }
+    },
+    "ldap": {
+      "title": "目录登录 (LDAP)",
+      "hint": "Active Directory、OpenLDAP、FreeIPA 等。目录用户使用与本地用户相同的表单登录；角色来自其在“SSO 组”中的组。本地账户始终优先。",
+      "enabled": "启用此目录登录",
+      "enabledHint": "保存时会检查目录是否响应以及服务账户能否绑定。",
+      "displayName": "名称",
+      "displayNameHint": "显示在登录页面上。",
+      "url": "服务器 URL",
+      "startTLS": "使用 StartTLS（ldap:// URL）",
+      "bindDN": "服务账户 DN",
+      "bindDNHint": "用于查找用户及其组的只读账户。留空 = 匿名搜索。",
+      "bindPassword": "服务账户密码",
+      "userBaseDN": "用户基础 DN",
+      "userFilter": "用户过滤器",
+      "userFilterHint": "{username} 会被替换为用户输入的内容（已转义）。",
+      "advanced": "属性、组和 TLS",
+      "usernameAttr": "用户名属性",
+      "uidAttr": "唯一 ID 属性",
+      "uidAttrHint": "用户重命名时不能改变：AD 中为 objectGUID，OpenLDAP 中为 entryUUID，FreeIPA 中为 ipaUniqueID。",
+      "displayNameAttr": "显示名称属性",
+      "emailAttr": "邮箱属性",
+      "groupMode": "读取组的方式",
+      "groupModeMemberOf": "用户的 memberOf 属性",
+      "groupModeSearch": "使用过滤器搜索组",
+      "groupBaseDN": "组基础 DN",
+      "groupBaseDNHint": "搜索组的位置。留空 = 用户基础 DN。",
+      "groupFilter": "组过滤器",
+      "groupFilterHint": "{dn} 是用户的 DN，{username} 是用户名，二者均已转义。例如 (member={dn}) 或 (memberUid={username})。",
+      "nestedGroups": "包括嵌套组（Active Directory）",
+      "nestedGroupsHint": "用户通过其他组所属的组。使用组基础 DN。",
+      "caCert": "CA 证书 (PEM)",
+      "caCertHint": "仅当目录证书由私有 CA 签发时填写。",
+      "insecure": "不验证服务器证书（仅限实验环境）",
+      "allowPlaintext": "允许不使用 StartTLS 的 ldap://",
+      "allowPlaintextHint": "密码将以明文传输。仅用于实验环境或同一主机上的目录。",
+      "insecureWarning": "此设置下密码或服务器身份不受保护。请勿在生产环境中使用。",
+      "testUser": "测试用户（可选）",
+      "testUserHint": "“测试连接”会查找此用户并列出其组，无需其密码。",
+      "validating": "正在检查目录…",
+      "inactive": "目录登录已启用但无法工作：{{error}}"
     }
   },
   "audit": {
@@ -1621,7 +1670,8 @@
     "shortcutPalette": "搜索(集群、资源、页面)",
     "shortcutNavigate": "在搜索中移动并打开",
     "shortcutClose": "关闭对话框或菜单",
-    "shortcutTags": "在搜索中按标签搜索(例如 #env=prod)"
+    "shortcutTags": "在搜索中按标签搜索(例如 #env=prod)",
+    "sourceLdap": "目录账户 (LDAP)"
   },
   "tags": {
     "title": "标签",

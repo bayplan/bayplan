@@ -7,7 +7,7 @@ export interface CurrentUser {
   username: string
   displayName?: string
   email?: string
-  /** 'local' or 'oidc': SSO users cannot edit their profile here. */
+  /** 'local', 'oidc' or 'ldap': OIDC and LDAP users cannot edit their profile here. */
   source: string
   role: 'admin' | 'editor' | 'readonly' | ''
   mustChangePassword: boolean

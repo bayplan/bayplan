@@ -94,7 +94,7 @@ export function UserMenu() {
             <p className="truncate text-sm font-medium">{user.displayName || user.username}</p>
             <p className="mt-1 flex flex-wrap items-center gap-1.5">
               <Badge>{roleLabel}</Badge>
-              <span className="text-xs text-fg-muted">{user.source === 'local' ? t('userMenu.sourceLocal') : t('userMenu.sourceSso')}</span>
+              <span className="text-xs text-fg-muted">{user.source === 'local' ? t('userMenu.sourceLocal') : user.source === 'ldap' ? t('userMenu.sourceLdap') : t('userMenu.sourceSso')}</span>
             </p>
           </div>
           <MenuSeparator />

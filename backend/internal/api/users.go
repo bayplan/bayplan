@@ -429,11 +429,15 @@ func (h *UsersHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// An 'oidc' user is re-created on their own at their next SSO login
-	// (upsertSSOUser), so deleting them here would be smoke: to cut off their
-	// access you have to remove the group mapping or disable them.
-	if source != "local" {
-		h.auditUserDenied(r, "user.delete", userID, username, "not_local")
-		http.Error(w, "only local users can be deleted; disable the user instead", http.StatusConflict)
+	// (upsertExternalUser), so deleting them here would be smoke: to cut off their
+	// access you have to remove the group mapping or disable them. An 'ldap'
+	// user may be deleted, and that is the way out of a username_conflict
+	// after the directory entry was re-created (a restored or rebuilt
+	// directory hands out new entryUUIDs/objectGUIDs): the stale row holds
+	// the name, and the next login creates the user again with the new id.
+	if source == "oidc" {
+		h.auditUserDenied(r, "user.delete", userID, username, "oidc_user")
+		http.Error(w, "OIDC users are re-created at their next sign-in and cannot be deleted; disable the user instead", http.StatusConflict)
 		return
 	}
 

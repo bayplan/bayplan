@@ -14,14 +14,15 @@ requires to be kept are reproduced at the end. This file is regenerated with `ma
 | Alpine Linux base image | MIT (apk-tools) and the license of each package | https://alpinelinux.org |
 | Inter font (`@fontsource-variable/inter`) | SIL Open Font License 1.1 | https://github.com/rsms/inter |
 
-## Go modules (157, linked into `bayplan` and `bayplan-agent`)
+## Go modules (160, linked into `bayplan` and `bayplan-agent`)
 
-Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-2.0: 1, ISC: 2, MIT: 48, MPL-2.0: 2.
+Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-2.0: 1, ISC: 2, MIT: 51, MPL-2.0: 2.
 
 | Module | Version | License |
 |---|---|---|
 | cloud.google.com/go/compute/metadata | v0.3.0 | Apache-2.0 |
 | dario.cat/mergo | v1.0.1 | BSD-3-Clause |
+| github.com/Azure/go-ntlmssp | v0.1.1 | MIT |
 | github.com/BurntSushi/toml | v1.6.0 | MIT |
 | github.com/MakeNowJust/heredoc | v1.0.0 | MIT |
 | github.com/Masterminds/goutils | v1.1.1 | Apache-2.0 |
@@ -60,12 +61,14 @@ Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-
 | github.com/exponent-io/jsonpath | v0.0.0-20210407135951-1de76d718b3f | MIT |
 | github.com/fatih/color | v1.13.0 | MIT |
 | github.com/fxamacker/cbor/v2 | v2.9.1 | MIT |
+| github.com/go-asn1-ber/asn1-ber | v1.5.8 | MIT |
 | github.com/go-errors/errors | v1.5.1 | MIT |
 | github.com/go-git/gcfg | v1.5.1-0.20230307220236-3a3c6141e376 | BSD-3-Clause |
 | github.com/go-git/go-billy/v5 | v5.9.2 | Apache-2.0 |
 | github.com/go-git/go-git/v5 | v5.19.4 | Apache-2.0 |
 | github.com/go-gorp/gorp/v3 | v3.1.0 | MIT |
 | github.com/go-jose/go-jose/v4 | v4.1.9 | Apache-2.0 |
+| github.com/go-ldap/ldap/v3 | v3.4.15 | MIT |
 | github.com/go-logr/logr | v1.4.4 | Apache-2.0 |
 | github.com/go-openapi/jsonpointer | v1.0.0 | Apache-2.0 |
 | github.com/go-openapi/jsonreference | v1.0.0 | Apache-2.0 |

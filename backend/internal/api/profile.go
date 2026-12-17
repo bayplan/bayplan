@@ -36,7 +36,7 @@ const maxPreferencesDocBytes = 64 << 10
 // UpdateProfile modifies the profile data of the session's user.
 //
 // Blocked for SSO users: their name and email are sent by the IdP on every
-// login (see upsertSSOUser), so allowing them to be edited here would give a
+// login (see upsertExternalUser), so allowing them to be edited here would give a
 // field that overwrites itself on the next sign-in. Same criterion as Grafana,
 // which disables the password change for users of an external provider.
 func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
