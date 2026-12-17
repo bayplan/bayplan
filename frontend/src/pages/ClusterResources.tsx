@@ -94,6 +94,84 @@ const ingressColumns: KindColumns<resources.IngressSummary> = (t) => [
   { key: 'address', header: t('resources.columns.address'), cellClassName: 'font-mono text-xs', render: (r) => r.addresses.join(', ') || '—' },
 ]
 
+/** Gateway API condition: True is fine, False broken, Unknown not processed yet. */
+function conditionTone(status: resources.ConditionStatus): BadgeTone {
+  if (status === 'True') return 'success'
+  if (status === 'False') return 'danger'
+  return 'warning'
+}
+
+/** The condition badge, with the controller's reason and message on hover when it is not True. */
+function conditionBadge(label: string, status: resources.ConditionStatus, reason?: string, message?: string) {
+  const title = status !== 'True' ? [reason, message].filter(Boolean).join(': ') || undefined : undefined
+  return (
+    <span title={title}>
+      <Badge tone={conditionTone(status)}>{status === 'True' ? label : `${label}: ${reason || status}`}</Badge>
+    </span>
+  )
+}
+
+const monoList = (values: string[]) => (
+  <div className="font-mono text-xs">
+    {values.length > 0 ? values.map((v) => <div key={v}>{v}</div>) : '—'}
+  </div>
+)
+
+const gatewayClassColumns: KindColumns<resources.GatewayClassSummary> = (t) => [
+  {
+    key: 'status',
+    header: t('cluster.columns.status'),
+    primary: true,
+    render: (r) => conditionBadge(t('gatewayapi.accepted'), r.accepted, r.reason, r.message),
+    sortValue: (r) => r.accepted,
+  },
+  { key: 'controller', header: t('gatewayapi.columns.controller'), cellClassName: 'font-mono text-xs', render: (r) => r.controller, sortValue: (r) => r.controller },
+  { key: 'description', header: t('gatewayapi.columns.description'), render: (r) => r.description || '—' },
+]
+
+const gatewayColumns: KindColumns<resources.GatewaySummary> = (t) => [
+  {
+    key: 'status',
+    header: t('cluster.columns.status'),
+    primary: true,
+    // Accepted first: a refused spec explains why it is not programmed either.
+    render: (r) =>
+      r.accepted === 'False'
+        ? conditionBadge(t('gatewayapi.accepted'), r.accepted, r.reason, r.message)
+        : conditionBadge(t('gatewayapi.programmed'), r.programmed, r.reason, r.message),
+    sortValue: (r) => `${r.accepted}${r.programmed}`,
+  },
+  { key: 'class', header: t('resources.columns.class'), render: (r) => r.class, sortValue: (r) => r.class },
+  { key: 'listeners', header: t('gatewayapi.columns.listeners'), render: (r) => monoList(r.listeners), sortValue: (r) => r.listeners.length },
+  { key: 'address', header: t('resources.columns.address'), cellClassName: 'font-mono text-xs', render: (r) => r.addresses.join(', ') || '—' },
+  { key: 'routes', header: t('gatewayapi.columns.routes'), render: (r) => r.attachedRoutes, sortValue: (r) => r.attachedRoutes },
+]
+
+/** A route is as healthy as its worst parent: the first refusal or unresolved reference wins. */
+function routeStatus(t: TFunction, r: resources.RouteSummary) {
+  if (r.parents.length === 0) return <Badge tone="warning">{t('gatewayapi.noParent')}</Badge>
+  const refused = r.parents.find((p) => p.accepted === 'False')
+  if (refused) return conditionBadge(t('gatewayapi.accepted'), 'False', refused.reason, refused.message)
+  const unresolved = r.parents.find((p) => p.resolvedRefs === 'False')
+  if (unresolved) return conditionBadge(t('gatewayapi.resolvedRefs'), 'False', unresolved.reason, unresolved.message)
+  const pending = r.parents.find((p) => p.accepted !== 'True')
+  if (pending) return conditionBadge(t('gatewayapi.accepted'), 'Unknown', pending.reason, pending.message)
+  return conditionBadge(t('gatewayapi.accepted'), 'True')
+}
+
+function routeSeverity(r: resources.RouteSummary): number {
+  if (r.parents.some((p) => p.accepted === 'False' || p.resolvedRefs === 'False')) return 0
+  if (r.parents.length === 0 || r.parents.some((p) => p.accepted !== 'True')) return 1
+  return 2
+}
+
+const routeColumns: KindColumns<resources.RouteSummary> = (t) => [
+  { key: 'status', header: t('cluster.columns.status'), primary: true, render: (r) => routeStatus(t, r), sortValue: (r) => routeSeverity(r) },
+  { key: 'parents', header: t('gatewayapi.columns.gateways'), render: (r) => monoList(r.parents.map((p) => p.parent)), sortValue: (r) => r.parents.map((p) => p.parent).join(',') },
+  { key: 'hosts', header: t('gatewayapi.columns.hostnames'), render: (r) => monoList(r.hostnames), sortValue: (r) => r.hostnames.join(',') },
+  { key: 'rules', header: t('gatewayapi.columns.rules'), render: (r) => monoList(r.rules), sortValue: (r) => r.rules.length },
+]
+
 const networkPolicyColumns: KindColumns<resources.NetworkPolicySummary> = (t) => [
   { key: 'selector', header: t('resources.columns.podSelector'), cellClassName: 'font-mono text-xs', render: (r) => r.podSelector },
   { key: 'types', header: t('resources.columns.policyTypes'), render: (r) => badges(r.policyTypes) },
@@ -226,6 +304,10 @@ const KIND_COLUMNS: Record<resources.OptionalKind, KindColumns<BaseRow>> = {
   horizontalpodautoscalers: hpaColumns as KindColumns<BaseRow>,
   resourcequotas: resourceQuotaColumns as KindColumns<BaseRow>,
   limitranges: limitRangeColumns as KindColumns<BaseRow>,
+  gatewayclasses: gatewayClassColumns as KindColumns<BaseRow>,
+  gateways: gatewayColumns as KindColumns<BaseRow>,
+  httproutes: routeColumns as KindColumns<BaseRow>,
+  grpcroutes: routeColumns as KindColumns<BaseRow>,
 }
 
 

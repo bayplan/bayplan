@@ -34,6 +34,9 @@ const DETAIL_TAB: Record<string, string> = {
   DaemonSet: 'daemonsets',
   Service: 'services',
   Ingress: 'ingresses',
+  Gateway: 'gateways',
+  HTTPRoute: 'httproutes',
+  GRPCRoute: 'grpcroutes',
   PersistentVolumeClaim: 'persistentvolumeclaims',
 }
 
@@ -122,7 +125,7 @@ function useDarkTheme() {
 }
 
 /**
- * Cluster topology: Ingress → Service → workload → pods → volumes, grouped by
+ * Cluster topology: Gateway → Ingress/route → Service → workload → pods → volumes, grouped by
  * namespace, refreshed every few seconds from the informer cache. It draws
  * what the API server knows (owner, selector, route, volume), not observed
  * traffic, and the legend says so.

@@ -40,6 +40,9 @@ var dumpKinds = []string{
 	"namespaces", KindStorageClasses, KindPVs, KindResourceQuotas, KindLimitRanges,
 	KindServiceAccounts, KindConfigMaps, KindSecrets, KindPVCs, KindNetworkPolicies,
 	"services", "deployments", "statefulsets", "daemonsets", KindJobs, KindCronJobs, KindHPAs, KindIngresses,
+	// Gateway API, where the cluster serves it: the class before the Gateways
+	// that name it, the Gateways before the routes that attach to them.
+	KindGatewayClasses, KindGateways, KindHTTPRoutes, KindGRPCRoutes,
 }
 
 // DumpResources exports a cluster's configuration from the informer cache,
@@ -69,7 +72,15 @@ func (m *Manager) DumpResources(id int64, opts DumpOptions) (items []DumpItem, s
 		if !k.namespaced && !all {
 			continue
 		}
-		if k.optional != "" {
+		if isGatewayKind(kind) {
+			if conn.gateway.Load() == nil {
+				continue // not a type of this cluster: nothing to report
+			}
+			if _, err := conn.gatewayInformer(kind); err != nil {
+				skipped[kind] = err.Error()
+				continue
+			}
+		} else if k.optional != "" {
 			if inf, ok := conn.optional[k.optional]; !ok || !inf.HasSynced() {
 				msg := conn.optionalError(k.optional)
 				if msg == "" {
@@ -188,6 +199,8 @@ func listAll(conn *clusterConn, kind string) ([]runtime.Object, error) {
 	case KindIngresses:
 		l, err := conn.opt.ingresses.List(everything)
 		return wrap(err, toObjects(l))
+	case KindGatewayClasses, KindGateways, KindHTTPRoutes, KindGRPCRoutes:
+		return conn.gatewayList(kind)
 	case KindNetworkPolicies:
 		l, err := conn.opt.networkPolicies.List(everything)
 		return wrap(err, toObjects(l))

@@ -148,7 +148,11 @@
       "horizontalpodautoscalers": "HPAs",
       "resourcequotas": "Quotas",
       "limitranges": "LimitRanges",
-      "costs": "Costs"
+      "costs": "Costs",
+      "gatewayclasses": "Gateway classes",
+      "gateways": "Gateways",
+      "httproutes": "HTTP routes",
+      "grpcroutes": "gRPC routes"
     },
     "events": {
       "allTypes": "All types",
@@ -510,7 +514,10 @@
       "PIDPressure": "PID pressure",
       "NetworkUnavailable": "Network unavailable",
       "FluxNotReady": "Flux object failing",
-      "GitOpsSyncFailed": "GitOps sync failed"
+      "GitOpsSyncFailed": "GitOps sync failed",
+      "GatewayNotProgrammed": "Gateway not programmed",
+      "RouteNotAccepted": "Route not accepted",
+      "RouteRefsNotResolved": "Route references not resolved"
     },
     "usageTitle": "Actual usage",
     "usageHint": "metrics-server, refreshed every 30 s",
@@ -1352,7 +1359,7 @@
   },
   "topology": {
     "title": "Topology",
-    "hint": "How the objects relate: Ingress → Service → workload → pods → volumes. Configured relations, not observed traffic.",
+    "hint": "How the objects relate: Gateway → Ingress/HTTPRoute → Service → workload → pods → volumes. Configured relations, not observed traffic.",
     "live": "Live · every 5 s",
     "stale": "Not updating",
     "error": "The topology could not be loaded",
@@ -1391,7 +1398,8 @@
       "EndpointsNotReady": "Some endpoints not ready",
       "BackendNotFound": "Backend service not found",
       "ClaimPending": "Claim pending",
-      "ClaimLost": "Volume lost"
+      "ClaimLost": "Volume lost",
+      "RefNotPermitted": "Backend in another namespace without ReferenceGrant"
     }
   },
   "explain": {
@@ -1667,5 +1675,20 @@
     "failed": "Connection failed",
     "smtpTo": "Send the test email to",
     "smtpToHint": "Empty = your own email address. Nothing is saved when testing."
+  },
+  "gatewayapi": {
+    "accepted": "Accepted",
+    "programmed": "Programmed",
+    "resolvedRefs": "References",
+    "noParent": "No Gateway",
+    "columns": {
+      "controller": "Controller",
+      "description": "Description",
+      "listeners": "Listeners",
+      "routes": "Routes",
+      "gateways": "Gateways",
+      "rules": "Rules",
+      "hostnames": "Hosts"
+    }
   }
 }

@@ -27,6 +27,8 @@ type issueSource interface {
 	// FluxIssuesKnown: false while the cluster's Flux state is not known yet
 	// (just after a restart), so its Flux problems are kept, not resolved.
 	FluxIssuesKnown(id int64) bool
+	// GatewayIssuesKnown: the same for the Gateway API routes and Gateways.
+	GatewayIssuesKnown(id int64) bool
 }
 
 // extraIssueSource adds problems that are not in the cluster's cache, per
@@ -287,8 +289,15 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) {
 			// broken inside is unknown, not fixed. Its problems are kept and
 			// resolved only once the cluster answers without them.
 			e.keepCluster(id, tick)
-		case !e.k8s.FluxIssuesKnown(id):
-			e.keepReason(id, k8s.ReasonFluxNotReady, tick)
+		default:
+			if !e.k8s.FluxIssuesKnown(id) {
+				e.keepReason(id, k8s.ReasonFluxNotReady, tick)
+			}
+			if !e.k8s.GatewayIssuesKnown(id) {
+				for _, r := range []string{k8s.ReasonGatewayNotProgrammed, k8s.ReasonRouteNotAccepted, k8s.ReasonRouteRefsNotResolved} {
+					e.keepReason(id, r, tick)
+				}
+			}
 		}
 		for _, is := range issues {
 			key := IssueKey(id, is)

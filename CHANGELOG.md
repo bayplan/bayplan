@@ -6,6 +6,22 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading
+
+- Clusters with the Gateway API: reapply `deploy/rbac/serviceaccount.yaml` in direct clusters, and
+  the agent manifest once in agent clusters (an older agent rejects the new rules before updating
+  itself). Without it the Gateway API tabs answer 503 with the reason; nothing else changes.
+
+### Added
+
+- Gateway API (standard channel, v1): GatewayClasses, Gateways, HTTPRoutes and GRPCRoutes tabs on
+  clusters that serve the CRDs, with YAML, tags, delete and backups like any other kind. The
+  topology draws Gateway → route → Service, and "needs attention" (and therefore notifications)
+  reports a Gateway that is not accepted or programmed, a route its Gateway refused and one whose
+  backends do not resolve (a missing Service, another namespace without ReferenceGrant). The MCP
+  tools and "Explain" cover them too. Editors may write routes; Gateways and GatewayClasses are
+  for admins.
+
 ## [0.3.0] - 2026-12-11
 
 ### Upgrading

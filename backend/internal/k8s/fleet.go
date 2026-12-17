@@ -162,6 +162,7 @@ func (conn *clusterConn) collectIssues(now time.Time) ([]Issue, map[string]Resou
 		nodeList = nodes
 	}
 	issues = append(issues, conn.fluxIssues()...)
+	issues = append(issues, conn.gatewayIssues()...)
 
 	return issues, counts, nodeList
 }

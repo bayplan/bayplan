@@ -148,7 +148,11 @@
       "horizontalpodautoscalers": "HPAs",
       "resourcequotas": "Quotas",
       "limitranges": "LimitRanges",
-      "costs": "Custos"
+      "costs": "Custos",
+      "gatewayclasses": "Classes de Gateway",
+      "gateways": "Gateways",
+      "httproutes": "Rotas HTTP",
+      "grpcroutes": "Rotas gRPC"
     },
     "events": {
       "allTypes": "Todos os tipos",
@@ -510,7 +514,10 @@
       "PIDPressure": "Pressão de PID",
       "NetworkUnavailable": "Rede indisponível",
       "FluxNotReady": "Objeto do Flux com falha",
-      "GitOpsSyncFailed": "Falha de sincronização GitOps"
+      "GitOpsSyncFailed": "Falha de sincronização GitOps",
+      "GatewayNotProgrammed": "Gateway não programado",
+      "RouteNotAccepted": "Rota não aceita",
+      "RouteRefsNotResolved": "Referências da rota não resolvidas"
     },
     "usageTitle": "Uso real",
     "usageHint": "metrics-server, atualizado a cada 30 s",
@@ -1352,7 +1359,7 @@
   },
   "topology": {
     "title": "Topologia",
-    "hint": "Como os objetos se relacionam: Ingress → Service → workload → pods → volumes. Relações configuradas, não tráfego observado.",
+    "hint": "Como os objetos se relacionam: Gateway → Ingress/HTTPRoute → Service → workload → pods → volumes. Relações configuradas, não tráfego observado.",
     "live": "Ao vivo · a cada 5 s",
     "stale": "Sem atualização",
     "error": "Não foi possível carregar a topologia",
@@ -1391,7 +1398,8 @@
       "EndpointsNotReady": "Alguns endpoints não estão prontos",
       "BackendNotFound": "Service de backend não encontrado",
       "ClaimPending": "PVC pendente",
-      "ClaimLost": "Volume perdido"
+      "ClaimLost": "Volume perdido",
+      "RefNotPermitted": "Backend em outro namespace sem ReferenceGrant"
     }
   },
   "explain": {
@@ -1667,5 +1675,20 @@
     "failed": "A conexão falhou",
     "smtpTo": "Enviar o e-mail de teste para",
     "smtpToHint": "Vazio = seu próprio endereço. O teste não salva nada."
+  },
+  "gatewayapi": {
+    "accepted": "Aceita",
+    "programmed": "Programado",
+    "resolvedRefs": "Referências",
+    "noParent": "Sem Gateway",
+    "columns": {
+      "controller": "Controlador",
+      "description": "Descrição",
+      "listeners": "Listeners",
+      "routes": "Rotas",
+      "gateways": "Gateways",
+      "rules": "Regras",
+      "hostnames": "Hosts"
+    }
   }
 }

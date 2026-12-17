@@ -148,7 +148,11 @@
       "horizontalpodautoscalers": "HPA",
       "resourcequotas": "クォータ",
       "limitranges": "LimitRange",
-      "costs": "コスト"
+      "costs": "コスト",
+      "gatewayclasses": "Gateway クラス",
+      "gateways": "Gateway",
+      "httproutes": "HTTP ルート",
+      "grpcroutes": "gRPC ルート"
     },
     "events": {
       "allTypes": "すべての種類",
@@ -510,7 +514,10 @@
       "PIDPressure": "PID 逼迫",
       "NetworkUnavailable": "ネットワーク利用不可",
       "FluxNotReady": "Flux オブジェクトが失敗",
-      "GitOpsSyncFailed": "GitOps 同期の失敗"
+      "GitOpsSyncFailed": "GitOps 同期の失敗",
+      "GatewayNotProgrammed": "Gateway が未プログラム",
+      "RouteNotAccepted": "ルートが受理されていません",
+      "RouteRefsNotResolved": "ルートの参照が未解決"
     },
     "usageTitle": "実際の使用量",
     "usageHint": "metrics-server、30 秒ごとに更新",
@@ -1352,7 +1359,7 @@
   },
   "topology": {
     "title": "トポロジー",
-    "hint": "オブジェクト間の関係：Ingress → Service → ワークロード → Pod → ボリューム。設定上の関係であり、観測されたトラフィックではありません。",
+    "hint": "オブジェクト間の関係：Gateway → Ingress/HTTPRoute → Service → ワークロード → Pod → ボリューム。設定上の関係であり、観測されたトラフィックではありません。",
     "live": "ライブ · 5 秒ごと",
     "stale": "更新されていません",
     "error": "トポロジーを読み込めませんでした",
@@ -1391,7 +1398,8 @@
       "EndpointsNotReady": "一部のエンドポイントが未準備",
       "BackendNotFound": "宛先の Service が存在しません",
       "ClaimPending": "ボリューム保留中",
-      "ClaimLost": "ボリューム喪失"
+      "ClaimLost": "ボリューム喪失",
+      "RefNotPermitted": "ReferenceGrant のない別 namespace のバックエンド"
     }
   },
   "explain": {
@@ -1667,5 +1675,20 @@
     "failed": "接続に失敗しました",
     "smtpTo": "テストメールの送信先",
     "smtpToHint": "空欄 = 自分のアドレス。テストでは何も保存されません。"
+  },
+  "gatewayapi": {
+    "accepted": "受理済み",
+    "programmed": "プログラム済み",
+    "resolvedRefs": "参照",
+    "noParent": "Gateway なし",
+    "columns": {
+      "controller": "コントローラー",
+      "description": "説明",
+      "listeners": "リスナー",
+      "routes": "ルート",
+      "gateways": "Gateway",
+      "rules": "ルール",
+      "hostnames": "ホスト"
+    }
   }
 }

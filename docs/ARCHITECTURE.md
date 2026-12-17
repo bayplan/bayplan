@@ -204,8 +204,8 @@ namespace filter (nodes, capacity and versions mean nothing scoped to one).
 
 ### Topology (`k8s/topology.go`, `pages/ClusterTopology.tsx`)
 
-`GET /api/clusters/{id}/topology` returns the graph Ingress → Service → workload → pods → PVC of the
-selected namespaces, from the informer cache. `BuildTopology` is **pure** (clock as a parameter,
+`GET /api/clusters/{id}/topology` returns the graph Gateway → Ingress/HTTPRoute/GRPCRoute → Service →
+workload → pods → PVC of the selected namespaces, from the informer cache. `BuildTopology` is **pure** (clock as a parameter,
 `topology_test.go`): node statuses reuse `attention.go`, grace periods included, so the graph and the
 overview never disagree about what is broken. Edges are only what the API server knows (`owns` via
 ownerReferences, `selects` with the full Service selector against the pod template — the edge goes to
@@ -217,6 +217,40 @@ PVCs are optional informers: without them the graph is still served and `unavail
 UI asks for namespaces. The frontend uses React Flow (`@xyflow/react`: zoom, pan, minimap) with a
 deterministic column layout of its own (`lib/topologyLayout.ts`), not elkjs/dagre, so nodes do not jump
 on the 5-second refresh; the selection (`sel`) and pod folding (`pods`) live in the URL.
+
+Gateway API routes join the Ingress column (`k8s/gateway_topology.go`): a route gets an `attaches`
+edge from each Gateway it names (drawn the way traffic flows) and `routes` edges to its Services. The
+Gateways a route attaches to are added **whatever the namespace filter** (a shared Gateway lives in an
+infrastructure namespace nobody filters by), so a route never appears without its entry point. Its
+status is the controller's verdict (`RouteIssue`) plus what only the graph sees: a same-namespace
+Service that does not exist (`BackendNotFound`) and a cross-namespace one with no ReferenceGrant
+(`RefNotPermitted`, judged only when the grants could be read). A missing Service in another
+namespace is not flagged: it may simply be outside the filter.
+
+### Gateway API (`k8s/gatewayapi.go`, `k8s/crdwatch.go`)
+
+The Gateway API types are CRDs a cluster may not have, so they are read like Flux's: `crdwatch.go`
+runs discovery at connection and every 5 minutes, and starts dynamic informers only for what the
+cluster serves (no 404s piling up where it does not). Flux and Gateway API share that loop
+(`crdLoop`), each with its own state pointer on the connection. Only the standard channel's **v1**
+types are read (GatewayClass, Gateway, HTTPRoute, GRPCRoute): `yamlKinds`, delete and apply name v1,
+so CRDs older than v1.0 count as "not served" (`keepGatewayVersions`). ReferenceGrant is read in any
+version, only to judge cross-namespace backends, and has no tab. The experimental routes
+(TLS/TCP/UDP) are left out on purpose: their API still changes.
+
+There is **no dependency on the project's Go module**: `gatewayapi.go` decodes the few fields it reads
+into local structs (JSON, so HTTP and gRPC matches, which differ in shape, survive as raw messages).
+The types join the generic machinery through `yamlKinds` (YAML, delete, tags, Flux guard, origin,
+backups) and `getOptionalConn`, which resolves a Gateway API path segment against these informers;
+`OptionalKinds` lists them only where the cluster serves them, and `ClusterStatus.gatewayAPI` makes
+the UI show the tabs. "Needs attention" (`GatewayIssue`, `RouteIssue`) only counts an explicit
+`False` condition: `Unknown` means no controller processed the object yet, normal right after
+creating it. Like Flux, `GatewayIssuesKnown` keeps the notification engine from resolving those
+reasons before the informers synced after a restart.
+
+RBAC follows the roles the Gateway API itself defines: routes belong to the application team
+(editors may create and patch them, like an Ingress), Gateways and GatewayClasses are infrastructure
+(admins only). The agent's RBAC ceiling (`cmd/agent/rbac.go`) carries the same group.
 
 ### Encryption key rotation: `bayplan reencrypt` (`internal/rotate`)
 
