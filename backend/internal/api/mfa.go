@@ -292,8 +292,9 @@ func (h *AuthHandler) MFAVerify(w http.ResponseWriter, r *http.Request) {
 		h.Metrics.RecordLogin("failure")
 		http.Error(w, "invalid_code", http.StatusUnauthorized)
 		return
-	case errors.Is(err, mfa.ErrNotEnrolled):
-		// Reset by an admin between the two steps: start over.
+	case errors.Is(err, mfa.ErrNotEnrolled), errors.Is(err, mfa.ErrAlreadyEnrolled):
+		// Reset by an admin between the two steps, or enrolled meanwhile
+		// from another sign-in: the challenge is stale, start over.
 		clearMFAChallenge(w, h.Sessions.CookieSecure)
 		http.Error(w, "mfa_expired", http.StatusUnauthorized)
 		return
@@ -426,6 +427,11 @@ func (h *AuthHandler) MFAEnable(w http.ResponseWriter, r *http.Request) {
 	codes, err := h.enrollWithCode(r.Context(), c, code, time.Now())
 	if h.AccountLimiter != nil {
 		h.AccountLimiter.Release(bucket, errors.Is(err, mfa.ErrInvalidCode))
+	}
+	if errors.Is(err, mfa.ErrAlreadyEnrolled) {
+		clearMFAChallenge(w, h.Sessions.CookieSecure)
+		http.Error(w, "two-step verification is already on; turn it off first", http.StatusConflict)
+		return
 	}
 	if errors.Is(err, mfa.ErrInvalidCode) {
 		http.Error(w, "invalid_code", http.StatusUnprocessableEntity)

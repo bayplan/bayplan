@@ -19,6 +19,9 @@ var ErrInvalidCode = errors.New("mfa: invalid code")
 // ErrNotEnrolled is a check against a user without TOTP.
 var ErrNotEnrolled = errors.New("mfa: not enrolled")
 
+// ErrAlreadyEnrolled is an enrollment for a user who has TOTP on already.
+var ErrAlreadyEnrolled = errors.New("mfa: already enrolled")
+
 // secretContext prefixes the sealed TOTP key: the keyring seals other values
 // too, and nothing else must ever decrypt into a usable TOTP key.
 const secretContext = "bayplan-totp-v1\x00"
@@ -52,7 +55,11 @@ func (s *Store) RemainingRecoveryCodes(ctx context.Context, userID int64) (int, 
 
 // Enable stores the key the user just proved they hold (step is the one
 // their code matched, so it cannot be replayed at the next sign-in) and
-// issues fresh recovery codes, replacing any earlier set.
+// issues fresh recovery codes, replacing any earlier set. It only enrolls a
+// user WITHOUT a key: an enrollment challenge issued before the user turned
+// TOTP on elsewhere (or a second setup dialog) must not replace the factor
+// they have, which would hand it to whoever holds that challenge.
+// ErrAlreadyEnrolled otherwise; the check and the write are one statement.
 func (s *Store) Enable(ctx context.Context, userID int64, secret []byte, step int64) ([]string, error) {
 	keyID, ct, err := s.Keyring.Encrypt(append([]byte(secretContext), secret...))
 	if err != nil {
@@ -67,10 +74,15 @@ func (s *Store) Enable(ctx context.Context, userID int64, secret []byte, step in
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx,
-		`UPDATE users SET totp_secret_encrypted = $2, totp_key_id = $3, totp_enabled_at = now(), totp_last_step = $4, updated_at = now() WHERE id = $1`,
-		userID, ct, string(keyID), step); err != nil {
+	tag, err := tx.Exec(ctx,
+		`UPDATE users SET totp_secret_encrypted = $2, totp_key_id = $3, totp_enabled_at = now(), totp_last_step = $4, updated_at = now()
+		 WHERE id = $1 AND totp_enabled_at IS NULL`,
+		userID, ct, string(keyID), step)
+	if err != nil {
 		return nil, fmt.Errorf("mfa: enable: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return nil, ErrAlreadyEnrolled
 	}
 	if err := replaceRecoveryCodes(ctx, tx, userID, codes); err != nil {
 		return nil, err
