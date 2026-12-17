@@ -95,8 +95,9 @@ air-gapped installs, backups and upgrades:
   PKCE, configured from Settings) + optional **LDAP directory login** (Active Directory,
   OpenLDAP, FreeIPA; search-then-bind over LDAPS or StartTLS, roles from directory groups,
   nested AD groups) in the same login form. SAML identity providers can sit behind an OIDC
-  broker such as Dex or Keycloak. Revocable server-side sessions, `HttpOnly` cookie,
-  double-submit CSRF.
+  broker such as Dex or Keycloak. Optional **two-step verification** (TOTP authenticator apps,
+  single-use recovery codes) for password users, which an admin can make mandatory. Revocable
+  server-side sessions, `HttpOnly` cookie, double-submit CSRF.
 - **Scoped RBAC**: `admin`/`editor`/`readonly` roles, assignable globally or per specific
   cluster (a user can be admin on staging and readonly on production). User and role management from the UI itself
   (`/admin/users`): create, disable/re-enable (reversible removal, cuts their sessions

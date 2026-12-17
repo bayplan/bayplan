@@ -508,6 +508,23 @@ directory is down.
 The server needs network access to the directory. Behind an egress proxy LDAP is not proxied
 (it is not HTTP); allow the directory port directly.
 
+## Two-step verification (2FA)
+
+Users who sign in with a password (local and LDAP) can turn on a code from an authenticator app
+in their **Profile**. Under **Settings → Sign-in**, "Require two-step verification" makes everyone
+without it set it up at their next sign-in. SSO users are not affected: their provider handles
+MFA.
+
+A user who lost their phone signs in with one of their recovery codes. Without those, an admin
+resets them under **Users and roles → Reset two-step verification**. If the only admin is the
+one locked out, use the same binary against the database:
+
+```
+podman exec bayplan bayplan reset-mfa admin                    # Quadlet / Compose (docker exec)
+kubectl -n bayplan exec deploy/bayplan -- bayplan reset-mfa admin   # Helm
+./bin/bayplan reset-mfa admin                                   # from the repository
+```
+
 ## AI features (optional)
 
 Nothing related to AI runs until a global admin configures a provider in **Settings → AI**:

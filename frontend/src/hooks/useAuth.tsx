@@ -11,6 +11,10 @@ export interface CurrentUser {
   source: string
   role: 'admin' | 'editor' | 'readonly' | ''
   mustChangePassword: boolean
+  /** Two-step verification is on for this user. */
+  mfaEnabled?: boolean
+  /** The policy requires it: the profile does not offer turning it off. */
+  mfaRequired?: boolean
   /** Uninterpreted preferences document; usePreferences normalizes it. */
   preferences?: Record<string, unknown>
 }
@@ -19,7 +23,11 @@ interface AuthContextValue {
   user: CurrentUser | null
   loading: boolean
   /** Returns the user so the caller can act according to their preferences. */
-  login: (username: string, password: string) => Promise<CurrentUser>
+  login: (username: string, password: string) => Promise<authApi.LoginResult>
+  /** Second step of a sign-in; returns the user and, after an enrollment, the recovery codes. */
+  verifyMFA: (code: string) => Promise<CurrentUser & { recoveryCodes?: string[] }>
+  /** Re-reads the user (e.g. after turning two-step verification on or off). */
+  refresh: () => Promise<void>
   logout: () => Promise<void>
   setup: (token: string, newPassword: string) => Promise<void>
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>
@@ -55,9 +63,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   async function login(username: string, password: string) {
-    const logged = await authApi.login(username, password)
-    setUser(logged)
+    const result = await authApi.login(username, password)
+    // With a second step due there is no session yet: the user is set by verifyMFA.
+    if (!authApi.isMFAChallenge(result)) setUser(result)
+    return result
+  }
+
+  async function verifyMFA(code: string) {
+    const logged = await authApi.verifyMFA(code)
+    // Recovery codes are shown once by the login page; they do not belong in the user.
+    const { recoveryCodes: _codes, ...current } = logged
+    setUser(current)
     return logged
+  }
+
+  async function refresh() {
+    setUser(await authApi.me())
   }
 
   async function logout() {
@@ -87,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, setup, changePassword, updateProfile }}>
+    <AuthContext.Provider value={{ user, loading, login, verifyMFA, refresh, logout, setup, changePassword, updateProfile }}>
       {children}
     </AuthContext.Provider>
   )

@@ -17,10 +17,12 @@ import (
 	"github.com/bayplan/bayplan/internal/auth"
 	"github.com/bayplan/bayplan/internal/ldap"
 	"github.com/bayplan/bayplan/internal/metrics"
+	"github.com/bayplan/bayplan/internal/mfa"
 	"github.com/bayplan/bayplan/internal/middleware"
 	"github.com/bayplan/bayplan/internal/oidc"
 	"github.com/bayplan/bayplan/internal/rbac"
 	"github.com/bayplan/bayplan/internal/session"
+	"github.com/bayplan/bayplan/internal/settings"
 )
 
 // AuthHandler groups the local login, session and initial setup endpoints.
@@ -37,8 +39,12 @@ type AuthHandler struct {
 	Keyring *crypto.Keyring
 	SSO     SSOStatus // OIDC provider status, for the login button
 	// LDAP, when active, authenticates the names that are not local users.
-	LDAP    *ldap.Manager
-	Metrics *metrics.Metrics
+	LDAP *ldap.Manager
+	// MFA holds the TOTP keys; nil disables two-step verification.
+	MFA *mfa.Store
+	// Settings is read for the two-step verification policy (auth.mfa).
+	Settings *settings.Store
+	Metrics  *metrics.Metrics
 }
 
 // maxAuthBody caps the JSON bodies of the auth, user, profile and group
@@ -66,6 +72,10 @@ type userResponse struct {
 	Source             string `json:"source"`
 	Role               string `json:"role"`
 	MustChangePassword bool   `json:"mustChangePassword"`
+	// MFAEnabled: the user has two-step verification on. MFARequired: the
+	// policy requires it, so the profile does not offer turning it off.
+	MFAEnabled  bool `json:"mfaEnabled"`
+	MFARequired bool `json:"mfaRequired"`
 	// ViaToken: the request came with an API token (Role already reflects the
 	// read-only cap if it has one). Scripts use it to know what they are
 	// operating with; the frontend never sees it as true.
@@ -82,8 +92,8 @@ func (h *AuthHandler) currentUserResponse(r *http.Request, userID int64, usernam
 	var displayName, email *string
 	var preferences []byte
 	err := h.DB.QueryRow(r.Context(),
-		`SELECT display_name, email, source, preferences FROM users WHERE id = $1`, userID,
-	).Scan(&displayName, &email, &resp.Source, &preferences)
+		`SELECT display_name, email, source, preferences, totp_enabled_at IS NOT NULL FROM users WHERE id = $1`, userID,
+	).Scan(&displayName, &email, &resp.Source, &preferences, &resp.MFAEnabled)
 	if err != nil {
 		return userResponse{}, err
 	}
@@ -94,6 +104,7 @@ func (h *AuthHandler) currentUserResponse(r *http.Request, userID int64, usernam
 		resp.Email = *email
 	}
 	resp.Preferences = preferences
+	resp.MFARequired = resp.Source != "oidc" && h.mfaRequired(r.Context())
 
 	role, err := rbac.EffectiveGlobalRole(r.Context(), h.DB, userID)
 	if err != nil {
@@ -219,27 +230,15 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.Sessions.Create(r.Context(), w, r, user.ID); err != nil {
-		h.Logger.Error("login: failed to create session", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-
+	// login.local success records the password step; with two-step
+	// verification on, login.mfa records the second one (mfa.go).
 	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{
 		UserID: &user.ID, IP: ip, Action: "login.local", Result: audit.ResultSuccess,
 	})
-	if epoch, err := h.passwordEpoch(r.Context(), user.Username); err == nil {
-		issueDeviceCookie(w, h.Keyring, h.Sessions.CookieSecure, accountKey, epoch, time.Now())
-	}
-	h.Metrics.RecordLogin("success")
-
-	resp, err := h.currentUserResponse(r, user.ID, user.Username, user.MustChangePassword)
-	if err != nil {
-		h.Logger.Error("login: failed to resolve role", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	writeJSON(w, http.StatusOK, resp)
+	h.finishPasswordLogin(w, r, pendingLogin{
+		UserID: user.ID, Username: user.Username, Source: "local", AccountKey: accountKey,
+		MustChange: user.MustChangePassword, IP: ip,
+	})
 }
 
 // ldapFor says whether this login goes to the directory: LDAP is active and
@@ -316,22 +315,13 @@ func (h *AuthHandler) ldapLogin(w http.ResponseWriter, r *http.Request, cfg ldap
 		return
 	}
 
-	if err := h.Sessions.Create(r.Context(), w, r, userID); err != nil {
-		h.Logger.Error("login: failed to create session", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
 	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{
 		UserID: &userID, IP: ip, Action: "login.ldap", Result: audit.ResultSuccess,
 	})
-	h.Metrics.RecordLogin("success")
-	resp, err := h.currentUserResponse(r, userID, ident.Username, false)
-	if err != nil {
-		h.Logger.Error("login: failed to resolve role", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	writeJSON(w, http.StatusOK, resp)
+	h.finishPasswordLogin(w, r, pendingLogin{
+		UserID: userID, Username: ident.Username, Source: "ldap",
+		AccountKey: strings.ToLower(strings.TrimSpace(username)), IP: ip,
+	})
 }
 
 // Me returns the user of the current session.

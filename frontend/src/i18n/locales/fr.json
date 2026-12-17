@@ -669,7 +669,10 @@
       "admin": "tout, y compris supprimer, drainer et terminal",
       "editor": "déployer, mettre à l'échelle, redémarrer et appliquer du YAML",
       "readonly": "lecture seule et logs"
-    }
+    },
+    "mfaBadge": "2FA",
+    "mfaReset": "Réinitialiser la validation en deux étapes",
+    "mfaResetConfirm": "Supprimer la validation en deux étapes de {{username}} et fermer ses sessions ? Si elle est obligatoire, il la configurera à nouveau à sa prochaine connexion."
   },
   "groupMappings": {
     "navTitle": "Groupes SSO",
@@ -858,6 +861,12 @@
       "testUserHint": "« Tester la connexion » recherche cet utilisateur et liste ses groupes, sans son mot de passe.",
       "validating": "Vérification de l'annuaire…",
       "inactive": "La connexion par annuaire est activée mais ne fonctionne pas : {{error}}"
+    },
+    "mfa": {
+      "title": "Validation en deux étapes",
+      "hint": "Les utilisateurs avec mot de passe (locaux et LDAP) peuvent ajouter un code d'une application d'authentification. Ceux en SSO l'ont via leur fournisseur d'identité.",
+      "require": "Exiger la validation en deux étapes",
+      "requireHint": "Ceux qui ne l'ont pas la configureront à leur prochaine connexion et ne pourront pas la désactiver."
     }
   },
   "audit": {
@@ -1717,5 +1726,42 @@
     "failed": "Échec de la connexion",
     "smtpTo": "Envoyer l'e-mail de test à",
     "smtpToHint": "Vide = votre propre adresse. Le test n'enregistre rien."
+  },
+  "mfa": {
+    "qrAlt": "Code QR pour l'application d'authentification",
+    "scanHint": "Scannez le code QR avec une application d'authentification (Google Authenticator, Microsoft Authenticator, 1Password, Aegis…).",
+    "manualHint": "Impossible de le scanner ? Saisissez cette clé dans l'application :",
+    "code": "Code à six chiffres",
+    "codeOrRecovery": "Code de l'application ou code de récupération",
+    "codeOrRecoveryHint": "Si vous avez perdu votre téléphone, saisissez l'un de vos codes de récupération.",
+    "recoveryWarning": "Conservez ces codes de récupération en lieu sûr. Chacun fonctionne une fois si vous perdez l'accès à votre application d'authentification. Ils ne seront plus affichés.",
+    "download": "Télécharger",
+    "enrollTitle": "Configurer la validation en deux étapes",
+    "enrollHint": "Votre administrateur exige la validation en deux étapes. Ajoutez Bayplan à votre application d'authentification et saisissez le code affiché.",
+    "verifyTitle": "Validation en deux étapes",
+    "verifyHint": "Saisissez le code de votre application d'authentification.",
+    "enrollSubmit": "Activer et se connecter",
+    "verifySubmit": "Vérifier",
+    "back": "Retour",
+    "codesTitle": "Codes de récupération",
+    "codesContinue": "Continuer",
+    "errorExpired": "La vérification a expiré. Reconnectez-vous.",
+    "errorTooMany": "Trop de tentatives. Attendez une minute et réessayez.",
+    "errorInvalid": "Le code n'est pas valide. Vérifiez l'heure de votre téléphone et réessayez.",
+    "errorRequired": "Votre administrateur exige la validation en deux étapes : elle ne peut pas être désactivée.",
+    "setupTitle": "Activer la validation en deux étapes",
+    "disableTitle": "Désactiver la validation en deux étapes",
+    "regenerateTitle": "Nouveaux codes de récupération",
+    "codesDone": "Terminé",
+    "title": "Validation en deux étapes",
+    "on": "Activée",
+    "off": "Désactivée",
+    "onHint": "La connexion demande, après le mot de passe, un code de votre application d'authentification.",
+    "offHint": "Ajoutez à votre mot de passe un code d'une application d'authentification, pour qu'un mot de passe volé ne suffise pas.",
+    "requiredHint": "Votre administrateur exige la validation en deux étapes. Configurez-la maintenant ou elle vous sera demandée à la prochaine connexion.",
+    "enable": "Activer",
+    "regenerate": "Nouveaux codes de récupération",
+    "disable": "Désactiver",
+    "confirmWithCode": "Confirmez avec un code de votre application ou un code de récupération."
   }
 }

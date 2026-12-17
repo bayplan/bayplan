@@ -17,6 +17,8 @@ export interface UserWithRoles {
   username: string
   source: 'local' | 'oidc' | 'ldap'
   disabled: boolean
+  /** Two-step verification is on (an admin can reset it). */
+  mfaEnabled?: boolean
   roles: RoleAssignment[]
 }
 
@@ -73,6 +75,11 @@ export function revokeRole(userId: number, assignmentId: number) {
 // Entra ones: they are recreated on their next SSO login).
 export function deleteUser(id: number) {
   return api.delete(`/users/${id}`)
+}
+
+/** Removes a user's two-step verification and closes their sessions. */
+export function resetUserMFA(id: number) {
+  return api.post(`/users/${id}/mfa/reset`)
 }
 
 export function setUserDisabled(id: number, disabled: boolean) {

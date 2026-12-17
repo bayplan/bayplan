@@ -669,7 +669,10 @@
       "admin": "tudo, incluindo excluir, drain e terminal",
       "editor": "fazer deploy, escalar, reiniciar e aplicar YAML",
       "readonly": "somente leitura e logs"
-    }
+    },
+    "mfaBadge": "2FA",
+    "mfaReset": "Redefinir a verificação em duas etapas",
+    "mfaResetConfirm": "Remover a verificação em duas etapas de {{username}} e encerrar as sessões? Se for obrigatória, ela será configurada de novo no próximo acesso."
   },
   "groupMappings": {
     "navTitle": "Grupos SSO",
@@ -858,6 +861,12 @@
       "testUserHint": "\"Testar conexão\" busca este usuário e lista os grupos dele, sem a senha.",
       "validating": "Verificando o diretório…",
       "inactive": "O acesso com diretório está ativado, mas não funciona: {{error}}"
+    },
+    "mfa": {
+      "title": "Verificação em duas etapas",
+      "hint": "Usuários com senha (locais e LDAP) podem adicionar um código de um app autenticador. Usuários de SSO usam o do provedor de identidade.",
+      "require": "Exigir a verificação em duas etapas",
+      "requireHint": "Quem não tiver vai configurá-la no próximo acesso e não poderá desativá-la."
     }
   },
   "audit": {
@@ -1717,5 +1726,42 @@
     "failed": "A conexão falhou",
     "smtpTo": "Enviar o e-mail de teste para",
     "smtpToHint": "Vazio = seu próprio endereço. O teste não salva nada."
+  },
+  "mfa": {
+    "qrAlt": "Código QR para o app autenticador",
+    "scanHint": "Escaneie o código QR com um app autenticador (Google Authenticator, Microsoft Authenticator, 1Password, Aegis…).",
+    "manualHint": "Não consegue escanear? Digite esta chave no app:",
+    "code": "Código de seis dígitos",
+    "codeOrRecovery": "Código do app ou código de recuperação",
+    "codeOrRecoveryHint": "Se você perdeu o celular, digite um dos seus códigos de recuperação.",
+    "recoveryWarning": "Guarde estes códigos de recuperação em um lugar seguro. Cada um funciona uma vez se você perder o acesso ao app autenticador. Eles não serão exibidos novamente.",
+    "download": "Baixar",
+    "enrollTitle": "Configurar a verificação em duas etapas",
+    "enrollHint": "Seu administrador exige a verificação em duas etapas. Adicione o Bayplan ao seu app autenticador e digite o código exibido.",
+    "verifyTitle": "Verificação em duas etapas",
+    "verifyHint": "Digite o código do seu app autenticador.",
+    "enrollSubmit": "Ativar e entrar",
+    "verifySubmit": "Verificar",
+    "back": "Voltar",
+    "codesTitle": "Códigos de recuperação",
+    "codesContinue": "Continuar",
+    "errorExpired": "A verificação expirou. Entre novamente.",
+    "errorTooMany": "Muitas tentativas. Aguarde um minuto e tente de novo.",
+    "errorInvalid": "O código não é válido. Verifique a hora do celular e tente de novo.",
+    "errorRequired": "Seu administrador exige a verificação em duas etapas: ela não pode ser desativada.",
+    "setupTitle": "Ativar a verificação em duas etapas",
+    "disableTitle": "Desativar a verificação em duas etapas",
+    "regenerateTitle": "Novos códigos de recuperação",
+    "codesDone": "Concluído",
+    "title": "Verificação em duas etapas",
+    "on": "Ativada",
+    "off": "Desativada",
+    "onHint": "Ao entrar, depois da senha, é pedido um código do seu app autenticador.",
+    "offHint": "Acrescente à senha um código de um app autenticador, para que uma senha roubada não seja suficiente para entrar.",
+    "requiredHint": "Seu administrador exige a verificação em duas etapas. Configure agora ou ela será pedida no próximo acesso.",
+    "enable": "Ativar",
+    "regenerate": "Novos códigos de recuperação",
+    "disable": "Desativar",
+    "confirmWithCode": "Confirme com um código do app ou um código de recuperação."
   }
 }

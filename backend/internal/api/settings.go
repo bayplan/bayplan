@@ -65,6 +65,7 @@ type settingsResponse struct {
 	AgentCAAuto       bool               `json:"agentCAAuto"`
 	OIDC              any                `json:"oidc,omitempty"`
 	LDAP              any                `json:"ldap,omitempty"`
+	MFA               mfaPolicy          `json:"mfa"`
 	SMTP              smtpResponse       `json:"smtp"`
 	Costs             settings.Costs     `json:"costs"`
 	AI                aiSettingsResponse `json:"ai"`
@@ -148,6 +149,11 @@ func (h *SettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		resp.OIDC = oidc
+	}
+	if err := h.Store.Get(r.Context(), settings.KeyMFA, &resp.MFA); err != nil {
+		h.Logger.Error("settings.get: failed reading mfa", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
 	}
 	if h.LDAP != nil {
 		l, err := h.LDAP.Public(r)
@@ -345,6 +351,20 @@ func (h *SettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		stored = out
 		detail = map[string]any{"section": key}
+
+	case settings.KeyMFA:
+		var p mfaPolicy
+		if err := json.Unmarshal(body, &p); err != nil {
+			http.Error(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+		if err := h.Store.Set(r.Context(), key, p, sess.Username); err != nil {
+			h.Logger.Error("settings.update: failed saving mfa", "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		stored = p
+		detail = map[string]any{"require": p.Require}
 
 	case settings.KeyLDAP:
 		if h.LDAP == nil {
