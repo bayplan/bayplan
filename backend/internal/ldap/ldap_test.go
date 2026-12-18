@@ -204,3 +204,16 @@ func TestUIDValueHexPrefixIsUnambiguous(t *testing.T) {
 		t.Fatalf("lookup does not target the literal value: %s %v", filter, err)
 	}
 }
+
+func TestUIDValueDNPrefixIsUnambiguous(t *testing.T) {
+	if got := uidValue("uid", []byte("dn:cn=victim,dc=x")); !strings.HasPrefix(got, "hex:") {
+		t.Fatalf("text id starting with dn: kept as text: %s", got)
+	}
+}
+
+func TestSubjectQueryDNOutsideBase(t *testing.T) {
+	s := validSettings()
+	if _, _, _, err := subjectQuery(s, "ldap:dn:uid=c,ou=contractors,dc=elsewhere,dc=com"); !errors.Is(err, ErrGone) {
+		t.Fatalf("DN outside the user base accepted: %v", err)
+	}
+}

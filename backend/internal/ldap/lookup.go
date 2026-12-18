@@ -83,6 +83,11 @@ func subjectQuery(s Settings, subject string) (base string, scope int, filter st
 		return "", 0, "", fmt.Errorf("ldap: not a directory subject: %q", subject)
 	}
 	if dn, ok := strings.CutPrefix(rest, "dn:"); ok {
+		// Same reach as the login, which only searches under UserBaseDN:
+		// narrowing the base also cuts off entries found by their DN.
+		if !underBase(dn, s.UserBaseDN) {
+			return "", 0, "", ErrGone
+		}
 		return dn, goldap.ScopeBaseObject, gate, nil
 	}
 	value := goldap.EscapeFilter(rest)
@@ -105,6 +110,19 @@ func subjectQuery(s Settings, subject string) (base string, scope int, filter st
 		value = b.String()
 	}
 	return s.UserBaseDN, goldap.ScopeWholeSubtree, "(&(" + s.UIDAttr + "=" + value + ")" + gate + ")", nil
+}
+
+// underBase: dn is base or lies below it.
+func underBase(dn, base string) bool {
+	d, err := goldap.ParseDN(dn)
+	if err != nil {
+		return false
+	}
+	b, err := goldap.ParseDN(base)
+	if err != nil {
+		return false
+	}
+	return b.Equal(d) || b.AncestorOf(d)
 }
 
 // guidBytes reverses uidValue for objectGUID: the textual GUID back into
