@@ -29,6 +29,11 @@ type HTTPRouteSpec struct {
 	Parents   []HTTPRouteParent `json:"parents"`
 	Hostnames []string          `json:"hostnames"`
 	Rules     []HTTPRouteRule   `json:"rules"`
+	// ResourceVersion is the version the form was opened on. An update is
+	// built on that version or refused: the rules' Source indexes point into
+	// it, and applying them to a newer rules list would attach one rule's
+	// filters to another.
+	ResourceVersion string `json:"resourceVersion,omitempty"`
 }
 
 // HTTPRouteParent is a parentRef. Group and Kind empty mean a Gateway.
@@ -198,7 +203,7 @@ func isServiceRef(group, kind string) bool {
 
 // HTTPRouteSpecFromObject reads an HTTPRoute into the form. Pure.
 func HTTPRouteSpecFromObject(u *unstructured.Unstructured) HTTPRouteSpec {
-	s := HTTPRouteSpec{Namespace: u.GetNamespace(), Name: u.GetName(), Parents: []HTTPRouteParent{}, Hostnames: []string{}, Rules: []HTTPRouteRule{}}
+	s := HTTPRouteSpec{Namespace: u.GetNamespace(), Name: u.GetName(), ResourceVersion: u.GetResourceVersion(), Parents: []HTTPRouteParent{}, Hostnames: []string{}, Rules: []HTTPRouteRule{}}
 	str := func(m map[string]any, k string) string { v, _ := m[k].(string); return v }
 	num := func(m map[string]any, k string) int32 { return jsonInt32(m[k]) }
 	parents, _, _ := unstructured.NestedSlice(u.Object, "spec", "parentRefs")
@@ -340,7 +345,10 @@ func BuildHTTPRoute(s HTTPRouteSpec, existing *unstructured.Unstructured) (*unst
 		parents = append(parents, pm)
 	}
 	spec["parentRefs"] = parents
-	if len(s.Hostnames) > 0 {
+	// An empty list is sent when editing: hostnames is an atomic list, and
+	// leaving it out would keep the ones another field manager (kubectl,
+	// Flux) set, while the form reports them removed.
+	if len(s.Hostnames) > 0 || existing != nil {
 		hosts := make([]any, 0, len(s.Hostnames))
 		for _, h := range s.Hostnames {
 			hosts = append(hosts, strings.ToLower(h))
@@ -492,10 +500,14 @@ func (m *Manager) HTTPRouteObject(id int64, namespace, name string) (*unstructur
 // ErrHTTPRouteExists: a create found a route with that name.
 var ErrHTTPRouteExists = errors.New("k8s: the HTTPRoute already exists")
 
+// ErrHTTPRouteChanged: the route changed since the form read it.
+var ErrHTTPRouteChanged = errors.New("k8s: the HTTPRoute changed since the form was opened")
+
 // BuildHTTPRouteFor builds the object of a form against the cluster's current
-// state: a create refuses an existing name, an update starts from the cached
-// route and carries its resourceVersion, so a change made by someone else in
-// between fails with a conflict instead of being overwritten.
+// state: a create refuses an existing name, an update must be on the version
+// the form was opened on (ErrHTTPRouteChanged otherwise) and carries it, so a
+// change made by someone else in between fails with a conflict instead of
+// being overwritten or mixed into the form's rules.
 func (m *Manager) BuildHTTPRouteFor(id int64, s HTTPRouteSpec, create bool) (*unstructured.Unstructured, error) {
 	existing, _, err := m.HTTPRouteObject(id, s.Namespace, s.Name)
 	switch {
@@ -506,12 +518,19 @@ func (m *Manager) BuildHTTPRouteFor(id int64, s HTTPRouteSpec, create bool) (*un
 	case err != nil:
 		return nil, err
 	}
+	if existing != nil && s.ResourceVersion != "" && s.ResourceVersion != existing.GetResourceVersion() {
+		return nil, fmt.Errorf("%w: %s/%s", ErrHTTPRouteChanged, s.Namespace, s.Name)
+	}
 	obj, err := BuildHTTPRoute(s, existing)
 	if err != nil {
 		return nil, err
 	}
 	if existing != nil {
-		obj.SetResourceVersion(existing.GetResourceVersion())
+		rv := s.ResourceVersion
+		if rv == "" {
+			rv = existing.GetResourceVersion()
+		}
+		obj.SetResourceVersion(rv)
 	}
 	return obj, nil
 }

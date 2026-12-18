@@ -73,6 +73,8 @@ func (h *ResourceHandler) ApplyHTTPRouteForm(w http.ResponseWriter, r *http.Requ
 		switch {
 		case errors.Is(err, k8s.ErrHTTPRouteExists):
 			http.Error(w, err.Error(), http.StatusConflict)
+		case errors.Is(err, k8s.ErrHTTPRouteChanged):
+			http.Error(w, "the route changed since the form was opened: reload it and apply again", http.StatusConflict)
 		case errors.Is(err, k8s.ErrInvalidHTTPRoute):
 			http.Error(w, err.Error(), http.StatusBadRequest)
 		default:

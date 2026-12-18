@@ -51,8 +51,14 @@ func (s *crdState) kindError(resource string) string {
 }
 
 // synced says whether every informer of the family has synced.
-func (s *crdState) synced() bool {
-	for _, inf := range s.informers {
+func (s *crdState) synced() bool { return s.syncedExcept(nil) }
+
+// syncedExcept is synced ignoring the resources skip returns true for.
+func (s *crdState) syncedExcept(skip func(resource string) bool) bool {
+	for res, inf := range s.informers {
+		if skip != nil && skip(res) {
+			continue
+		}
 		if !inf.HasSynced() {
 			return false
 		}

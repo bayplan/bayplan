@@ -171,3 +171,33 @@ func TestValidateHTTPRouteSpec(t *testing.T) {
 		t.Errorf("bucket backend: %v", err)
 	}
 }
+
+// Clearing every hostname of an existing route sends an empty list, so the
+// server-side apply takes the atomic list over and empties it instead of
+// keeping the hostnames another field manager set.
+func TestBuildHTTPRouteClearsHostnamesOnEdit(t *testing.T) {
+	existing := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute",
+		"metadata": map[string]any{"name": "shop", "namespace": "demo", "resourceVersion": "7"},
+		"spec":     map[string]any{"hostnames": []any{"shop.example.com"}, "parentRefs": []any{map[string]any{"name": "public"}}},
+	}}
+	s := HTTPRouteSpecFromObject(existing)
+	if s.ResourceVersion != "7" {
+		t.Fatalf("resourceVersion not carried: %q", s.ResourceVersion)
+	}
+	s.Hostnames = nil
+	s.Rules = []HTTPRouteRule{{Source: -1, Backends: []HTTPRouteBackend{{Name: "shop", Port: 80}}}}
+	obj, err := BuildHTTPRoute(s, existing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosts, found, _ := unstructured.NestedSlice(obj.Object, "spec", "hostnames")
+	if !found || len(hosts) != 0 {
+		t.Fatalf("hostnames = %v (found %v), want an explicit empty list", hosts, found)
+	}
+	// On create nothing is sent.
+	obj, _ = BuildHTTPRoute(s, nil)
+	if _, found, _ := unstructured.NestedSlice(obj.Object, "spec", "hostnames"); found {
+		t.Fatal("empty hostnames sent on create")
+	}
+}
