@@ -292,7 +292,7 @@ export function UserAdmin() {
                     {u.disabled ? t('userAdmin.enable') : t('userAdmin.disable')}
                   </MenuItem>
                 )}
-                {u.avatarUploaded && (
+                {!!u.avatar && (
                   <MenuItem
                     disabled={removeAvatarMutation.isPending}
                     onSelect={async () => {

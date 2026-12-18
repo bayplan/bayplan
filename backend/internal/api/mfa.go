@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -125,6 +126,39 @@ func openMFAChallenge(r *http.Request, keyring *crypto.Keyring, now time.Time) (
 		return mfaChallenge{}, false
 	}
 	return c, true
+}
+
+// usedChallenges remembers the nonces of challenges already completed until
+// they expire, so a captured cookie plus its answer cannot be replayed within
+// the challenge's life (a synced passkey's counter is always 0 and would not
+// catch it). In memory: a challenge is only valid for minutes, and a restart
+// ends every one of them anyway.
+var usedChallenges = struct {
+	sync.Mutex
+	m map[string]int64
+}{m: map[string]int64{}}
+
+// spendChallenge marks a challenge used; false if it already was.
+func spendChallenge(c mfaChallenge, now time.Time) bool {
+	usedChallenges.Lock()
+	defer usedChallenges.Unlock()
+	for n, exp := range usedChallenges.m {
+		if now.Unix() >= exp {
+			delete(usedChallenges.m, n)
+		}
+	}
+	if _, seen := usedChallenges.m[c.Nonce]; seen {
+		return false
+	}
+	usedChallenges.m[c.Nonce] = c.Exp
+	return true
+}
+
+func challengeSpent(c mfaChallenge) bool {
+	usedChallenges.Lock()
+	defer usedChallenges.Unlock()
+	_, seen := usedChallenges.m[c.Nonce]
+	return seen
 }
 
 func clearMFAChallenge(w http.ResponseWriter, secure bool) {
@@ -345,7 +379,7 @@ func (h *AuthHandler) secondStepStart(w http.ResponseWriter, r *http.Request, bo
 		return mfaChallenge{}, false
 	}
 	c, ok := openMFAChallenge(r, h.Keyring, time.Now())
-	if !ok || (c.Mode != mfaModeVerify && c.Mode != mfaModeEnroll) || h.MFA == nil {
+	if !ok || (c.Mode != mfaModeVerify && c.Mode != mfaModeEnroll) || h.MFA == nil || challengeSpent(c) {
 		// Expired or missing: the UI goes back to the password step.
 		http.Error(w, "mfa_expired", http.StatusUnauthorized)
 		return mfaChallenge{}, false
@@ -401,6 +435,12 @@ func (h *AuthHandler) secondStepFinish(w http.ResponseWriter, r *http.Request, c
 		return
 	}
 
+	if !spendChallenge(c, time.Now()) {
+		// Two requests raced with the same challenge: only the first wins.
+		clearMFAChallenge(w, h.Sessions.CookieSecure)
+		http.Error(w, "mfa_expired", http.StatusUnauthorized)
+		return
+	}
 	clearMFAChallenge(w, h.Sessions.CookieSecure)
 	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{UserID: &c.UserID, IP: ip, Action: "login.mfa", Result: audit.ResultSuccess, Detail: map[string]any{"method": method, "mode": c.Mode}})
 	if c.Mode == mfaModeEnroll {

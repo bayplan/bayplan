@@ -327,9 +327,10 @@ func GetAvatar(db *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
-// RemoveAvatar: DELETE /api/users/{id}/avatar. An admin takes down an
-// uploaded photo (a directory one would come back at the next sign-in, so
-// that is fixed in the directory).
+// RemoveAvatar: DELETE /api/users/{id}/avatar. An admin takes down any photo.
+// One from the directory or the provider comes back at the user's next
+// sign-in if it is still there: the lasting fix is in the source, or turning
+// the LDAP photo attribute off.
 func (h *UsersHandler) RemoveAvatar(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -341,7 +342,7 @@ func (h *UsersHandler) RemoveAvatar(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "user not found", http.StatusNotFound)
 		return
 	}
-	if _, err := h.DB.Exec(r.Context(), `DELETE FROM user_avatars WHERE user_id = $1 AND source = 'upload'`, id); err != nil {
+	if _, err := h.DB.Exec(r.Context(), `DELETE FROM user_avatars WHERE user_id = $1`, id); err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}

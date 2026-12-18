@@ -328,7 +328,7 @@ func (h *AuthHandler) ldapLogin(w http.ResponseWriter, r *http.Request, cfg ldap
 	userID, lerr := completeExternalLogin(r.Context(), h.DB, h.Logger, ip, externalIdentity{
 		Source: "ldap", Subject: ident.Subject, Username: ident.Username,
 		Name: ident.DisplayName, Email: ident.Email, Groups: ident.Groups,
-		Photo: ident.Photo, SyncPhoto: cfg.PhotoAttr != "",
+		Photo: ident.Photo, SyncPhoto: true,
 	})
 	if lerr != nil {
 		if lerr.Err != nil {

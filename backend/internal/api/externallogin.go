@@ -75,17 +75,6 @@ func completeExternalLogin(ctx context.Context, db *pgxpool.Pool, logger *slog.L
 		}
 		return 0, &externalLoginError{Reason: "sso_failed", Msg: "failed creating/updating user", Err: err}
 	}
-	if id.SyncPhoto {
-		// A broken directory photo must not block the sign-in.
-		if err := syncDirectoryAvatar(ctx, db, userID, id.Photo, ""); err != nil {
-			logger.Warn("login: directory photo ignored", "user", id.Username, "error", err)
-		}
-	}
-	if id.Source == "oidc" {
-		// Fetched in the background: a slow photo host must not delay the
-		// sign-in, and the photo shows from the next page load.
-		go syncIdPPicture(context.WithoutCancel(ctx), db, logger, userID, id.Picture)
-	}
 	if disabled {
 		audit.Log(ctx, db, logger, audit.Entry{
 			UserID: &userID, IP: ip, Action: action, Result: audit.ResultDenied,
@@ -126,6 +115,21 @@ func completeExternalLogin(ctx context.Context, db *pgxpool.Pool, logger *slog.L
 			Detail: map[string]any{"subject": id.Subject, "reason": "no mapped group and no assigned role"},
 		})
 		return 0, &externalLoginError{Reason: "no_role_mapped", Msg: "none of the user's groups maps to a role and there is no manual assignment"}
+	}
+	// Photos only once the sign-in is accepted: a refused account must not
+	// make the server fetch or store anything.
+	if id.SyncPhoto {
+		// A broken directory photo must not block the sign-in. With no
+		// photo attribute configured Photo is nil, which removes a
+		// directory photo stored while one was.
+		if err := syncDirectoryAvatar(ctx, db, userID, id.Photo, ""); err != nil {
+			logger.Warn("login: directory photo ignored", "user", id.Username, "error", err)
+		}
+	}
+	if id.Source == "oidc" {
+		// Fetched in the background: a slow photo host must not delay the
+		// sign-in, and the photo shows from the next page load.
+		go syncIdPPicture(context.WithoutCancel(ctx), db, logger, userID, id.Picture)
 	}
 	return userID, nil
 }

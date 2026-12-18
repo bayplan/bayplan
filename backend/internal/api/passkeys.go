@@ -193,11 +193,16 @@ func (h *AuthHandler) MFAStepUp(w http.ResponseWriter, r *http.Request) {
 
 func (h *AuthHandler) checkStepUpPasskey(r *http.Request, sess *session.Session, raw []byte) error {
 	c, ok := openMFAChallenge(r, h.Keyring, time.Now())
-	if !ok || c.Mode != mfaModeStepUp || c.UserID != sess.UserID {
+	if !ok || c.Mode != mfaModeStepUp || c.UserID != sess.UserID || challengeSpent(c) {
 		return mfa.ErrInvalidCode
 	}
-	_, err := h.verifyAssertion(r, sess.UserID, c.WebAuthn, raw)
-	return err
+	if _, err := h.verifyAssertion(r, sess.UserID, c.WebAuthn, raw); err != nil {
+		return err
+	}
+	if !spendChallenge(c, time.Now()) {
+		return mfa.ErrInvalidCode
+	}
+	return nil
 }
 
 // ListPasskeys: GET /api/auth/mfa/passkeys.

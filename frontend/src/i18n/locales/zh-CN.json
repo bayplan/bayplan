@@ -674,7 +674,7 @@
     "mfaReset": "重置两步验证",
     "mfaResetConfirm": "删除 {{username}} 的两步验证并结束其会话？如果为必需，用户将在下次登录时重新设置。",
     "removePhoto": "移除照片",
-    "removePhotoConfirm": "移除 {{username}} 上传的照片？",
+    "removePhotoConfirm": "移除 {{username}} 的照片？如果照片来自其目录或身份提供商且仍然存在，将在其下次登录时恢复。",
     "confirmDeleteLdap": "删除 {{username}}？这是目录用户：如果其再次使用目录密码登录，账户会被重新创建。要阻止其访问，请改为禁用。"
   },
   "groupMappings": {

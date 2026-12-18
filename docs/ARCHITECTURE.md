@@ -508,8 +508,12 @@ LDAP entry (`photoAttr`: `thumbnailPhoto` in AD, `jpegPhoto` in OpenLDAP), and a
   - No proxy, at most 3 https redirects, a 10 s timeout and 5 MB at most.
 
   Entra ID does not put `picture` in the token (only Graph has it), so Entra users upload theirs.
-- **Admins** can take down an uploaded photo (`DELETE /api/users/{id}/avatar`, audited). A
-  directory photo has to be fixed in the directory.
+- **Admins** can take down any photo (`DELETE /api/users/{id}/avatar`, audited). One from the
+  directory or the provider comes back at the next sign-in if it is still there. Turning the LDAP
+  photo attribute off removes the directory photos at each user's next sign-in. Photos are only
+  synced once a sign-in is accepted.
+- **Limits:** 16 Mpx at most and two images decoded at a time, so parallel uploads cannot exhaust
+  the memory.
 
 ### Connection strategy
 

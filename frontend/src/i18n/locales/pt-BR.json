@@ -674,7 +674,7 @@
     "mfaReset": "Redefinir a verificação em duas etapas",
     "mfaResetConfirm": "Remover a verificação em duas etapas de {{username}} e encerrar as sessões? Se for obrigatória, ela será configurada de novo no próximo acesso.",
     "removePhoto": "Remover foto",
-    "removePhotoConfirm": "Remover a foto enviada por {{username}}?",
+    "removePhotoConfirm": "Remover a foto de {{username}}? Se vier do diretório ou do provedor de identidade, ela volta no próximo acesso se ainda estiver lá.",
     "confirmDeleteLdap": "Excluir {{username}}? É um usuário do diretório: se entrar de novo com a senha do diretório, a conta é criada outra vez. Para mantê-lo fora, desative-o."
   },
   "groupMappings": {

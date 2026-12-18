@@ -27,8 +27,9 @@ const (
 	// Size is the side of the stored square image.
 	Size = 256
 	// maxPixels rejects decompression bombs from the header alone: a tiny
-	// file can declare a 50000×50000 image that would take gigabytes.
-	maxPixels = 40_000_000
+	// file can declare a 50000×50000 image that would take gigabytes. 16 Mpx
+	// covers a phone photo sent as is (the UI sends 512 px) at ~64 MB decoded.
+	maxPixels = 16_000_000
 )
 
 var (
@@ -38,12 +39,18 @@ var (
 	ErrTooLarge = errors.New("avatar: image too large")
 )
 
+// decodeSlots bounds how many images are decoded at once: each may hold tens
+// of MB while decoding, and parallel uploads must not exhaust the memory.
+var decodeSlots = make(chan struct{}, 2)
+
 // Normalize decodes raw, crops the centred square and scales it to
 // Size×Size, and returns it as PNG.
 func Normalize(raw []byte) ([]byte, error) {
 	if len(raw) > MaxUpload {
 		return nil, ErrTooLarge
 	}
+	decodeSlots <- struct{}{}
+	defer func() { <-decodeSlots }()
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
 		return nil, ErrUnsupported
