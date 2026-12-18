@@ -914,7 +914,11 @@
       "created": "create",
       "configured": "modify",
       "pendingCrd": "pending CRD"
-    }
+    },
+    "template": "Template",
+    "templateReplace": "Replace the YAML with the template?",
+    "templateReplaceHint": "Your changes in the editor will be lost.",
+    "templateReplaceConfirm": "Replace"
   },
   "table": {
     "range": "{{from}}–{{to}} of {{total}}",
