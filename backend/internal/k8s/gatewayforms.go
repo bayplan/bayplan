@@ -386,7 +386,9 @@ func BuildHTTPRoute(s HTTPRouteSpec, existing *unstructured.Unstructured) (*unst
 		}
 		rules = append(rules, rule)
 	}
-	if len(rules) > 0 {
+	// Like hostnames: when editing, an empty list is sent so the atomic list
+	// is taken over and emptied, not left to another field manager.
+	if len(rules) > 0 || existing != nil {
 		spec["rules"] = rules
 	}
 

@@ -201,3 +201,24 @@ func TestBuildHTTPRouteClearsHostnamesOnEdit(t *testing.T) {
 		t.Fatal("empty hostnames sent on create")
 	}
 }
+
+func TestBuildHTTPRouteClearsRulesOnEdit(t *testing.T) {
+	existing := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute",
+		"metadata": map[string]any{"name": "shop", "namespace": "demo"},
+		"spec": map[string]any{
+			"parentRefs": []any{map[string]any{"name": "public"}},
+			"rules":      []any{map[string]any{"backendRefs": []any{map[string]any{"name": "shop", "port": int64(80)}}}},
+		},
+	}}
+	s := HTTPRouteSpecFromObject(existing)
+	s.Rules = nil
+	obj, err := BuildHTTPRoute(s, existing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, found, _ := unstructured.NestedSlice(obj.Object, "spec", "rules")
+	if !found || len(rules) != 0 {
+		t.Fatalf("rules = %v (found %v), want an explicit empty list", rules, found)
+	}
+}
