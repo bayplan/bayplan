@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,12 +25,12 @@ import (
 // Profile photos. Stored images are always avatar.Normalize output; see
 // internal/avatar for why the server re-encodes them.
 
-// avatarSQL resolves the photo of a user: the stored image (upload or
-// directory) wins over the OIDC picture URL. Used by /me and /users.
-const avatarSQL = `COALESCE('/api/users/' || u.id || '/avatar?v=' || a.etag, u.avatar_url, '')`
+// avatarSQL is the photo URL of a user, always Bayplan's own endpoint: the
+// browser never loads an image from a third party. Used by /me and /users.
+const avatarSQL = `COALESCE('/api/users/' || u.id || '/avatar?v=' || a.etag, '')`
 
-// avatarSourceSQL is where the photo came from: upload, directory, idp or "".
-const avatarSourceSQL = `COALESCE(a.source, CASE WHEN u.avatar_url IS NOT NULL THEN 'idp' END, '')`
+// avatarSourceSQL is where the photo came from: upload, directory or "".
+const avatarSourceSQL = `COALESCE(a.source, '')`
 
 func readAvatarInfo(ctx context.Context, db *pgxpool.Pool, userID int64) (src, source string, err error) {
 	err = db.QueryRow(ctx,
@@ -119,7 +123,7 @@ func storeAvatar(ctx context.Context, db *pgxpool.Pool, userID int64, source str
 // syncDirectoryAvatar keeps a directory user's photo in step with the
 // directory at each sign-in: replaced when it changed, removed when it is
 // gone, never touching one the user uploaded.
-func syncDirectoryAvatar(ctx context.Context, db *pgxpool.Pool, userID int64, raw []byte) error {
+func syncDirectoryAvatar(ctx context.Context, db *pgxpool.Pool, userID int64, raw []byte, origin string) error {
 	if len(raw) == 0 {
 		_, err := db.Exec(ctx, `DELETE FROM user_avatars WHERE user_id = $1 AND source = 'directory'`, userID)
 		return err
@@ -129,16 +133,106 @@ func syncDirectoryAvatar(ctx context.Context, db *pgxpool.Pool, userID int64, ra
 		return fmt.Errorf("directory photo: %w", err)
 	}
 	_, err = db.Exec(ctx,
-		`INSERT INTO user_avatars (user_id, source, image, etag) VALUES ($1, 'directory', $2, $3)
-		 ON CONFLICT (user_id) DO UPDATE SET image = EXCLUDED.image, etag = EXCLUDED.etag, updated_at = now()
-		 WHERE user_avatars.source = 'directory' AND user_avatars.etag <> EXCLUDED.etag`,
-		userID, img, avatar.ETag(img))
+		`INSERT INTO user_avatars (user_id, source, image, etag, origin) VALUES ($1, 'directory', $2, $3, NULLIF($4, ''))
+		 ON CONFLICT (user_id) DO UPDATE SET image = EXCLUDED.image, etag = EXCLUDED.etag, origin = EXCLUDED.origin, updated_at = now()
+		 WHERE user_avatars.source = 'directory' AND (user_avatars.etag <> EXCLUDED.etag OR user_avatars.origin IS DISTINCT FROM EXCLUDED.origin)`,
+		userID, img, avatar.ETag(img), origin)
 	return err
 }
 
+// syncIdPPicture brings an OIDC user's "picture" into Bayplan. The server
+// fetches it (once per URL) and stores it re-encoded, instead of handing the
+// URL to browsers: whoever can set their picture at the identity provider
+// could otherwise make every admin's browser load a resource of their choice
+// (tracking who looks at the users page, and when). The fetch is locked down
+// against SSRF: https only, public addresses only (checked on the resolved IP
+// at connect time), a few redirects, a short timeout and a size cap.
+func syncIdPPicture(ctx context.Context, db *pgxpool.Pool, logger *slog.Logger, userID int64, picture string) {
+	pic := idpPictureURL(picture)
+	if pic == "" {
+		if _, err := db.Exec(ctx, `DELETE FROM user_avatars WHERE user_id = $1 AND source = 'directory'`, userID); err != nil {
+			logger.Warn("login: removing the provider photo failed", "error", err)
+		}
+		return
+	}
+	var same bool
+	_ = db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_avatars WHERE user_id = $1 AND (source = 'upload' OR origin = $2))`, userID, pic).Scan(&same)
+	if same {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	raw, err := fetchPublicImage(ctx, pic)
+	if err == nil {
+		err = syncDirectoryAvatar(ctx, db, userID, raw, pic)
+	}
+	if err != nil {
+		logger.Warn("login: provider photo ignored", "user", userID, "error", err)
+	}
+}
+
+var errNotPublic = errors.New("the photo URL does not point to a public address")
+
+// publicOnly refuses, at connect time and on the resolved address, anything
+// that is not a public unicast IP: loopback, private ranges, link-local
+// (cloud metadata), CGNAT, multicast and unspecified.
+func publicOnly(_ context.Context, _, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip) {
+		return errNotPublic
+	}
+	return nil
+}
+
+var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+var pictureClient = &http.Client{
+	Timeout: 10 * time.Second,
+	Transport: &http.Transport{
+		// No proxy: the dial check below must see the real destination.
+		Proxy:               nil,
+		DialContext:         (&net.Dialer{Timeout: 5 * time.Second, ControlContext: publicOnly}).DialContext,
+		TLSHandshakeTimeout: 5 * time.Second,
+		MaxIdleConns:        2,
+	},
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 3 || req.URL.Scheme != "https" {
+			return errors.New("photo redirect refused")
+		}
+		return nil
+	},
+}
+
+func fetchPublicImage(ctx context.Context, raw string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "image/png,image/jpeg,image/webp,image/gif")
+	resp, err := pictureClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("photo URL answered %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, avatar.MaxUpload+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > avatar.MaxUpload {
+		return nil, avatar.ErrTooLarge
+	}
+	return body, nil
+}
+
 // idpPictureURL keeps the OIDC picture only when it is a plain https URL of
-// sane length: the browser loads it, so it must not be a javascript: or data:
-// URL or a megabyte of text.
+// sane length, before the server fetches it.
 func idpPictureURL(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > 2048 {

@@ -23,7 +23,8 @@ export interface CurrentUser {
   recoveryCodesLeft?: number
   /** Photo URL ('' shows the initial) and where it came from. */
   avatar?: string
-  avatarSource?: '' | 'upload' | 'directory' | 'idp'
+  /** 'directory' is the identity source's photo: LDAP, or the OIDC picture the server fetched. */
+  avatarSource?: '' | 'upload' | 'directory'
   /** Uninterpreted preferences document; usePreferences normalizes it. */
   preferences?: Record<string, unknown>
 }

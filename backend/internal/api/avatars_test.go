@@ -20,3 +20,22 @@ func TestIdpPictureURL(t *testing.T) {
 		t.Error("over-long URL kept")
 	}
 }
+
+func TestPublicOnly(t *testing.T) {
+	for addr, ok := range map[string]bool{
+		"8.8.8.8:443":           true,
+		"[2606:4700::1111]:443": true,
+		"127.0.0.1:443":         false,
+		"10.1.2.3:443":          false,
+		"192.168.1.10:443":      false,
+		"169.254.169.254:443":   false,
+		"100.64.0.1:443":        false,
+		"[::1]:443":             false,
+		"[fd00::1]:443":         false,
+		"0.0.0.0:443":           false,
+	} {
+		if err := publicOnly(nil, "tcp", addr, nil); (err == nil) != ok {
+			t.Errorf("%s: err = %v", addr, err)
+		}
+	}
+}

@@ -495,10 +495,17 @@ LDAP entry (`photoAttr`: `thumbnailPhoto` in AD, `jpegPhoto` in OpenLDAP), and a
   - The URL handed to the UI carries `?v=<hash>`, so a change shows at once despite the cache.
 - **Directory photos** are refreshed at each LDAP sign-in and removed when the entry has none. A
   broken directory photo never blocks a sign-in.
-- **OIDC photos** are an https URL (`users.avatar_url`, 2 KB at most, no userinfo) that the
-  **browser** loads with `referrerPolicy=no-referrer`. The server never fetches a URL taken from a
-  token, so there is no SSRF. Entra ID does not put `picture` in the token (only Graph has it), so
-  Entra users upload theirs.
+- **OIDC photos** are fetched by the **server** in the background after sign-in, once per URL
+  (`user_avatars.origin`), and stored like a directory photo. They are never handed to browsers as
+  a URL, because then whoever controls their picture at the provider could make every admin's
+  browser load a resource of theirs and track who opens the users page. The fetch is locked down
+  against SSRF:
+  - https only, 2 KB URL at most and no userinfo.
+  - Only public unicast IPs, checked on the resolved address at connect time. Loopback, private,
+    link-local/metadata and CGNAT ranges are refused.
+  - No proxy, at most 3 https redirects, a 10 s timeout and 5 MB at most.
+
+  Entra ID does not put `picture` in the token (only Graph has it), so Entra users upload theirs.
 - **Admins** can take down an uploaded photo (`DELETE /api/users/{id}/avatar`, audited). A
   directory photo has to be fixed in the directory.
 

@@ -144,7 +144,7 @@ function PhotoCard({ user }: { user: CurrentUser }) {
             )}
           </div>
           <p className="text-xs text-fg-muted">
-            {user.avatarSource === 'directory' ? t('account.photoFromDirectory') : user.avatarSource === 'idp' ? t('account.photoFromIdp') : t('account.photoHint')}
+            {user.avatarSource === 'directory' ? (user.source === 'oidc' ? t('account.photoFromIdp') : t('account.photoFromDirectory')) : t('account.photoHint')}
           </p>
         </div>
       </div>

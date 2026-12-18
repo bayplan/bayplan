@@ -26,7 +26,7 @@ type externalIdentity struct {
 	Name     string
 	Email    string
 	Groups   []string
-	// Picture is the OIDC picture URL (kept only if https, idpPictureURL).
+	// Picture is the OIDC picture URL; the server fetches it (syncIdPPicture).
 	Picture string
 	// Photo is the directory photo (LDAP); with SyncPhoto the stored
 	// directory photo follows it, removed when it is empty.
@@ -76,9 +76,14 @@ func completeExternalLogin(ctx context.Context, db *pgxpool.Pool, logger *slog.L
 	}
 	if id.SyncPhoto {
 		// A broken directory photo must not block the sign-in.
-		if err := syncDirectoryAvatar(ctx, db, userID, id.Photo); err != nil {
+		if err := syncDirectoryAvatar(ctx, db, userID, id.Photo, ""); err != nil {
 			logger.Warn("login: directory photo ignored", "user", id.Username, "error", err)
 		}
+	}
+	if id.Source == "oidc" {
+		// Fetched in the background: a slow photo host must not delay the
+		// sign-in, and the photo shows from the next page load.
+		go syncIdPPicture(context.WithoutCancel(ctx), db, logger, userID, id.Picture)
 	}
 	if disabled {
 		audit.Log(ctx, db, logger, audit.Entry{
@@ -135,15 +140,14 @@ var errUsernameConflict = errors.New("username already in use by another user")
 // them). They are stored as NULL when the source does not carry them.
 func upsertExternalUser(ctx context.Context, pool *pgxpool.Pool, id externalIdentity) (userID int64, disabled bool, err error) {
 	err = pool.QueryRow(ctx,
-		`INSERT INTO users (username, source, sso_subject, display_name, email, avatar_url)
-		 VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), NULLIF($6, ''))
+		`INSERT INTO users (username, source, sso_subject, display_name, email)
+		 VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''))
 		 ON CONFLICT (sso_subject) DO UPDATE SET
 		     updated_at = now(),
 		     display_name = NULLIF($4, ''),
-		     email = NULLIF($5, ''),
-		     avatar_url = NULLIF($6, '')
+		     email = NULLIF($5, '')
 		 RETURNING id, disabled`,
-		id.Username, id.Source, id.Subject, id.Name, id.Email, idpPictureURL(id.Picture),
+		id.Username, id.Source, id.Subject, id.Name, id.Email,
 	).Scan(&userID, &disabled)
 	if err != nil {
 		var pgErr *pgconn.PgError
