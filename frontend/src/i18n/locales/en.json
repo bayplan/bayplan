@@ -784,7 +784,10 @@
       "smtp": "Email (SMTP)",
       "ai": "AI",
       "costs": "Costs",
-      "gitops": "GitOps origin"
+      "gitops": "GitOps origin",
+      "sso": "Single sign-on (OIDC)",
+      "ldap": "Directory (LDAP)",
+      "mfa": "Two-step verification"
     },
     "sectionsLabel": "Settings sections",
     "configured": "Configured",
@@ -864,9 +867,25 @@
     },
     "mfa": {
       "title": "Two-step verification",
-      "hint": "Password users (local and LDAP) can add a code from an authenticator app. SSO users get it from their identity provider.",
+      "hint": "Password users (local and LDAP) confirm their sign-ins with a passkey or an authenticator app. SSO users get it from their identity provider.",
       "require": "Require two-step verification",
-      "requireHint": "Users without it set it up at their next sign-in and cannot turn it off."
+      "requireHint": "Users without it set it up at their next sign-in and cannot turn it off.",
+      "seeUsers": "See users",
+      "methodsTitle": "Available methods",
+      "passkeysMethod": "Fingerprint, face, Windows Hello or a security key. Phishing-resistant; the preferred method.",
+      "passkeysNeedURL": "In production, passkeys need the public URL with HTTPS:",
+      "appMethod": "Six-digit codes from Google Authenticator, Microsoft Authenticator, 1Password…",
+      "recoveryNote": "Each user also gets single-use recovery codes. You can reset a user's two-step verification under Users and access.",
+      "ownTitle": "Set up your own two-step verification",
+      "ownHint": "Passkeys, authenticator app and recovery codes of your account.",
+      "summary_one": "{{count}} of {{total}} password users have it on",
+      "summary_other": "{{count}} of {{total}} password users have it on"
+    },
+    "group": {
+      "general": "General",
+      "auth": "Authentication",
+      "integrations": "Integrations",
+      "other": "Other"
     }
   },
   "audit": {
@@ -1793,5 +1812,31 @@
     "methodPasskey": "Passkey",
     "methodApp": "App",
     "activate": "Activate"
+  },
+  "account": {
+    "title": "My account",
+    "nav": {
+      "profile": "Profile",
+      "preferences": "Preferences",
+      "security": "Security",
+      "tokens": "API tokens"
+    },
+    "securityAttention": "Two-step verification required",
+    "passwordChanged": "Password changed. Your other sessions were closed.",
+    "requiredByAdmin": "Required by your administrator.",
+    "recoveryTitle": "Recovery codes",
+    "recoveryLeft_one": "{{count}} left",
+    "recoveryLeft_other": "{{count}} left",
+    "recoveryHint": "Single-use codes to sign in if you lose your passkeys and your authenticator app.",
+    "recoveryLow": "You are running out of recovery codes: generate new ones and keep them somewhere safe.",
+    "oidcManaged": "Your sign-in and its second factor are managed by {{provider}}.",
+    "ldapPassword": "Your password is the one of your directory account: change it there."
+  },
+  "access": {
+    "title": "Users and access",
+    "tabs": {
+      "users": "Users",
+      "groups": "Groups"
+    }
   }
 }

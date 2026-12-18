@@ -12,7 +12,6 @@ import type {
   ServiceSummary,
 } from '../../api/resources'
 import { Modal } from '../ui'
-import { useAuth } from '../../hooks/useAuth'
 import { tagText } from '../../lib/tags'
 import { listTagKeys } from '../../api/tags'
 
@@ -46,9 +45,6 @@ interface CommandPaletteProps {
  */
 export function CommandPalette({ onClose, activeClusterId, isGlobalAdmin }: CommandPaletteProps) {
   const { t } = useTranslation()
-  const { user } = useAuth()
-  // SSO users have no local password: the page would only fail.
-  const isLocal = user?.source === 'local'
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [query, setQuery] = useState('')
@@ -88,11 +84,15 @@ export function CommandPalette({ onClose, activeClusterId, isGlobalAdmin }: Comm
     const navItems: Item[] = [
       { key: 'nav-dashboard', label: t('nav.dashboard'), to: '/' },
       { key: 'nav-tags', label: t('tags.searchTitle'), to: '/tags' },
-      ...(isLocal ? [{ key: 'nav-password', label: t('changePassword.title'), to: '/change-password' }] : []),
+      { key: 'nav-account', label: t('account.title'), to: '/account/profile' },
+      { key: 'nav-security', label: t('account.nav.security'), to: '/account/security' },
+      { key: 'nav-tokens', label: t('tokens.title'), to: '/account/tokens' },
       ...(isGlobalAdmin
         ? [
             { key: 'nav-clusters', label: t('nav.clusters'), to: '/admin/clusters' },
-            { key: 'nav-users', label: t('nav.users'), to: '/admin/users' },
+            { key: 'nav-users', label: t('access.title'), to: '/admin/users' },
+            { key: 'nav-groups', label: t('access.tabs.groups'), to: '/admin/users/groups' },
+            { key: 'nav-settings', label: t('nav.settings'), to: '/admin/settings' },
           ]
         : []),
     ].filter((i) => matches(i.label))
@@ -168,7 +168,7 @@ export function CommandPalette({ onClose, activeClusterId, isGlobalAdmin }: Comm
       { label: t('palette.groupResources'), items: resources },
       { label: t('tags.title'), items: tagItems },
     ].filter((g) => g.items.length > 0)
-  }, [term, query, tagMode, tagQuery, tagKeys.data, activeClusterId, isGlobalAdmin, isLocal, queryClient, t])
+  }, [term, query, tagMode, tagQuery, tagKeys.data, activeClusterId, isGlobalAdmin, queryClient, t])
 
   // Flat list in the same order it is painted, so arrows and Enter match what
   // is seen (each group cut to MAX_PER_GROUP).

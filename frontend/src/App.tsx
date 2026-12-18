@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
-import { Routes, Route, useParams } from 'react-router-dom'
+import { Navigate, Routes, Route, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Layout } from './components/Layout'
 import { ProtectedRoute } from './components/ProtectedRoute'
@@ -23,7 +23,8 @@ function page<K extends string>(loader: () => Promise<Record<K, ComponentType<ne
 }
 
 const ChangePassword = page(() => import('./pages/ChangePassword'), 'ChangePassword')
-const Profile = page(() => import('./pages/Profile'), 'Profile')
+const Account = page(() => import('./pages/Account'), 'Account')
+const ProfileRedirect = page(() => import('./pages/Account'), 'ProfileRedirect')
 const Dashboard = page(() => import('./pages/Dashboard'), 'Dashboard')
 const FleetAttention = page(() => import('./pages/FleetAttention'), 'FleetAttention')
 const TagSearch = page(() => import('./pages/TagSearch'), 'TagSearch')
@@ -128,7 +129,8 @@ function App() {
           <Route path="/fleet/attention" element={<FleetAttention />} />
           <Route path="/tags" element={<TagSearch />} />
           <Route path="/change-password" element={<ChangePassword />} />
-          <Route path="/profile" element={<Profile />} />
+          <Route path="/account/:section?" element={<Account />} />
+          <Route path="/profile" element={<ProfileRedirect />} />
           <Route path="/api-docs" element={<ApiDocs />} />
           {/* The route without a tab is the cluster overview; the resource kind is
               one more segment, not local state, so one can link to "the
@@ -141,7 +143,8 @@ function App() {
           <Route path="/clusters/:id/:tab/:namespace/:name/:view?" element={<ResourceDetail />} />
           <Route path="/admin/clusters" element={admin(<ClusterAdmin />)} />
           <Route path="/admin/users" element={admin(<UserAdmin />)} />
-          <Route path="/admin/group-mappings" element={admin(<GroupMappings />)} />
+          <Route path="/admin/users/groups" element={admin(<GroupMappings />)} />
+          <Route path="/admin/group-mappings" element={<Navigate to="/admin/users/groups" replace />} />
           <Route path="/admin/backup-targets" element={admin(<BackupTargets />)} />
           <Route path="/admin/registries" element={admin(<ImageRegistries />)} />
           <Route path="/admin/notifications" element={admin(<Notifications />)} />

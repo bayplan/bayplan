@@ -46,7 +46,6 @@ import {
   Shield,
   UserCog,
   Users,
-  UsersRound,
   Menu,
   X,
   Sparkles,
@@ -223,7 +222,7 @@ export function Layout() {
   // The path (and hash) and not location.key: filters written to the URL (replace
   // navigations, e.g. the saved namespaces) must not close it under the user.
   // Adjusting state during render on a path change, React's pattern.
-  // The hash counts too (/profile → /profile#api-tokens from the user menu).
+  // The hash counts too (anchors within a page).
   const { pathname, hash } = useLocation()
   const page = pathname + hash
   const [drawerPage, setDrawerPage] = useState(page)
@@ -432,8 +431,7 @@ export function Layout() {
                   <>
                     <NavSection id="admin" label={t('nav.sectionAdmin')} {...sectionProps}>
                       <NavItem to="/admin/clusters" icon={Server} label={t('nav.clusters')} sidebar={sidebar} />
-                      <NavItem to="/admin/users" icon={Users} label={t('nav.users')} sidebar={sidebar} />
-                      <NavItem to="/admin/group-mappings" icon={UsersRound} label={t('groupMappings.navTitle')} sidebar={sidebar} />
+                      <NavItem to="/admin/users" icon={Users} label={t('access.title')} sidebar={sidebar} />
                     </NavSection>
                     <NavSection id="integrations" label={t('nav.sectionIntegrations')} {...sectionProps}>
                       <NavItem to="/admin/helm-repos" icon={PackageSearch} label={t('helm.reposTitle')} sidebar={sidebar} />

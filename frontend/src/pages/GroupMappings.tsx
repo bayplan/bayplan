@@ -12,6 +12,7 @@ import { useUrlState } from '../hooks/useUrlState'
 import { apiErrorText } from '../lib/errors'
 import { roleTone } from '../lib/status'
 import { ROLES, type Role } from '../api/users'
+import { AccessTabs } from '../components/AccessTabs'
 
 export function GroupMappings() {
   const { t } = useTranslation()
@@ -128,9 +129,8 @@ export function GroupMappings() {
   return (
     <div>
       <PageHeader
-        title={t('groupMappings.title')}
-        description={t('groupMappings.subtitle')}
-        breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('groupMappings.title') }]}
+        title={t('access.title')}
+        breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('access.title'), to: '/admin/users' }, { label: t('access.tabs.groups') }]}
         actions={
           <Button
             variant="primary"
@@ -146,6 +146,8 @@ export function GroupMappings() {
           </Button>
         }
       />
+      <AccessTabs active="groups" />
+      <p className="mb-4 text-sm text-fg-muted">{t('groupMappings.subtitle')}</p>
 
       {ssoSinMapeos && (
         <Alert tone="warning" className="mb-4">

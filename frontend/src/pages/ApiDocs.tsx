@@ -56,7 +56,7 @@ export function ApiDocs() {
       <Card className="mb-4 p-4 text-sm">
         <p>
           {t('apiDocs.authHint')}{' '}
-          <Link to="/profile" className="underline">
+          <Link to="/account/tokens" className="underline">
             {t('profile.title')}
           </Link>
           .

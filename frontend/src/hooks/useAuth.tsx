@@ -19,6 +19,8 @@ export interface CurrentUser {
   mfaMethods?: authApi.MFAMethod[]
   /** The server can bind passkeys to a domain (public URL set, or localhost). */
   passkeysAvailable?: boolean
+  /** Unused recovery codes (0 without two-step verification). */
+  recoveryCodesLeft?: number
   /** Uninterpreted preferences document; usePreferences normalizes it. */
   preferences?: Record<string, unknown>
 }

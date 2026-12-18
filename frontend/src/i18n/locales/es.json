@@ -784,7 +784,10 @@
       "smtp": "Correo (SMTP)",
       "ai": "IA",
       "costs": "Costes",
-      "gitops": "Origen GitOps"
+      "gitops": "Origen GitOps",
+      "sso": "Inicio de sesión único (OIDC)",
+      "ldap": "Directorio (LDAP)",
+      "mfa": "Verificación en dos pasos"
     },
     "sectionsLabel": "Secciones de ajustes",
     "configured": "Configurado",
@@ -864,9 +867,25 @@
     },
     "mfa": {
       "title": "Verificación en dos pasos",
-      "hint": "Los usuarios con contraseña (locales y LDAP) pueden añadir un código de una app de autenticación. Los de SSO lo tienen en su proveedor de identidad.",
+      "hint": "Los usuarios con contraseña (locales y LDAP) confirman sus inicios de sesión con una passkey o una app de autenticación. Los de SSO lo tienen en su proveedor de identidad.",
       "require": "Exigir la verificación en dos pasos",
-      "requireHint": "Quien no la tenga la configurará en su próximo inicio de sesión y no podrá desactivarla."
+      "requireHint": "Quien no la tenga la configurará en su próximo inicio de sesión y no podrá desactivarla.",
+      "seeUsers": "Ver usuarios",
+      "methodsTitle": "Métodos disponibles",
+      "passkeysMethod": "Huella, cara, Windows Hello o llave de seguridad. Resiste el phishing; es el método preferido.",
+      "passkeysNeedURL": "En producción, las passkeys necesitan la URL pública con HTTPS:",
+      "appMethod": "Códigos de seis dígitos de Google Authenticator, Microsoft Authenticator, 1Password…",
+      "recoveryNote": "Cada usuario recibe además códigos de recuperación de un solo uso. Puedes restablecer la verificación de un usuario en Usuarios y acceso.",
+      "ownTitle": "Configura tu verificación en dos pasos",
+      "ownHint": "Passkeys, app de autenticación y códigos de recuperación de tu cuenta.",
+      "summary_one": "{{count}} de {{total}} usuarios con contraseña la tienen activada",
+      "summary_other": "{{count}} de {{total}} usuarios con contraseña la tienen activada"
+    },
+    "group": {
+      "general": "General",
+      "auth": "Autenticación",
+      "integrations": "Integraciones",
+      "other": "Otros"
     }
   },
   "audit": {
@@ -1793,5 +1812,31 @@
     "methodPasskey": "Passkey",
     "methodApp": "App",
     "activate": "Activar"
+  },
+  "account": {
+    "title": "Mi cuenta",
+    "nav": {
+      "profile": "Perfil",
+      "preferences": "Preferencias",
+      "security": "Seguridad",
+      "tokens": "Tokens de API"
+    },
+    "securityAttention": "Verificación en dos pasos exigida",
+    "passwordChanged": "Contraseña cambiada. Se han cerrado tus otras sesiones.",
+    "requiredByAdmin": "Exigida por tu administrador.",
+    "recoveryTitle": "Códigos de recuperación",
+    "recoveryLeft_one": "Queda {{count}}",
+    "recoveryLeft_other": "Quedan {{count}}",
+    "recoveryHint": "Códigos de un solo uso para entrar si pierdes tus passkeys y tu app de autenticación.",
+    "recoveryLow": "Te quedan pocos códigos de recuperación: genera nuevos y guárdalos en un lugar seguro.",
+    "oidcManaged": "Tu inicio de sesión y su segundo factor los gestiona {{provider}}.",
+    "ldapPassword": "Tu contraseña es la de tu cuenta del directorio: se cambia allí."
+  },
+  "access": {
+    "title": "Usuarios y acceso",
+    "tabs": {
+      "users": "Usuarios",
+      "groups": "Grupos"
+    }
   }
 }
