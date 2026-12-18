@@ -1742,6 +1742,7 @@
     "addBackend": "添加后端",
     "keptBackend": "不是 Service：保持原样",
     "filtersKept": "保留过滤器",
+    "filtersDropped": "过滤器将被移除",
     "remove": "删除",
     "pathTypes": {
       "PathPrefix": "前缀",

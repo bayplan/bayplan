@@ -69,6 +69,9 @@ func (h *ResourceHandler) ApplyHTTPRouteForm(w http.ResponseWriter, r *http.Requ
 		action = "httproute.create"
 	}
 	obj, err := h.K8s.BuildHTTPRouteFor(id, s, body.Create)
+	if err == nil && body.Create {
+		err = h.K8s.CheckHTTPRouteFree(r.Context(), id, s.Namespace, s.Name, a.username, a.group)
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, k8s.ErrHTTPRouteExists):

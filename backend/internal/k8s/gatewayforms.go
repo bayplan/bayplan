@@ -1,13 +1,18 @@
 package k8s
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/client-go/dynamic"
 )
 
 // The HTTPRoute form: create and edit an HTTPRoute without writing YAML.
@@ -535,4 +540,30 @@ func (m *Manager) BuildHTTPRouteFor(id int64, s HTTPRouteSpec, create bool) (*un
 		obj.SetResourceVersion(rv)
 	}
 	return obj, nil
+}
+
+// CheckHTTPRouteFree asks the cluster itself, as the acting identity, whether
+// a route with that name exists: the create check of BuildHTTPRouteFor only
+// sees the informer cache, which lags behind a route just applied by someone
+// else (another editor, kubectl, Flux), and the forced apply would take that
+// route over. ErrHTTPRouteExists when it exists.
+func (m *Manager) CheckHTTPRouteFree(ctx context.Context, id int64, namespace, name, actingUser, actingGroup string) error {
+	conn, err := m.getConn(id)
+	if err != nil {
+		return err
+	}
+	dyn, err := dynamic.NewForConfig(boundedConfig(conn.impersonatedRestConfig(actingUser, actingGroup)))
+	if err != nil {
+		return fmt.Errorf("k8s: failed to create dynamic client: %w", err)
+	}
+	gvr := schema.GroupVersionResource{Group: GatewayGroup, Version: "v1", Resource: KindHTTPRoutes}
+	_, err = dyn.Resource(gvr).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	switch {
+	case err == nil:
+		return fmt.Errorf("%w: %s/%s", ErrHTTPRouteExists, namespace, name)
+	case apierrors.IsNotFound(err):
+		return nil
+	default:
+		return fmt.Errorf("k8s: failed to check the HTTPRoute %s/%s: %w", namespace, name, err)
+	}
 }

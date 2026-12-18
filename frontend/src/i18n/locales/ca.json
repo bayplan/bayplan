@@ -1742,6 +1742,7 @@
     "addBackend": "Afegeix un backend",
     "keptBackend": "no és un Service: es conserva tal qual",
     "filtersKept": "filtres conservats",
+    "filtersDropped": "Es trauran els filtres",
     "remove": "Treu",
     "pathTypes": {
       "PathPrefix": "Prefix",

@@ -286,7 +286,12 @@ function RuleEditor({
   const { t } = useTranslation()
   const shares = gw.weightShares(rule.backends)
   const setMatch = (i: number, patch: Partial<gw.HTTPRouteMatch>) => onChange({ matches: rule.matches.map((m, j) => (j === i ? { ...m, ...patch } : m)) })
-  const setBackend = (i: number, patch: Partial<gw.HTTPRouteBackend>) => onChange({ backends: rule.backends.map((b, j) => (j === i ? { ...b, ...patch } : b)) })
+  const setBackend = (i: number, patch: Partial<gw.HTTPRouteBackend>) =>
+    onChange({
+      backends: rule.backends.map((b, j) =>
+        j !== i ? b : { ...b, ...patch, filtersOf: b.hasFilters ? (b.filtersOf ?? gw.backendKey(b, routeNamespace)) : undefined },
+      ),
+    })
 
   return (
     <div className="space-y-3 rounded-md border border-border p-3">
@@ -376,7 +381,12 @@ function RuleEditor({
                 onChange={(e) => setBackend(i, { weight: e.target.value === '' ? undefined : Number(e.target.value) })}
               />
               <span className="w-12 shrink-0 text-right text-xs tabular-nums text-fg-muted">{rule.backends.length > 1 ? `${shares[i]}%` : ''}</span>
-              {b.hasFilters && <Badge tone="neutral">{t('routeForm.filtersKept')}</Badge>}
+              {b.hasFilters &&
+                (b.filtersOf === undefined || b.filtersOf === gw.backendKey(b, routeNamespace) ? (
+                  <Badge tone="neutral">{t('routeForm.filtersKept')}</Badge>
+                ) : (
+                  <Badge tone="warning">{t('routeForm.filtersDropped')}</Badge>
+                ))}
               <Button variant="ghost" aria-label={t('routeForm.remove')} onClick={remove}>
                 <Trash2 className={ICON} />
               </Button>

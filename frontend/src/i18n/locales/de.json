@@ -1742,6 +1742,7 @@
     "addBackend": "Backend hinzufügen",
     "keptBackend": "kein Service: bleibt unverändert",
     "filtersKept": "Filter beibehalten",
+    "filtersDropped": "Filter werden entfernt",
     "remove": "Entfernen",
     "pathTypes": {
       "PathPrefix": "Präfix",

@@ -42,6 +42,18 @@ export interface HTTPRouteBackend {
   weight?: number
   /** Read-only: the backend has filters the form keeps. */
   hasFilters?: boolean
+  /**
+   * Client-only: the identity the filters belong to, recorded on the first
+   * edit. The server keeps them only for that same backend, so changing its
+   * Service, namespace or port drops them (ignored by the server).
+   */
+  filtersOf?: string
+}
+
+/** The identity the server matches to carry a backend's filters over. */
+export function backendKey(b: HTTPRouteBackend, routeNamespace: string): string {
+  const ns = !b.namespace || b.namespace === routeNamespace ? '' : b.namespace
+  return [b.group ?? '', b.kind ?? '', ns, b.name, b.port ?? ''].join('|')
 }
 
 export interface HTTPRouteRule {

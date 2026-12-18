@@ -1742,6 +1742,7 @@
     "addBackend": "バックエンドを追加",
     "keptBackend": "Service ではありません：そのまま保持",
     "filtersKept": "フィルターは保持",
+    "filtersDropped": "フィルターは削除されます",
     "remove": "削除",
     "pathTypes": {
       "PathPrefix": "プレフィックス",
