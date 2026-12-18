@@ -15,6 +15,10 @@ export interface CurrentUser {
   mfaEnabled?: boolean
   /** The policy requires it: the profile does not offer turning it off. */
   mfaRequired?: boolean
+  /** Factors set up: 'passkey', 'totp'. */
+  mfaMethods?: authApi.MFAMethod[]
+  /** The server can bind passkeys to a domain (public URL set, or localhost). */
+  passkeysAvailable?: boolean
   /** Uninterpreted preferences document; usePreferences normalizes it. */
   preferences?: Record<string, unknown>
 }
@@ -26,6 +30,8 @@ interface AuthContextValue {
   login: (username: string, password: string) => Promise<authApi.LoginResult>
   /** Second step of a sign-in; returns the user and, after an enrollment, the recovery codes. */
   verifyMFA: (code: string) => Promise<CurrentUser & { recoveryCodes?: string[] }>
+  /** Second step with a passkey, or enrollment with one when name is given. */
+  verifyPasskey: (credential: Record<string, unknown>, enrollName?: string) => Promise<CurrentUser & { recoveryCodes?: string[] }>
   /** Re-reads the user (e.g. after turning two-step verification on or off). */
   refresh: () => Promise<void>
   logout: () => Promise<void>
@@ -70,7 +76,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function verifyMFA(code: string) {
-    const logged = await authApi.verifyMFA(code)
+    return signedIn(await authApi.verifyMFA(code))
+  }
+
+  async function verifyPasskey(credential: Record<string, unknown>, enrollName?: string) {
+    return signedIn(enrollName === undefined ? await authApi.verifyPasskey(credential) : await authApi.enrollPasskey(enrollName, credential))
+  }
+
+  function signedIn(logged: CurrentUser & { recoveryCodes?: string[] }) {
     // Recovery codes are shown once by the login page; they do not belong in the user.
     const { recoveryCodes: _codes, ...current } = logged
     setUser(current)
@@ -108,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, verifyMFA, refresh, logout, setup, changePassword, updateProfile }}>
+    <AuthContext.Provider value={{ user, loading, login, verifyMFA, verifyPasskey, refresh, logout, setup, changePassword, updateProfile }}>
       {children}
     </AuthContext.Provider>
   )

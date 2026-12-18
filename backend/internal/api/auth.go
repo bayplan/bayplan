@@ -76,6 +76,10 @@ type userResponse struct {
 	// policy requires it, so the profile does not offer turning it off.
 	MFAEnabled  bool `json:"mfaEnabled"`
 	MFARequired bool `json:"mfaRequired"`
+	// MFAMethods: the factors set up ("passkey", "totp"). PasskeysAvailable:
+	// the server has a public URL to bind passkeys to (or this is localhost).
+	MFAMethods        []string `json:"mfaMethods"`
+	PasskeysAvailable bool     `json:"passkeysAvailable"`
 	// ViaToken: the request came with an API token (Role already reflects the
 	// read-only cap if it has one). Scripts use it to know what they are
 	// operating with; the frontend never sees it as true.
@@ -92,8 +96,8 @@ func (h *AuthHandler) currentUserResponse(r *http.Request, userID int64, usernam
 	var displayName, email *string
 	var preferences []byte
 	err := h.DB.QueryRow(r.Context(),
-		`SELECT display_name, email, source, preferences, totp_enabled_at IS NOT NULL FROM users WHERE id = $1`, userID,
-	).Scan(&displayName, &email, &resp.Source, &preferences, &resp.MFAEnabled)
+		`SELECT display_name, email, source, preferences FROM users WHERE id = $1`, userID,
+	).Scan(&displayName, &email, &resp.Source, &preferences)
 	if err != nil {
 		return userResponse{}, err
 	}
@@ -105,6 +109,16 @@ func (h *AuthHandler) currentUserResponse(r *http.Request, userID int64, usernam
 	}
 	resp.Preferences = preferences
 	resp.MFARequired = resp.Source != "oidc" && h.mfaRequired(r.Context())
+	resp.MFAMethods = []string{}
+	if h.MFA != nil {
+		f, err := h.MFA.Factors(r.Context(), userID)
+		if err != nil {
+			return userResponse{}, err
+		}
+		resp.MFAEnabled, resp.MFAMethods = f.Any(), f.Methods()
+		_, rpErr := h.relyingParty(r)
+		resp.PasskeysAvailable = rpErr == nil
+	}
 
 	role, err := rbac.EffectiveGlobalRole(r.Context(), h.DB, userID)
 	if err != nil {

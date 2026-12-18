@@ -718,7 +718,7 @@ func runResetMFA(cfg *config.Config, logger *slog.Logger, args []string) error {
 	if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE username = $1`, args[0]).Scan(&userID); err != nil {
 		return fmt.Errorf("user %q not found", args[0])
 	}
-	if err := (&mfa.Store{DB: pool}).Disable(ctx, userID); err != nil {
+	if err := (&mfa.Store{DB: pool}).Reset(ctx, userID); err != nil {
 		return err
 	}
 	if err := session.RevokeAllForUser(ctx, pool, userID); err != nil {
