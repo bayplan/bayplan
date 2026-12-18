@@ -74,9 +74,13 @@ type mfaChallenge struct {
 	// cookie, which skips the shared per-IP limiter; the second step must
 	// skip it too, or failures from others behind the same IP lock the
 	// owner out at the code (device.go).
-	KnownDevice bool   `json:"d,omitempty"`
-	Mode        string `json:"o"`
-	Secret      string `json:"k,omitempty"`
+	KnownDevice bool `json:"d,omitempty"`
+	// PwdEpoch is the local password's epoch when the challenge was issued:
+	// a password change in between voids it, so a sign-in started with the
+	// old password cannot be finished (or enroll a key) afterwards.
+	PwdEpoch string `json:"p,omitempty"`
+	Mode     string `json:"o"`
+	Secret   string `json:"k,omitempty"`
 	// WebAuthn is the passkey ceremony in flight (its challenge), so the
 	// server keeps no table of pending ceremonies either.
 	WebAuthn *webauthn.SessionData `json:"w,omitempty"`
@@ -247,6 +251,15 @@ func (h *AuthHandler) finishPasswordLogin(w http.ResponseWriter, r *http.Request
 			return
 		}
 		c := mfaChallenge{UserID: p.UserID, Username: p.Username, Source: p.Source, AccountKey: p.AccountKey, MustChange: p.MustChange, KnownDevice: p.KnownDevice}
+		if p.Source == "local" {
+			epoch, err := h.passwordEpoch(r.Context(), p.Username)
+			if err != nil {
+				h.Logger.Error("login: failed to read the password epoch", "error", err)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			c.PwdEpoch = epoch
+		}
 		required, ok := h.requiredOrFail(w, r)
 		if !ok {
 			return
@@ -383,6 +396,13 @@ func (h *AuthHandler) secondStepStart(w http.ResponseWriter, r *http.Request, bo
 		// Expired or missing: the UI goes back to the password step.
 		http.Error(w, "mfa_expired", http.StatusUnauthorized)
 		return mfaChallenge{}, false
+	}
+	if c.Source == "local" {
+		if epoch, err := h.passwordEpoch(r.Context(), c.Username); err != nil || epoch != c.PwdEpoch {
+			clearMFAChallenge(w, h.Sessions.CookieSecure)
+			http.Error(w, "mfa_expired", http.StatusUnauthorized)
+			return mfaChallenge{}, false
+		}
 	}
 	if !c.KnownDevice && h.LoginLimiter != nil && !h.LoginLimiter.Allow(r) {
 		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)

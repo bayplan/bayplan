@@ -100,10 +100,15 @@ func (h *LDAPHandler) Public(r *http.Request) (any, error) {
 }
 
 // sameDirectory says whether a stored bind password may be reused for next:
-// only against the URL and bind DN it was saved for. Otherwise editing the
-// URL to a host of one's choosing would send the stored password there.
+// only against the URL, bind DN and transport security it was saved with.
+// Otherwise editing the URL to a host of one's choosing would send the stored
+// password there, and turning StartTLS or certificate checks off (or swapping
+// the CA) would send it in the clear or to an impostor.
 func sameDirectory(current, next ldap.Settings) bool {
-	return strings.EqualFold(current.Normalize().URL, next.URL) && current.Normalize().BindDN == next.BindDN
+	c := current.Normalize()
+	return strings.EqualFold(c.URL, next.URL) && c.BindDN == next.BindDN &&
+		c.StartTLS == next.StartTLS && c.InsecureSkipVerify == next.InsecureSkipVerify &&
+		c.AllowPlaintext == next.AllowPlaintext && c.CACert == next.CACert
 }
 
 // Apply validates and saves the section. Enabling it also proves the
@@ -129,7 +134,7 @@ func (h *LDAPHandler) Apply(r *http.Request, body json.RawMessage, actor string)
 		next.BindPassword, password = sec, *in.BindPassword
 	case current.BindPassword.IsSet() && next.BindDN != "":
 		if !sameDirectory(current, next) {
-			return nil, &ValidationError{Msg: "the stored bind password is only reused against the saved URL and bind DN; type it again to use another one"}
+			return nil, &ValidationError{Msg: "the stored bind password is only reused against the saved URL, bind DN and TLS settings; type it again to change them"}
 		}
 		pw, err := h.Settings.DecryptSecret(current.BindPassword)
 		if err != nil {
@@ -181,7 +186,7 @@ func (h *LDAPHandler) TestSettings(w http.ResponseWriter, r *http.Request) {
 		password = *in.BindPassword
 	} else if current.BindPassword.IsSet() && next.BindDN != "" {
 		if !sameDirectory(current, next) {
-			storedSecretElsewhere(w, "URL and bind DN")
+			storedSecretElsewhere(w, "URL, bind DN and TLS settings")
 			return
 		}
 		pw, err := h.Settings.DecryptSecret(current.BindPassword)

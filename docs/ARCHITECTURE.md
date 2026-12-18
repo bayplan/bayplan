@@ -476,6 +476,27 @@ passwordless sign-in later, using the same passkeys.
   plant or remove a factor. Deleting the last factor is refused while the policy requires one.
   Renaming a passkey needs no proof.
 
+### API tokens of directory and SSO users (`api/identityguard.go`)
+
+An interactive sign-in asks the identity source every time; an API token never does. A token
+would therefore outlive the user's removal from the directory or from their groups.
+`session.Manager.TokenGuard` asks `IdentityGuard` about every token of a non-local user, using
+`users.identity_checked_at` (migration 0044, set at every accepted external sign-in):
+- **LDAP:**
+  - Every 15 minutes the directory is asked again: service account, lookup by the stable id,
+    with objectGUID matched on its raw bytes.
+  - An entry that is gone, AD-disabled (`userAccountControl` bit 2) or locked
+    (`pwdAccountLockedTime`) refuses the token.
+  - Otherwise the group roles are re-synced, so leaving a group also takes the role away from
+    the token.
+  - If the directory cannot be reached, tokens keep working for 24 hours after the last good
+    check, then stop.
+  - Checks run one per user at a time (singleflight).
+- **OIDC:** the provider cannot be asked without the user, so a token only works within 30 days
+  of their last interactive sign-in.
+
+Refusals are audited as `token.refused`, at most once every 10 minutes per user.
+
 ### Profile photos (`internal/avatar`)
 
 Users upload a photo from My account → Profile. A directory user also gets the photo from their

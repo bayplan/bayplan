@@ -8,7 +8,11 @@ All published versions are listed here. The format follows
 
 ### Upgrading
 
-- Migration `0043` adds profile photos (`user_avatars`, `users.avatar_url`).
+- Migration `0043` adds profile photos (`user_avatars`) and `0044` records when an OIDC or LDAP
+  user's identity was last confirmed.
+- API tokens of LDAP users follow the directory (checked every 15 minutes: a removed or disabled
+  account stops them and group roles are re-synced). API tokens of OIDC users need an interactive
+  sign-in within the last 30 days.
 - Migrations `0040`, `0041` and `0042` run on start (`0042`: passkey credentials). Passkeys
   need **Settings → General → Public URL** set, over HTTPS.
 - Migrations `0040` and `0041` details: users gain the `ldap` source and group mappings a

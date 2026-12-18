@@ -150,3 +150,36 @@ func TestTLSConfig(t *testing.T) {
 		t.Fatal("broken CA accepted")
 	}
 }
+
+func TestSubjectQuery(t *testing.T) {
+	s := validSettings()
+	base, _, filter, err := subjectQuery(s, "ldap:4c7d2b1e-0000-1111-2222-333344445555")
+	if err != nil || base != s.UserBaseDN || filter != "(entryUUID=4c7d2b1e-0000-1111-2222-333344445555)" {
+		t.Fatalf("entryUUID: %s %s %v", base, filter, err)
+	}
+	base, scope, _, err := subjectQuery(s, "ldap:dn:uid=bob,ou=people,dc=example,dc=com")
+	if err != nil || base != "uid=bob,ou=people,dc=example,dc=com" || scope != goldap.ScopeBaseObject {
+		t.Fatalf("dn: %s %v", base, err)
+	}
+	s.UIDAttr = "objectGUID"
+	raw := []byte{0x78, 0x56, 0x34, 0x12, 0x34, 0x12, 0x78, 0x56, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78}
+	_, _, filter, err = subjectQuery(s, "ldap:"+uidValue("objectGUID", raw))
+	if err != nil || filter != `(objectGUID=\78\56\34\12\34\12\78\56\9a\bc\de\f0\12\34\56\78)` {
+		t.Fatalf("objectGUID round trip: %s %v", filter, err)
+	}
+	if _, _, _, err := subjectQuery(s, "oidc-sub"); err == nil {
+		t.Fatal("non-directory subject accepted")
+	}
+}
+
+func TestDisabledEntry(t *testing.T) {
+	if !disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"userAccountControl": {"514"}})) {
+		t.Fatal("AD disabled (514) not detected")
+	}
+	if disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"userAccountControl": {"512"}})) {
+		t.Fatal("AD normal account (512) taken as disabled")
+	}
+	if !disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"pwdAccountLockedTime": {"000001010000Z"}})) {
+		t.Fatal("OpenLDAP lock not detected")
+	}
+}

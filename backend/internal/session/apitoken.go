@@ -83,6 +83,11 @@ func (m *Manager) validateAPIToken(ctx context.Context, raw string) (*Session, e
 	if revokedAt != nil || disabled || (expiresAt != nil && time.Now().After(*expiresAt)) {
 		return nil, ErrTokenNotFound
 	}
+	if m.TokenGuard != nil {
+		if err := m.TokenGuard(ctx, s.UserID); err != nil {
+			return nil, ErrTokenNotFound
+		}
+	}
 	s.ViaToken = true
 	// last_used_at with minute granularity: a script making a hundred
 	// requests per second does not have to write a hundred times.

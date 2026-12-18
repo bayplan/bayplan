@@ -302,6 +302,9 @@ func run() error {
 	ldapManager := ldap.NewManager(settingsStore, logger)
 	ldapManager.Reload(ctx)
 	ldapHandler := &api.LDAPHandler{DB: pool, Logger: logger, Settings: settingsStore, Manager: ldapManager}
+	// API tokens of LDAP and OIDC users follow their identity source
+	// (api/identityguard.go).
+	sessions.TokenGuard = (&api.IdentityGuard{DB: pool, Logger: logger, LDAP: ldapManager}).Check
 
 	helmRepos, err := helm.NewRepos(pool, keyring)
 	if err != nil {

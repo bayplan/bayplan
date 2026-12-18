@@ -116,6 +116,11 @@ func completeExternalLogin(ctx context.Context, db *pgxpool.Pool, logger *slog.L
 		})
 		return 0, &externalLoginError{Reason: "no_role_mapped", Msg: "none of the user's groups maps to a role and there is no manual assignment"}
 	}
+	// The identity source just vouched for the user: their API tokens stay
+	// valid from here (identityguard.go).
+	if _, err := db.Exec(ctx, `UPDATE users SET identity_checked_at = now() WHERE id = $1`, userID); err != nil {
+		logger.Warn("login: failed to record the identity check", "error", err)
+	}
 	// Photos only once the sign-in is accepted: a refused account must not
 	// make the server fetch or store anything.
 	if id.SyncPhoto {
