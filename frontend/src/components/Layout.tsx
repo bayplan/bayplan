@@ -114,19 +114,17 @@ function NavSection({ id, label, sidebar, collapsedSections, onToggle, children 
   }
   return (
     <div>
-      {/* A label, not a control people look at: lighter than the items it
-          groups, and the fold chevron only when it is useful (hover, folded). */}
+      {/* Every section starts open and folds on a click of its title. The
+          chevron is always there, so it is plain that the sections fold;
+          the folded ones are remembered in the user's preferences. */}
       <button
         type="button"
         onClick={() => onToggle(id)}
         aria-expanded={!folded}
-        className="group mb-1 flex w-full items-center justify-between rounded-md px-3 py-0.5 text-xs font-bold tracking-wider text-fg uppercase"
+        className="group mb-1 flex w-full items-center justify-between rounded-md px-3 py-1 text-xs font-bold tracking-wider text-fg uppercase hover:bg-sidebar-hover"
       >
         <span className="truncate">{label}</span>
-        <ChevronDown
-          className={cn('h-3 w-3 transition-[transform,opacity]', folded ? '-rotate-90 opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100')}
-          aria-hidden="true"
-        />
+        <ChevronDown className={cn('h-3.5 w-3.5 text-fg-muted transition-transform group-hover:text-fg', folded && '-rotate-90')} aria-hidden="true" />
       </button>
       {!folded && <div className="space-y-px">{children}</div>}
     </div>
