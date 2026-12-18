@@ -57,6 +57,11 @@ func Lookup(ctx context.Context, cfg Config, subject string) (Identity, error) {
 		return Identity{}, ErrGone
 	}
 	ident := identityFromEntry(cfg.Settings, entry, "")
+	// The entry found must render to exactly the stored subject: any way
+	// the search could reach a different entry ends here.
+	if ident.Subject != subject {
+		return Identity{}, ErrGone
+	}
 	groups, err := userGroups(conn, cfg, entry, ident.Username)
 	if err != nil {
 		return Identity{}, err

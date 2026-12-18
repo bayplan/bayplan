@@ -192,3 +192,15 @@ func TestSubjectQueryBinaryID(t *testing.T) {
 		t.Fatalf("binary id: %s %v", filter, err)
 	}
 }
+
+func TestUIDValueHexPrefixIsUnambiguous(t *testing.T) {
+	if got := uidValue("uid", []byte("hex:626f62")); got != "hex:6865783a363236663632" {
+		t.Fatalf("text id starting with hex: not encoded: %s", got)
+	}
+	s := validSettings()
+	s.UIDAttr = "uid"
+	_, _, filter, err := subjectQuery(s, "ldap:"+uidValue("uid", []byte("hex:626f62")))
+	if err != nil || !strings.Contains(filter, `(uid=\68\65\78\3a\36\32\36\66\36\32)`) {
+		t.Fatalf("lookup does not target the literal value: %s %v", filter, err)
+	}
+}

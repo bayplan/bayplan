@@ -259,7 +259,11 @@ func uidValue(attr string, raw []byte) string {
 		return fmt.Sprintf("%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
 			b[3], b[2], b[1], b[0], b[5], b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])
 	}
-	if utf8.Valid(raw) && !strings.ContainsFunc(string(raw), func(r rune) bool { return r < 0x20 }) {
+	// A text value that itself starts with "hex:" is hex-encoded as well:
+	// otherwise a user able to set their own id to "hex:<someone's id>"
+	// would make the token recheck look up that other entry.
+	if utf8.Valid(raw) && !strings.ContainsFunc(string(raw), func(r rune) bool { return r < 0x20 }) &&
+		!strings.HasPrefix(strings.ToLower(strings.TrimSpace(string(raw))), "hex:") {
 		return strings.TrimSpace(string(raw))
 	}
 	// Tagged, so the token recheck knows to match the raw bytes again.
