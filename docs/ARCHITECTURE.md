@@ -483,12 +483,13 @@ would therefore outlive the user's removal from the directory or from their grou
 `session.Manager.TokenGuard` asks `IdentityGuard` about every token of a non-local user, using
 `users.identity_checked_at` (migration 0044, set at every accepted external sign-in):
 - **LDAP:**
-  - Every 15 minutes the directory is asked again: service account, lookup by the stable id,
-    with objectGUID matched on its raw bytes.
+  - Every 15 minutes the directory is asked again: service account, lookup by the stable id
+    (objectGUID matched on its raw bytes) ANDed with the login's user filter. Narrowing the
+    filter, to a group or to enabled accounts, cuts tokens off too.
   - An entry that is gone, AD-disabled (`userAccountControl` bit 2) or locked
     (`pwdAccountLockedTime`) refuses the token.
   - Otherwise the group roles are re-synced, so leaving a group also takes the role away from
-    the token.
+    the token, which is refused once the user has no role left (like a sign-in).
   - If the directory cannot be reached, tokens keep working for 24 hours after the last good
     check, then stop.
   - Checks run one per user at a time (singleflight).

@@ -61,11 +61,11 @@ func (g *IdentityGuard) clock() time.Time {
 // Check is session.Manager.TokenGuard.
 func (g *IdentityGuard) Check(ctx context.Context, userID int64) error {
 	var (
-		source  string
-		subject *string
-		checked *time.Time
+		source, username string
+		subject          *string
+		checked          *time.Time
 	)
-	if err := g.DB.QueryRow(ctx, `SELECT source, sso_subject, identity_checked_at FROM users WHERE id = $1`, userID).Scan(&source, &subject, &checked); err != nil {
+	if err := g.DB.QueryRow(ctx, `SELECT source, username, sso_subject, identity_checked_at FROM users WHERE id = $1`, userID).Scan(&source, &username, &subject, &checked); err != nil {
 		return err
 	}
 	now := g.clock()
@@ -81,7 +81,7 @@ func (g *IdentityGuard) Check(ctx context.Context, userID int64) error {
 			return nil
 		}
 		_, err, _ := g.flight.Do(strconv.FormatInt(userID, 10), func() (any, error) {
-			return nil, g.recheckLDAP(ctx, userID, subject, checked, now)
+			return nil, g.recheckLDAP(ctx, userID, username, subject, checked, now)
 		})
 		return err
 	default:
@@ -89,7 +89,7 @@ func (g *IdentityGuard) Check(ctx context.Context, userID int64) error {
 	}
 }
 
-func (g *IdentityGuard) recheckLDAP(ctx context.Context, userID int64, subject *string, checked *time.Time, now time.Time) error {
+func (g *IdentityGuard) recheckLDAP(ctx context.Context, userID int64, username string, subject *string, checked *time.Time, now time.Time) error {
 	var (
 		cfg ldap.Config
 		ok  bool
@@ -104,7 +104,7 @@ func (g *IdentityGuard) recheckLDAP(ctx context.Context, userID int64, subject *
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	ident, err := ldap.Lookup(ctx, cfg, *subject)
+	ident, err := ldap.Lookup(ctx, cfg, *subject, username)
 	switch {
 	case errors.Is(err, ldap.ErrGone):
 		g.refuse(ctx, userID, "directory account gone or disabled")
@@ -123,6 +123,16 @@ func (g *IdentityGuard) recheckLDAP(ctx context.Context, userID int64, subject *
 	}
 	if _, err := rbac.SyncSSORoleAssignments(ctx, g.DB, userID, grants); err != nil {
 		return err
+	}
+	// Same end as a sign-in: without any role (by group or by hand) the
+	// token is refused, not just left with nothing to do.
+	hasAny, err := rbac.HasAnyAssignment(ctx, g.DB, userID)
+	if err != nil {
+		return err
+	}
+	if !hasAny {
+		g.refuse(ctx, userID, "no mapped group and no assigned role")
+		return errIdentityStale
 	}
 	_, err = g.DB.Exec(ctx, `UPDATE users SET identity_checked_at = $2 WHERE id = $1`, userID, now)
 	return err
