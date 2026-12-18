@@ -133,7 +133,13 @@ func (m *Manager) GatewayIssuesKnown(id int64) bool {
 		return false
 	}
 	st := conn.gateway.Load()
-	return st == nil || st.synced()
+	// Internal kinds (ReferenceGrant) only feed the topology, which already
+	// treats missing grants as unknown: a cluster whose RBAC lacks them must
+	// still get its gateway and route issues resolved.
+	return st == nil || st.syncedExcept(func(res string) bool {
+		k, ok := gatewayKindFor(res)
+		return ok && k.Internal
+	})
 }
 
 // gatewayInformer returns the informer of one Gateway API type, or an

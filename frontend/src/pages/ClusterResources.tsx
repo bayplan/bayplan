@@ -8,6 +8,7 @@ import * as resources from '../api/resources'
 import { listClusters } from '../api/clusters'
 import { YamlEditor } from '../components/YamlEditor'
 import { NamespaceQuotaModal } from '../components/NamespaceQuotaModal'
+import { HTTPRouteModal } from '../components/HTTPRouteModal'
 import { SearchInput } from '../components/SearchInput'
 import { TagChips } from '../components/TagChips'
 import { TagFilterInput } from '../components/TagFilterInput'
@@ -344,6 +345,9 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
   // Namespace quota form: only on the quotas and LimitRanges tabs.
   const quotaKind = kind === 'resourcequotas' || kind === 'limitranges'
   const [quotaTarget, setQuotaTarget] = useState<{ namespace?: string } | null>(null)
+  // HTTPRoute form: only on the HTTPRoutes tab. `existing` absent = a new route.
+  const routeKind = kind === 'httproutes'
+  const [routeTarget, setRouteTarget] = useState<{ existing?: { namespace: string; name: string } } | null>(null)
   const [tagTarget, setTagTarget] = useState<BaseRow | null>(null)
   const quotasQuery = useQuery({ queryKey: ['resourcequotas', clusterId, ''], queryFn: () => resources.listKind<resources.ResourceQuotaSummary>(clusterId, 'resourcequotas', []), enabled: validCluster && quotaTarget !== null, retry: false })
   const limitRangesQuery = useQuery({ queryKey: ['limitranges', clusterId, ''], queryFn: () => resources.listKind<resources.LimitRangeSummary>(clusterId, 'limitranges', []), enabled: validCluster && quotaTarget !== null, retry: false })
@@ -434,6 +438,12 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
           {t('quota.edit')}
         </MenuItem>
       )}
+      {routeKind && canWrite && (
+        <MenuItem onSelect={() => setRouteTarget({ existing: { namespace: r.namespace ?? '', name: r.name } })}>
+          <Pencil className={ICON} aria-hidden="true" />
+          {t('routeForm.edit')}
+        </MenuItem>
+      )}
       <MenuItem to={detailHref(r, 'yaml')}>
         <FileCode className={ICON} aria-hidden="true" />
         {t('cluster.viewYaml')}
@@ -495,6 +505,18 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
           }}
         />
       )}
+      {routeTarget && (
+        <HTTPRouteModal
+          clusterId={clusterId}
+          existing={routeTarget.existing}
+          defaultNamespace={namespaces.length === 1 ? namespaces[0] : undefined}
+          onClose={() => setRouteTarget(null)}
+          onSaved={() => {
+            setRouteTarget(null)
+            void queryClient.invalidateQueries({ queryKey: [kind, clusterId] })
+          }}
+        />
+      )}
       {quotaTarget && (
         <NamespaceQuotaModal
           clusterId={clusterId}
@@ -518,13 +540,19 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
         actions={
           canWrite ? (
             <span className="inline-flex gap-2">
+              {routeKind && (
+                <Button variant="primary" size="sm" onClick={() => setRouteTarget({})}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('routeForm.new')}
+                </Button>
+              )}
               {quotaKind && (
                 <Button variant="primary" size="sm" onClick={() => setQuotaTarget({ namespace: namespaces.length === 1 ? namespaces[0] : undefined })}>
                   <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
                   {t('quota.action')}
                 </Button>
               )}
-              <Button variant={quotaKind ? 'secondary' : 'primary'} size="sm" onClick={() => setYamlTarget({ namespace: namespaces.length === 1 ? namespaces[0] : undefined })}>
+              <Button variant={quotaKind || routeKind ? 'secondary' : 'primary'} size="sm" onClick={() => setYamlTarget({ namespace: namespaces.length === 1 ? namespaces[0] : undefined })}>
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('yaml.newResource')}
               </Button>

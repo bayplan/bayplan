@@ -21,6 +21,9 @@ All published versions are listed here. The format follows
   backends do not resolve (a missing Service, another namespace without ReferenceGrant). The MCP
   tools and "Explain" cover them too. Editors may write routes; Gateways and GatewayClasses are
   for admins.
+- HTTPRoute form: create and edit routes without YAML (Gateway and listener, hostnames, matches by
+  path, method, header and query parameter, Service backends with weights for a canary), with a
+  dry-run "Check". Filters, timeouts and anything else the form does not show are kept.
 
 ## [0.3.0] - 2026-12-11
 

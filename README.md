@@ -174,7 +174,9 @@ air-gapped installs, backups and upgrades:
   with their listeners, hosts, rules and weights, and why traffic does not arrive: a route its
   Gateway refused, a backend that does not exist or one in another namespace without a
   ReferenceGrant, a Gateway with no address. Those show in "needs attention", trigger
-  notifications and are available to the MCP tools.
+  notifications and are available to the MCP tools. HTTPRoutes can be created and edited from a
+  form (Gateway and listener, hosts, path/method/header matches, weighted backends for a canary)
+  that keeps whatever it does not show, such as filters and timeouts.
 - **Web kubectl shell** per cluster (admin only): real kubectl on the server with your
   identity, every command audited, no access to the server's system.
 - **Namespace quotas**: ResourceQuota + LimitRange (and the namespace if it does not exist)
