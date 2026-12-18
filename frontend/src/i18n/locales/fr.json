@@ -715,7 +715,7 @@
     },
     "oidc": {
       "title": "Authentification unique (OIDC)",
-      "hint": "Tout fournisseur OpenID Connect : Entra ID, Keycloak, Okta, Google… Les rôles sont accordés par groupe dans « Groupes SSO ».",
+      "hint": "Tout fournisseur OpenID Connect : Entra ID, Keycloak, Okta, Google… Les rôles sont accordés par groupe dans « Utilisateurs et accès → Groupes ».",
       "preset": "Préréglage",
       "presetGeneric": "Générique",
       "enabled": "Activer la connexion avec ce fournisseur",
@@ -784,7 +784,10 @@
       "smtp": "E-mail (SMTP)",
       "ai": "IA",
       "costs": "Coûts",
-      "gitops": "Origine GitOps"
+      "gitops": "Origine GitOps",
+      "sso": "Authentification unique (OIDC)",
+      "ldap": "Annuaire (LDAP)",
+      "mfa": "Validation en deux étapes"
     },
     "sectionsLabel": "Sections des paramètres",
     "configured": "Configuré",
@@ -823,7 +826,7 @@
     },
     "ldap": {
       "title": "Connexion par annuaire (LDAP)",
-      "hint": "Active Directory, OpenLDAP, FreeIPA… Les utilisateurs de l'annuaire se connectent avec le même formulaire que les locaux ; leurs rôles viennent de leurs groupes dans « Groupes SSO ». Les comptes locaux sont toujours prioritaires.",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Les utilisateurs de l'annuaire se connectent avec le même formulaire que les locaux ; leurs rôles viennent de leurs groupes dans « Utilisateurs et accès → Groupes ». Les comptes locaux sont toujours prioritaires.",
       "enabled": "Activer la connexion avec cet annuaire",
       "enabledHint": "L'enregistrement vérifie que l'annuaire répond et que le compte de service peut s'authentifier.",
       "displayName": "Nom",
@@ -864,9 +867,25 @@
     },
     "mfa": {
       "title": "Validation en deux étapes",
-      "hint": "Les utilisateurs avec mot de passe (locaux et LDAP) peuvent ajouter un code d'une application d'authentification. Ceux en SSO l'ont via leur fournisseur d'identité.",
+      "hint": "Les utilisateurs avec mot de passe (locaux et LDAP) confirment leurs connexions avec une passkey ou une application d'authentification. Ceux en SSO l'ont via leur fournisseur d'identité.",
       "require": "Exiger la validation en deux étapes",
-      "requireHint": "Ceux qui ne l'ont pas la configureront à leur prochaine connexion et ne pourront pas la désactiver."
+      "requireHint": "Ceux qui ne l'ont pas la configureront à leur prochaine connexion et ne pourront pas la désactiver.",
+      "seeUsers": "Voir les utilisateurs",
+      "methodsTitle": "Méthodes disponibles",
+      "passkeysMethod": "Empreinte, visage, Windows Hello ou clé de sécurité. Résiste au phishing ; la méthode préférée.",
+      "passkeysNeedURL": "En production, les passkeys nécessitent l'URL publique en HTTPS :",
+      "appMethod": "Codes à six chiffres de Google Authenticator, Microsoft Authenticator, 1Password…",
+      "recoveryNote": "Chaque utilisateur reçoit aussi des codes de récupération à usage unique. Vous pouvez réinitialiser la validation d'un utilisateur dans Utilisateurs et accès.",
+      "ownTitle": "Configurer votre validation en deux étapes",
+      "ownHint": "Passkeys, application d'authentification et codes de récupération de votre compte.",
+      "summary_one": "{{count}} sur {{total}} utilisateurs avec mot de passe l'ont activée",
+      "summary_other": "{{count}} sur {{total}} utilisateurs avec mot de passe l'ont activée"
+    },
+    "group": {
+      "auth": "Authentification",
+      "integrations": "Intégrations",
+      "other": "Autres",
+      "instance": "Instance"
     }
   },
   "audit": {
@@ -1793,5 +1812,31 @@
     "methodPasskey": "Passkey",
     "methodApp": "Application",
     "activate": "Activer"
+  },
+  "account": {
+    "title": "Mon compte",
+    "nav": {
+      "profile": "Profil",
+      "preferences": "Préférences",
+      "security": "Sécurité",
+      "tokens": "Jetons d'API"
+    },
+    "securityAttention": "Validation en deux étapes exigée",
+    "passwordChanged": "Mot de passe modifié. Vos autres sessions ont été fermées.",
+    "requiredByAdmin": "Exigée par votre administrateur.",
+    "recoveryTitle": "Codes de récupération",
+    "recoveryLeft_one": "{{count}} restant",
+    "recoveryLeft_other": "{{count}} restants",
+    "recoveryHint": "Codes à usage unique pour vous connecter si vous perdez vos passkeys et votre application d'authentification.",
+    "recoveryLow": "Il vous reste peu de codes de récupération : générez-en de nouveaux et conservez-les en lieu sûr.",
+    "oidcManaged": "Votre connexion et son second facteur sont gérés par {{provider}}.",
+    "ldapPassword": "Votre mot de passe est celui de votre compte d'annuaire : changez-le là-bas."
+  },
+  "access": {
+    "title": "Utilisateurs et accès",
+    "tabs": {
+      "users": "Utilisateurs",
+      "groups": "Groupes"
+    }
   }
 }

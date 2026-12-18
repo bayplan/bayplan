@@ -133,8 +133,8 @@ export function GitOpsSettingsCard({ initial, onSaved }: { initial: settingsApi.
 
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('settings.gitops.title')}</h2>
-      <p className="mt-1 text-xs text-fg-muted">{t('settings.gitops.hint')}</p>
+      <h2 className="text-base font-semibold">{t('settings.gitops.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t('settings.gitops.hint')}</p>
       <form onSubmit={handleSubmit} className="mt-4 space-y-5">
         {scopeFields(global, (p) => setGlobal((g) => ({ ...g, ...p })), false)}
 

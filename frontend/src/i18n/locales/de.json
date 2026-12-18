@@ -715,7 +715,7 @@
     },
     "oidc": {
       "title": "Single Sign-On (OIDC)",
-      "hint": "Beliebiger OpenID-Connect-Anbieter: Entra ID, Keycloak, Okta, Google… Rollen werden pro Gruppe unter „SSO-Gruppen“ vergeben.",
+      "hint": "Beliebiger OpenID-Connect-Anbieter: Entra ID, Keycloak, Okta, Google… Rollen werden pro Gruppe unter „Benutzer und Zugriff → Gruppen“ vergeben.",
       "preset": "Vorlage",
       "presetGeneric": "Generisch",
       "enabled": "Anmeldung mit diesem Anbieter aktivieren",
@@ -784,7 +784,10 @@
       "smtp": "E-Mail (SMTP)",
       "ai": "KI",
       "costs": "Kosten",
-      "gitops": "GitOps-Herkunft"
+      "gitops": "GitOps-Herkunft",
+      "sso": "Single Sign-on (OIDC)",
+      "ldap": "Verzeichnis (LDAP)",
+      "mfa": "Zwei-Faktor-Authentifizierung"
     },
     "sectionsLabel": "Einstellungsbereiche",
     "configured": "Konfiguriert",
@@ -823,7 +826,7 @@
     },
     "ldap": {
       "title": "Verzeichnis-Anmeldung (LDAP)",
-      "hint": "Active Directory, OpenLDAP, FreeIPA… Verzeichnisbenutzer melden sich mit demselben Formular wie lokale an; Rollen ergeben sich aus ihren Gruppen unter „SSO-Gruppen“. Lokale Konten haben immer Vorrang.",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Verzeichnisbenutzer melden sich mit demselben Formular wie lokale an; Rollen ergeben sich aus ihren Gruppen unter „Benutzer und Zugriff → Gruppen“. Lokale Konten haben immer Vorrang.",
       "enabled": "Anmeldung mit diesem Verzeichnis aktivieren",
       "enabledHint": "Beim Speichern wird geprüft, dass das Verzeichnis antwortet und sich das Dienstkonto anmelden kann.",
       "displayName": "Name",
@@ -864,9 +867,25 @@
     },
     "mfa": {
       "title": "Zwei-Faktor-Authentifizierung",
-      "hint": "Benutzer mit Passwort (lokal und LDAP) können einen Code aus einer Authenticator-App hinzufügen. SSO-Benutzer erhalten ihn von ihrem Identitätsanbieter.",
+      "hint": "Benutzer mit Passwort (lokal und LDAP) bestätigen ihre Anmeldungen mit einem Passkey oder einer Authenticator-App. SSO-Benutzer erhalten dies von ihrem Identitätsanbieter.",
       "require": "Zwei-Faktor-Authentifizierung verlangen",
-      "requireHint": "Wer sie nicht hat, richtet sie bei der nächsten Anmeldung ein und kann sie nicht deaktivieren."
+      "requireHint": "Wer sie nicht hat, richtet sie bei der nächsten Anmeldung ein und kann sie nicht deaktivieren.",
+      "seeUsers": "Benutzer anzeigen",
+      "methodsTitle": "Verfügbare Methoden",
+      "passkeysMethod": "Fingerabdruck, Gesicht, Windows Hello oder Sicherheitsschlüssel. Phishing-resistent; die bevorzugte Methode.",
+      "passkeysNeedURL": "Im Produktivbetrieb benötigen Passkeys die öffentliche URL mit HTTPS:",
+      "appMethod": "Sechsstellige Codes aus Google Authenticator, Microsoft Authenticator, 1Password…",
+      "recoveryNote": "Jeder Benutzer erhält außerdem Einmal-Wiederherstellungscodes. Unter Benutzer und Zugriff können Sie die Zwei-Faktor-Authentifizierung eines Benutzers zurücksetzen.",
+      "ownTitle": "Eigene Zwei-Faktor-Authentifizierung einrichten",
+      "ownHint": "Passkeys, Authenticator-App und Wiederherstellungscodes Ihres Kontos.",
+      "summary_one": "{{count}} von {{total}} Benutzern mit Passwort haben sie aktiviert",
+      "summary_other": "{{count}} von {{total}} Benutzern mit Passwort haben sie aktiviert"
+    },
+    "group": {
+      "auth": "Authentifizierung",
+      "integrations": "Integrationen",
+      "other": "Sonstiges",
+      "instance": "Instanz"
     }
   },
   "audit": {
@@ -1793,5 +1812,31 @@
     "methodPasskey": "Passkey",
     "methodApp": "App",
     "activate": "Aktivieren"
+  },
+  "account": {
+    "title": "Mein Konto",
+    "nav": {
+      "profile": "Profil",
+      "preferences": "Einstellungen",
+      "security": "Sicherheit",
+      "tokens": "API-Tokens"
+    },
+    "securityAttention": "Zwei-Faktor-Authentifizierung erforderlich",
+    "passwordChanged": "Passwort geändert. Ihre anderen Sitzungen wurden beendet.",
+    "requiredByAdmin": "Von Ihrem Administrator verlangt.",
+    "recoveryTitle": "Wiederherstellungscodes",
+    "recoveryLeft_one": "{{count}} übrig",
+    "recoveryLeft_other": "{{count}} übrig",
+    "recoveryHint": "Einmalcodes zur Anmeldung, falls Sie Ihre Passkeys und Ihre Authenticator-App verlieren.",
+    "recoveryLow": "Sie haben nur noch wenige Wiederherstellungscodes: Erzeugen Sie neue und bewahren Sie sie sicher auf.",
+    "oidcManaged": "Ihre Anmeldung und deren zweiter Faktor werden von {{provider}} verwaltet.",
+    "ldapPassword": "Ihr Passwort ist das Ihres Verzeichniskontos: Ändern Sie es dort."
+  },
+  "access": {
+    "title": "Benutzer und Zugriff",
+    "tabs": {
+      "users": "Benutzer",
+      "groups": "Gruppen"
+    }
   }
 }

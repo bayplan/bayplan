@@ -103,10 +103,10 @@ export function LDAPSettingsCard({ initial, onSaved }: Props) {
     <Card className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold">{t('settings.ldap.title')}</h2>
-          <p className="mt-1 text-xs text-fg-muted">{t('settings.ldap.hint')}</p>
+          <h2 className="text-base font-semibold">{t('settings.ldap.title')}</h2>
+          <p className="mt-1 text-sm text-fg-muted">{t('settings.ldap.hint')}</p>
         </div>
-        <label className="flex items-center text-xs text-fg-muted">
+        <label className="flex items-center text-sm text-fg-muted">
           {t('settings.oidc.preset')}
           <Select
             defaultValue="custom"
@@ -114,7 +114,7 @@ export function LDAPSettingsCard({ initial, onSaved }: Props) {
               const p = e.target.value as Preset
               if (p !== 'custom') setForm((f) => ({ ...f, ...PRESETS[p] }))
             }}
-            className="ml-2 h-7 w-auto text-xs"
+            className="ml-2 h-8 w-auto text-sm"
           >
             <option value="custom">{t('settings.oidc.presetGeneric')}</option>
             <option value="ad">Active Directory</option>

@@ -52,8 +52,8 @@ export function AISettingsCard({ initial, onSaved }: { initial: settingsApi.AISe
   const local = form.provider === 'openai'
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('settings.ai.title')}</h2>
-      <p className="mt-1 text-xs text-fg-muted">{t('settings.ai.hint')}</p>
+      <h2 className="text-base font-semibold">{t('settings.ai.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t('settings.ai.hint')}</p>
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <Switch checked={form.enabled} onCheckedChange={(v) => setForm((f) => ({ ...f, enabled: v }))} label={t('settings.ai.enabled')} />
         <div className="grid gap-3 sm:grid-cols-2">

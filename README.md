@@ -107,7 +107,7 @@ air-gapped installs, backups and upgrades:
   their **effective permissions**: which role they really have on each cluster and **where it
   comes from** (global role, cluster assignment or both), which is what you need to know in
   order to take it away.
-- **SSO group mapping** from the UI (`/admin/group-mappings`): translates membership of an
+- **Group mapping** from the UI (**Users and access → Groups**, `/admin/users/groups`): translates membership of an
   identity-provider group or an LDAP directory group (by DN) into a Bayplan role. Together with
   manual assignments it is the only source of permissions for SSO and directory users, so the
   screen warns when SSO is enabled and there is no mapping at all.
@@ -217,9 +217,10 @@ air-gapped installs, backups and upgrades:
   through database triggers, changes made **by direct SQL** on
   `users`/`role_assignments`/`group_role_mappings` (`db.*` actions). It is browsed from the UI
   (`/admin/audit`) with combinable filters, cursor pagination and CSV export.
-- **Per-user profile and preferences** (`/profile`): name and email, light/dark/**system**
-  theme, language, table density, rows per page and home page. They are stored in the
-  account, not in the browser, so they follow the user on any machine.
+- **My account** (`/account`): profile (name and email), preferences (light/dark/**system**
+  theme, language, table density, rows per page and home page, stored in the account so they
+  follow the user on any machine), security (password, passkeys, authenticator app, recovery
+  codes) and API tokens.
 - **i18n** and light/dark theme. UI available in eight languages: English (default), Spanish,
   Catalan, German, French, Brazilian Portuguese, Simplified Chinese and Japanese.
 

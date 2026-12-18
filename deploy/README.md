@@ -459,7 +459,7 @@ RBAC).
 
 ## SSO (OIDC)
 
-Configured under **Administration → Settings → Sign-in**, with no environment variables
+Configured under **Administration → Settings → Authentication → Single sign-on (OIDC)**, with no environment variables
 and no restart: issuer, client id, client secret (encrypted), scopes, user claim and groups
 claim. Any OpenID Connect provider works (Entra ID, Keycloak, Okta, Google…); there are templates
 that fill in the usual values. The **redirect URI** to register with the provider is computed
@@ -476,8 +476,8 @@ SSO in Settings yet, they are migrated once (the old redirect URI `/api/auth/ent
 still served as an alias). Afterwards they can be removed from the environment.
 
 **Roles:** `group_role_mappings` translates IdP groups into roles (`admin`, `editor`,
-`readonly`) from **SSO groups**. A user without a mapped group can still log in if an admin
-assigned them a role by hand under **Users and roles** (needed with providers that do not emit
+`readonly`) from **Users and access → Groups**. A user without a mapped group can still log in if an admin
+assigned them a role by hand under **Users and access** (needed with providers that do not emit
 groups, such as Google: the user tries to log in once, appears in the list and is granted the
 role). Without either, the login fails with `no_role_mapped`.
 
@@ -487,7 +487,7 @@ creates twin rows.
 
 ## LDAP / Active Directory
 
-Configured under **Administration → Settings → Sign-in**, below OIDC, with presets for Active
+Configured under **Administration → Settings → Authentication → Directory (LDAP)**, with presets for Active
 Directory, OpenLDAP and FreeIPA. Directory users sign in with the **same form** as local users;
 a local account with the same name always wins, so the bootstrap admin keeps working when the
 directory is down.
@@ -497,13 +497,13 @@ directory is down.
   needs its CA certificate (PEM) in the advanced section.
 - **Service account:** a read-only account that can search users and read their groups. Its
   password is stored encrypted. Empty bind DN = anonymous search.
-- **Groups → roles:** under **SSO groups**, add a mapping with source **LDAP** and the group's
+- **Groups → roles:** under **Users and access → Groups**, add a mapping with source **LDAP** and the group's
   DN (for example `cn=k8s-admins,ou=groups,dc=example,dc=com`). Case and spacing do not
   matter. "Test connection" with a test user lists that user's group DNs. Active Directory
   nested groups need "Include nested groups" and, ideally, a group base DN.
 - **Stable id:** `objectGUID` (AD), `entryUUID` (OpenLDAP) or `ipaUniqueID` (FreeIPA). If the
   directory is rebuilt and the ids change, the next login fails with `username_conflict`:
-  delete that user under **Users and roles** and they are created again at their next login.
+  delete that user under **Users and access** and they are created again at their next login.
 
 The server needs network access to the directory. Behind an egress proxy LDAP is not proxied
 (it is not HTTP); allow the directory port directly.
@@ -511,7 +511,7 @@ The server needs network access to the directory. Behind an egress proxy LDAP is
 ## Two-step verification (2FA)
 
 Users who sign in with a password (local and LDAP) can turn on a code from an authenticator app
-in their **Profile**. Under **Settings → Sign-in**, "Require two-step verification" makes everyone
+in **My account → Security**. Under **Settings → Authentication → Two-step verification**, "Require two-step verification" makes everyone
 without it set it up at their next sign-in. SSO users are not affected: their provider handles
 MFA.
 
@@ -523,7 +523,7 @@ public URL only `http://localhost` gets passkeys, and the authenticator app keep
 everywhere.
 
 A user who lost their phone or security key signs in with one of their recovery codes. Without those, an admin
-resets them under **Users and roles → Reset two-step verification**. If the only admin is the
+resets them under **Users and access → Reset two-step verification**. If the only admin is the
 one locked out, use the same binary against the database:
 
 ```

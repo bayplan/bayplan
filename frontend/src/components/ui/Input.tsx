@@ -18,7 +18,7 @@ export function Input({ className, mono, invalid, ...props }: InputProps) {
   return (
     <input
       aria-invalid={invalid || undefined}
-      className={cn(inputClassName, mono && 'font-mono text-xs', className)}
+      className={cn(inputClassName, mono && 'font-mono text-[13px]', className)}
       {...props}
     />
   )
@@ -33,7 +33,7 @@ export function Textarea({ className, mono, invalid, ...props }: TextareaProps) 
   return (
     <textarea
       aria-invalid={invalid || undefined}
-      className={cn(inputClassName, 'h-auto min-h-24 py-2', mono && 'font-mono text-xs', className)}
+      className={cn(inputClassName, 'h-auto min-h-24 py-2', mono && 'font-mono text-[13px]', className)}
       {...props}
     />
   )

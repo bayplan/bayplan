@@ -715,7 +715,7 @@
     },
     "oidc": {
       "title": "シングルサインオン（OIDC）",
-      "hint": "任意の OpenID Connect プロバイダー：Entra ID、Keycloak、Okta、Google…。ロールは「SSO グループ」でグループごとに付与します。",
+      "hint": "任意の OpenID Connect プロバイダー：Entra ID、Keycloak、Okta、Google…。ロールは「ユーザーとアクセス → グループ」でグループごとに付与します。",
       "preset": "プリセット",
       "presetGeneric": "汎用",
       "enabled": "このプロバイダーでのサインインを有効にする",
@@ -784,7 +784,10 @@
       "smtp": "メール（SMTP）",
       "ai": "AI",
       "costs": "コスト",
-      "gitops": "GitOps の由来"
+      "gitops": "GitOps の由来",
+      "sso": "シングルサインオン (OIDC)",
+      "ldap": "ディレクトリ (LDAP)",
+      "mfa": "2 段階認証"
     },
     "sectionsLabel": "設定のセクション",
     "configured": "設定済み",
@@ -823,7 +826,7 @@
     },
     "ldap": {
       "title": "ディレクトリサインイン (LDAP)",
-      "hint": "Active Directory、OpenLDAP、FreeIPA など。ディレクトリユーザーはローカルユーザーと同じフォームでサインインし、ロールは「SSO グループ」のグループから決まります。ローカルアカウントが常に優先されます。",
+      "hint": "Active Directory、OpenLDAP、FreeIPA など。ディレクトリユーザーはローカルユーザーと同じフォームでサインインし、ロールは「ユーザーとアクセス → グループ」のグループから決まります。ローカルアカウントが常に優先されます。",
       "enabled": "このディレクトリでのサインインを有効にする",
       "enabledHint": "保存時に、ディレクトリが応答し、サービスアカウントでバインドできることを確認します。",
       "displayName": "名前",
@@ -864,9 +867,25 @@
     },
     "mfa": {
       "title": "2 段階認証",
-      "hint": "パスワードで認証するユーザー (ローカルおよび LDAP) は、認証アプリのコードを追加できます。SSO ユーザーは ID プロバイダーで設定します。",
+      "hint": "パスワードで認証するユーザー (ローカルおよび LDAP) は、パスキーまたは認証アプリでサインインを確認します。SSO ユーザーは ID プロバイダーで設定します。",
       "require": "2 段階認証を必須にする",
-      "requireHint": "未設定のユーザーは次回のサインイン時に設定し、無効にすることはできません。"
+      "requireHint": "未設定のユーザーは次回のサインイン時に設定し、無効にすることはできません。",
+      "seeUsers": "ユーザーを表示",
+      "methodsTitle": "利用可能な方法",
+      "passkeysMethod": "指紋、顔、Windows Hello、またはセキュリティキー。フィッシングに強く、推奨される方法です。",
+      "passkeysNeedURL": "本番環境では、パスキーに HTTPS の公開 URL が必要です:",
+      "appMethod": "Google Authenticator、Microsoft Authenticator、1Password などの 6 桁のコード。",
+      "recoveryNote": "各ユーザーには使い捨てのリカバリーコードも発行されます。ユーザーの 2 段階認証は「ユーザーとアクセス」でリセットできます。",
+      "ownTitle": "自分の 2 段階認証を設定",
+      "ownHint": "アカウントのパスキー、認証アプリ、リカバリーコード。",
+      "summary_one": "パスワードユーザー {{total}} 人中 {{count}} 人が有効化済み",
+      "summary_other": "パスワードユーザー {{total}} 人中 {{count}} 人が有効化済み"
+    },
+    "group": {
+      "auth": "認証",
+      "integrations": "連携",
+      "other": "その他",
+      "instance": "インスタンス"
     }
   },
   "audit": {
@@ -1793,5 +1812,31 @@
     "methodPasskey": "パスキー",
     "methodApp": "アプリ",
     "activate": "有効にする"
+  },
+  "account": {
+    "title": "マイアカウント",
+    "nav": {
+      "profile": "プロフィール",
+      "preferences": "設定",
+      "security": "セキュリティ",
+      "tokens": "API トークン"
+    },
+    "securityAttention": "2 段階認証が必要です",
+    "passwordChanged": "パスワードを変更しました。他のセッションは終了しました。",
+    "requiredByAdmin": "管理者により必須とされています。",
+    "recoveryTitle": "リカバリーコード",
+    "recoveryLeft_one": "残り {{count}} 個",
+    "recoveryLeft_other": "残り {{count}} 個",
+    "recoveryHint": "パスキーと認証アプリの両方を失った場合にサインインするための使い捨てコード。",
+    "recoveryLow": "リカバリーコードが残り少なくなっています。新しいコードを生成して安全な場所に保管してください。",
+    "oidcManaged": "サインインと 2 段階目の認証は {{provider}} で管理されています。",
+    "ldapPassword": "パスワードはディレクトリアカウントのものです。ディレクトリで変更してください。"
+  },
+  "access": {
+    "title": "ユーザーとアクセス",
+    "tabs": {
+      "users": "ユーザー",
+      "groups": "グループ"
+    }
   }
 }
