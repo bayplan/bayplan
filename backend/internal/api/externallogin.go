@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -146,9 +147,16 @@ func upsertExternalUser(ctx context.Context, pool *pgxpool.Pool, id externalIden
 		     updated_at = now(),
 		     display_name = NULLIF($4, ''),
 		     email = NULLIF($5, '')
+		 WHERE users.source = EXCLUDED.source
 		 RETURNING id, disabled`,
 		id.Username, id.Source, id.Subject, id.Name, id.Email,
 	).Scan(&userID, &disabled)
+	// No row back: the subject belongs to a user of another source (an OIDC
+	// subject that happens to start with "ldap:", say). Never take that
+	// account over; report it like a username clash.
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, fmt.Errorf("%w: subject of a %s user taken by another source", errUsernameConflict, id.Source)
+	}
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation

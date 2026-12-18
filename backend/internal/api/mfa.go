@@ -69,8 +69,13 @@ type mfaChallenge struct {
 	Source     string `json:"s"`
 	AccountKey string `json:"a"`
 	MustChange bool   `json:"m,omitempty"`
-	Mode       string `json:"o"`
-	Secret     string `json:"k,omitempty"`
+	// KnownDevice: the password step came from a browser with a valid device
+	// cookie, which skips the shared per-IP limiter; the second step must
+	// skip it too, or failures from others behind the same IP lock the
+	// owner out at the code (device.go).
+	KnownDevice bool   `json:"d,omitempty"`
+	Mode        string `json:"o"`
+	Secret      string `json:"k,omitempty"`
 	// WebAuthn is the passkey ceremony in flight (its challenge), so the
 	// server keeps no table of pending ceremonies either.
 	WebAuthn *webauthn.SessionData `json:"w,omitempty"`
@@ -170,6 +175,8 @@ type pendingLogin struct {
 	AccountKey string
 	MustChange bool
 	IP         string
+	// KnownDevice: signed in from a browser with a valid device cookie.
+	KnownDevice bool
 }
 
 // finishPasswordLogin opens the session, or asks for the second step first.
@@ -184,7 +191,7 @@ func (h *AuthHandler) finishPasswordLogin(w http.ResponseWriter, r *http.Request
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		c := mfaChallenge{UserID: p.UserID, Username: p.Username, Source: p.Source, AccountKey: p.AccountKey, MustChange: p.MustChange}
+		c := mfaChallenge{UserID: p.UserID, Username: p.Username, Source: p.Source, AccountKey: p.AccountKey, MustChange: p.MustChange, KnownDevice: p.KnownDevice}
 		rp, rpErr := h.relyingParty(r)
 		switch {
 		case f.Any():
@@ -318,7 +325,7 @@ func (h *AuthHandler) secondStepStart(w http.ResponseWriter, r *http.Request, bo
 		http.Error(w, "mfa_expired", http.StatusUnauthorized)
 		return mfaChallenge{}, false
 	}
-	if h.LoginLimiter != nil && !h.LoginLimiter.Allow(r) {
+	if !c.KnownDevice && h.LoginLimiter != nil && !h.LoginLimiter.Allow(r) {
 		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
 		return mfaChallenge{}, false
 	}

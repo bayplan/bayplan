@@ -266,7 +266,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	})
 	h.finishPasswordLogin(w, r, pendingLogin{
 		UserID: user.ID, Username: user.Username, Source: "local", AccountKey: accountKey,
-		MustChange: user.MustChangePassword, IP: ip,
+		MustChange: user.MustChangePassword, IP: ip, KnownDevice: device != "",
 	})
 }
 
