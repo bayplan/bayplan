@@ -390,6 +390,8 @@ Answers:
 LDAP users have no Bayplan password and their profile is the directory's. Unlike OIDC users
 they **can be deleted**: a restored or rebuilt directory hands out new `entryUUID`s, the stale row
 holds the name (`username_conflict`), and deleting it lets the next login create the user again.
+A **disabled** LDAP user cannot be deleted: the flag is what keeps them out, and without the row
+their next directory sign-in would create them again, enabled.
 "Test connection" binds, finds a test user and lists their group DNs, which are the values to
 paste into group mappings. A stored bind password is only reused against the saved URL and bind
 DN (`sameDirectory`).

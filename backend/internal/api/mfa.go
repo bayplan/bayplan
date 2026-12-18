@@ -139,12 +139,33 @@ type mfaPolicy struct {
 }
 
 func (h *AuthHandler) mfaRequired(ctx context.Context) bool {
+	on, _ := h.mfaPolicy(ctx)
+	return on
+}
+
+// mfaPolicy reads the policy and its error. The paths that grant access or
+// remove a factor use it to fail closed: an unreadable policy must not count
+// as "not required".
+func (h *AuthHandler) mfaPolicy(ctx context.Context) (bool, error) {
 	if h.Settings == nil {
-		return false
+		return false, nil
 	}
 	var p mfaPolicy
-	_ = h.Settings.Get(ctx, settings.KeyMFA, &p)
-	return p.Require
+	if err := h.Settings.Get(ctx, settings.KeyMFA, &p); err != nil {
+		return false, err
+	}
+	return p.Require, nil
+}
+
+// requiredOrFail answers 500 when the policy cannot be read; ok=false then.
+func (h *AuthHandler) requiredOrFail(w http.ResponseWriter, r *http.Request) (required, ok bool) {
+	required, err := h.mfaPolicy(r.Context())
+	if err != nil {
+		h.Logger.Error("mfa: failed to read the two-step policy", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return false, false
+	}
+	return required, true
 }
 
 // enrollmentOffer is what a client needs to add the key to an app.
@@ -192,6 +213,10 @@ func (h *AuthHandler) finishPasswordLogin(w http.ResponseWriter, r *http.Request
 			return
 		}
 		c := mfaChallenge{UserID: p.UserID, Username: p.Username, Source: p.Source, AccountKey: p.AccountKey, MustChange: p.MustChange, KnownDevice: p.KnownDevice}
+		required, ok := h.requiredOrFail(w, r)
+		if !ok {
+			return
+		}
 		rp, rpErr := h.relyingParty(r)
 		switch {
 		case f.Any():
@@ -213,7 +238,7 @@ func (h *AuthHandler) finishPasswordLogin(w http.ResponseWriter, r *http.Request
 			}
 			writeJSON(w, http.StatusOK, resp)
 			return
-		case h.mfaRequired(r.Context()):
+		case required:
 			secret, offer, err := newEnrollment(p.Username)
 			if err != nil {
 				h.Logger.Error("login: failed to prepare 2FA enrollment", "error", err)
@@ -594,7 +619,11 @@ func (h *AuthHandler) MFADisable(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if h.mfaRequired(r.Context()) && f.Passkeys == 0 {
+	required, ok := h.requiredOrFail(w, r)
+	if !ok {
+		return
+	}
+	if required && f.Passkeys == 0 {
 		http.Error(w, "mfa_required", http.StatusForbidden)
 		return
 	}

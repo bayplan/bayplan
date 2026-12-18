@@ -316,12 +316,14 @@ export function UserAdmin() {
                     {t('userAdmin.mfaReset')}
                   </MenuItem>
                 )}
-                {!esUnoMismo && u.source !== 'oidc' && (
+                {/* A disabled LDAP user is kept: deleting them would let their next
+                    directory sign-in create them again, enabled. */}
+                {!esUnoMismo && u.source !== 'oidc' && !(u.source === 'ldap' && u.disabled) && (
                   <MenuItem
                     danger
                     disabled={deleteMutation.isPending}
                     onSelect={async () => {
-                      if (!(await confirm({ title: t('userAdmin.delete'), description: t('userAdmin.confirmDelete', { username: u.username }), danger: true, confirmLabel: t('userAdmin.delete') }))) return
+                      if (!(await confirm({ title: t('userAdmin.delete'), description: u.source === 'ldap' ? t('userAdmin.confirmDeleteLdap', { username: u.username }) : t('userAdmin.confirmDelete', { username: u.username }), danger: true, confirmLabel: t('userAdmin.delete') }))) return
                       deleteMutation.mutate(u.id)
                     }}
                   >

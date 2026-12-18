@@ -55,6 +55,7 @@ func TestValidate(t *testing.T) {
 		"search without ref":   {func(s *Settings) { s.GroupMode = GroupModeSearch; s.GroupFilter = "(cn=ops)" }, "{dn} or {username}"},
 		"search with username": {func(s *Settings) { s.GroupMode = GroupModeSearch; s.GroupFilter = "(memberUid={username})" }, ""},
 		"ca not pem":           {func(s *Settings) { s.CACert = "garbage" }, "PEM"},
+		"metadata host":        {func(s *Settings) { s.URL = "ldap://169.254.169.254:80"; s.AllowPlaintext = true }, "metadata"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

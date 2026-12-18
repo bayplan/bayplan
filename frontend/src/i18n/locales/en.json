@@ -674,7 +674,8 @@
     "mfaReset": "Reset two-step verification",
     "mfaResetConfirm": "Remove the two-step verification of {{username}} and close their sessions? If it is required, they will set it up again at their next sign-in.",
     "removePhoto": "Remove photo",
-    "removePhotoConfirm": "Remove the photo {{username}} uploaded?"
+    "removePhotoConfirm": "Remove the photo {{username}} uploaded?",
+    "confirmDeleteLdap": "Delete {{username}}? It is a directory user: if they still sign in with their directory password, the account is created again. To keep them out, disable them instead."
   },
   "groupMappings": {
     "navTitle": "SSO groups",

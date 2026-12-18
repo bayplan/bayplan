@@ -105,6 +105,16 @@ export function useFactorActions(): FactorActions {
     open({ kind: 'proof', title, run })
   }
 
+  // A passkey proof spends its challenge (the server clears it, right or
+  // wrong): after a failure a fresh one is fetched, so "Use passkey" can be
+  // tried again without closing the dialog.
+  function refreshStepUp() {
+    authApi
+      .stepUp()
+      .then((r) => setStepUpOptions(r.passkey))
+      .catch(() => setStepUpOptions(null))
+  }
+
   async function prove(proof: authApi.FactorProof) {
     if (dialog?.kind !== 'proof') return
     const run = dialog.run
@@ -115,6 +125,7 @@ export function useFactorActions(): FactorActions {
     } catch (err) {
       setCode('')
       setError(errorText(err))
+      if ('assertion' in proof) refreshStepUp()
     } finally {
       setBusy(false)
     }
@@ -125,6 +136,8 @@ export function useFactorActions(): FactorActions {
     try {
       await prove({ assertion: await getPasskey(stepUpOptions) })
     } catch (err) {
+      // The browser dialog was cancelled or failed: the challenge was not
+      // spent, the same options can be used again.
       setError(errorText(err))
     }
   }

@@ -432,10 +432,13 @@ func (h *UsersHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var username, source string
+	var (
+		username, source string
+		disabled         bool
+	)
 	err = tx.QueryRow(r.Context(),
-		`SELECT username, source FROM users WHERE id = $1 FOR UPDATE`, userID,
-	).Scan(&username, &source)
+		`SELECT username, source, disabled FROM users WHERE id = $1 FOR UPDATE`, userID,
+	).Scan(&username, &source, &disabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Error(w, "user not found", http.StatusNotFound)
 		return
@@ -456,6 +459,14 @@ func (h *UsersHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if source == "oidc" {
 		h.auditUserDenied(r, "user.delete", userID, username, "oidc_user")
 		http.Error(w, "OIDC users are re-created at their next sign-in and cannot be deleted; disable the user instead", http.StatusConflict)
+		return
+	}
+	// A disabled LDAP user is kept: the disabled flag is what keeps them
+	// out, and deleting the row would let their next directory sign-in
+	// create them again, enabled and with their group roles.
+	if source == "ldap" && disabled {
+		h.auditUserDenied(r, "user.delete", userID, username, "ldap_disabled")
+		http.Error(w, "ldap_disabled", http.StatusConflict)
 		return
 	}
 

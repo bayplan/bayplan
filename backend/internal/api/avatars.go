@@ -182,8 +182,52 @@ func publicOnly(_ context.Context, _, address string, _ syscall.RawConn) error {
 		return err
 	}
 	ip := net.ParseIP(host)
-	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip) {
+	if ip == nil || !isPublicIP(ip) {
 		return errNotPublic
+	}
+	// IPv6 forms that carry an IPv4 address (NAT64, 6to4, Teredo) reach that
+	// IPv4 through a gateway: the embedded address must be public too.
+	if v4 := embeddedIPv4(ip); v4 != nil && !isPublicIP(v4) {
+		return errNotPublic
+	}
+	return nil
+}
+
+func isPublicIP(ip net.IP) bool {
+	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !cgnat.Contains(ip)
+}
+
+var (
+	nat64     = mustCIDR("64:ff9b::/96")
+	nat64Loc  = mustCIDR("64:ff9b:1::/48")
+	sixToFour = mustCIDR("2002::/16")
+	teredo    = mustCIDR("2001::/32")
+)
+
+func mustCIDR(s string) *net.IPNet {
+	_, n, err := net.ParseCIDR(s)
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+// embeddedIPv4 returns the IPv4 address an IPv6 transition address carries,
+// or nil. A NAT64 address embeds it in its last 32 bits (the local-use
+// prefix is treated alike), 6to4 in bits 16-47, Teredo (the client side)
+// inverted in its last 32 bits.
+func embeddedIPv4(ip net.IP) net.IP {
+	if ip.To4() != nil {
+		return nil
+	}
+	ip = ip.To16()
+	switch {
+	case nat64.Contains(ip), nat64Loc.Contains(ip):
+		return net.IPv4(ip[12], ip[13], ip[14], ip[15])
+	case sixToFour.Contains(ip):
+		return net.IPv4(ip[2], ip[3], ip[4], ip[5])
+	case teredo.Contains(ip):
+		return net.IPv4(^ip[12], ^ip[13], ^ip[14], ^ip[15])
 	}
 	return nil
 }

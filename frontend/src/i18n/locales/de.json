@@ -674,7 +674,8 @@
     "mfaReset": "Zwei-Faktor-Authentifizierung zurücksetzen",
     "mfaResetConfirm": "Die Zwei-Faktor-Authentifizierung von {{username}} entfernen und alle Sitzungen beenden? Ist sie Pflicht, wird sie bei der nächsten Anmeldung erneut eingerichtet.",
     "removePhoto": "Foto entfernen",
-    "removePhotoConfirm": "Das von {{username}} hochgeladene Foto entfernen?"
+    "removePhotoConfirm": "Das von {{username}} hochgeladene Foto entfernen?",
+    "confirmDeleteLdap": "{{username}} löschen? Es ist ein Verzeichnisbenutzer: Meldet er sich wieder mit seinem Verzeichnispasswort an, wird das Konto neu angelegt. Um ihn auszusperren, deaktivieren Sie ihn stattdessen."
   },
   "groupMappings": {
     "navTitle": "SSO-Gruppen",

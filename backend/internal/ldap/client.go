@@ -15,6 +15,8 @@ import (
 	"unicode/utf8"
 
 	goldap "github.com/go-ldap/ldap/v3"
+
+	"github.com/bayplan/bayplan/internal/netguard"
 )
 
 // ErrInvalidCredentials covers every way the user's own input fails: no
@@ -162,7 +164,9 @@ func dial(ctx context.Context, s Settings) (*goldap.Conn, func(), error) {
 		return nil, nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	conn, err := goldap.DialURL(s.URL,
-		goldap.DialWithDialer(&net.Dialer{Timeout: opTimeout}),
+		// netguard.Control: like every outbound connection, never to the
+		// cloud metadata address, checked on the resolved IP.
+		goldap.DialWithDialer(&net.Dialer{Timeout: opTimeout, ControlContext: netguard.Control}),
 		goldap.DialWithTLSConfig(tlsCfg))
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", ErrUnavailable, err)

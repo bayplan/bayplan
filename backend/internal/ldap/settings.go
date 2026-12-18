@@ -13,6 +13,7 @@ import (
 
 	goldap "github.com/go-ldap/ldap/v3"
 
+	"github.com/bayplan/bayplan/internal/netguard"
 	"github.com/bayplan/bayplan/internal/settings"
 )
 
@@ -105,6 +106,9 @@ func (s Settings) Validate() error {
 	u, err := url.Parse(s.URL)
 	if err != nil || u.Host == "" || (u.Scheme != "ldap" && u.Scheme != "ldaps") {
 		return errors.New("url must be ldaps://host[:port] or ldap://host[:port]")
+	}
+	if netguard.HostIsMetadata(u.Hostname()) {
+		return errors.New("url points to the cloud metadata address; not allowed")
 	}
 	if u.Path != "" || u.RawQuery != "" {
 		return errors.New("url must not carry a path or query: put the base DN in userBaseDN")

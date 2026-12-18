@@ -674,7 +674,8 @@
     "mfaReset": "2 段階認証をリセット",
     "mfaResetConfirm": "{{username}} の 2 段階認証を削除し、セッションを終了しますか? 必須の場合は、次回のサインイン時に再設定されます。",
     "removePhoto": "写真を削除",
-    "removePhotoConfirm": "{{username}} がアップロードした写真を削除しますか?"
+    "removePhotoConfirm": "{{username}} がアップロードした写真を削除しますか?",
+    "confirmDeleteLdap": "{{username}} を削除しますか? ディレクトリユーザーのため、ディレクトリのパスワードで再度サインインするとアカウントが再作成されます。締め出すには、代わりに無効化してください。"
   },
   "groupMappings": {
     "navTitle": "SSO グループ",

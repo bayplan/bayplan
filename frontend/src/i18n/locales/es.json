@@ -674,7 +674,8 @@
     "mfaReset": "Restablecer la verificación en dos pasos",
     "mfaResetConfirm": "¿Quitar la verificación en dos pasos de {{username}} y cerrar sus sesiones? Si es obligatoria, la configurará de nuevo en su próximo inicio de sesión.",
     "removePhoto": "Quitar foto",
-    "removePhotoConfirm": "¿Quitar la foto que subió {{username}}?"
+    "removePhotoConfirm": "¿Quitar la foto que subió {{username}}?",
+    "confirmDeleteLdap": "¿Borrar a {{username}}? Es un usuario del directorio: si vuelve a entrar con su contraseña del directorio, la cuenta se crea de nuevo. Para dejarlo fuera, desactívalo en su lugar."
   },
   "groupMappings": {
     "navTitle": "Grupos SSO",

@@ -46,7 +46,8 @@ All published versions are listed here. The format follows
 - Group mappings have a source (OIDC or LDAP): a group name from one source no longer grants
   roles to the other.
 - LDAP users can be deleted from Users and access, which resolves a `username_conflict` after the
-  directory entry is re-created.
+  directory entry is re-created. A disabled LDAP user is kept (deleting them would let their next
+  sign-in create them again).
 
 ## [0.3.0] - 2026-12-11
 

@@ -674,7 +674,8 @@
     "mfaReset": "Restableix la verificació en dos passos",
     "mfaResetConfirm": "Voleu treure la verificació en dos passos de {{username}} i tancar les seves sessions? Si és obligatòria, la tornarà a configurar en el proper inici de sessió.",
     "removePhoto": "Treu la foto",
-    "removePhotoConfirm": "Voleu treure la foto que va pujar {{username}}?"
+    "removePhotoConfirm": "Voleu treure la foto que va pujar {{username}}?",
+    "confirmDeleteLdap": "Voleu esborrar {{username}}? És un usuari del directori: si torna a entrar amb la contrasenya del directori, el compte es torna a crear. Per deixar-lo fora, desactiveu-lo."
   },
   "groupMappings": {
     "navTitle": "Grups SSO",

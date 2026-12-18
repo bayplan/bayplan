@@ -674,7 +674,8 @@
     "mfaReset": "Réinitialiser la validation en deux étapes",
     "mfaResetConfirm": "Supprimer la validation en deux étapes de {{username}} et fermer ses sessions ? Si elle est obligatoire, il la configurera à nouveau à sa prochaine connexion.",
     "removePhoto": "Retirer la photo",
-    "removePhotoConfirm": "Retirer la photo téléversée par {{username}} ?"
+    "removePhotoConfirm": "Retirer la photo téléversée par {{username}} ?",
+    "confirmDeleteLdap": "Supprimer {{username}} ? C'est un utilisateur de l'annuaire : s'il se reconnecte avec son mot de passe d'annuaire, le compte est recréé. Pour le tenir à l'écart, désactivez-le plutôt."
   },
   "groupMappings": {
     "navTitle": "Groupes SSO",

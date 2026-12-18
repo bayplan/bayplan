@@ -350,7 +350,11 @@ func (h *AuthHandler) DeletePasskey(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if h.mfaRequired(r.Context()) && !f.TOTP && f.Passkeys <= 1 {
+	required, ok := h.requiredOrFail(w, r)
+	if !ok {
+		return
+	}
+	if required && !f.TOTP && f.Passkeys <= 1 {
 		http.Error(w, "mfa_required", http.StatusForbidden)
 		return
 	}
