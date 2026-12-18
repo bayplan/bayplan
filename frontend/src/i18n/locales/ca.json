@@ -715,7 +715,7 @@
     },
     "oidc": {
       "title": "Inici de sessió únic (OIDC)",
-      "hint": "Qualsevol proveïdor compatible amb OpenID Connect: Entra ID, Keycloak, Okta, Google… Els rols s'assignen per grup a «Grups SSO».",
+      "hint": "Qualsevol proveïdor compatible amb OpenID Connect: Entra ID, Keycloak, Okta, Google… Els rols s'assignen per grup a «Usuaris i accés → Grups».",
       "preset": "Plantilla",
       "presetGeneric": "Genèric",
       "enabled": "Habilitar l'inici de sessió amb aquest proveïdor",
@@ -826,7 +826,7 @@
     },
     "ldap": {
       "title": "Accés amb directori (LDAP)",
-      "hint": "Active Directory, OpenLDAP, FreeIPA… Els usuaris del directori entren amb el mateix formulari que els locals; els rols surten dels seus grups a «Grups SSO». Els comptes locals sempre tenen prioritat.",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Els usuaris del directori entren amb el mateix formulari que els locals; els rols surten dels seus grups a «Usuaris i accés → Grups». Els comptes locals sempre tenen prioritat.",
       "enabled": "Activa l'accés amb aquest directori",
       "enabledHint": "En desar es comprova que el directori respon i que el compte de servei es pot autenticar.",
       "displayName": "Nom",
@@ -882,10 +882,10 @@
       "summary_other": "{{count}} de {{total}} usuaris amb contrasenya la tenen activada"
     },
     "group": {
-      "general": "General",
       "auth": "Autenticació",
       "integrations": "Integracions",
-      "other": "Altres"
+      "other": "Altres",
+      "instance": "Instància"
     }
   },
   "audit": {

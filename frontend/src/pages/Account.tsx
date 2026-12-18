@@ -104,7 +104,7 @@ function ProfileSection({ user }: { user: CurrentUser }) {
 
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('profile.dataTitle')}</h2>
+      <h2 className="text-base font-semibold">{t('profile.dataTitle')}</h2>
       {/* An SSO or directory user's data comes from their identity source on
           every sign-in: editing it here would be overwritten at the next one. */}
       {!isLocal && <p className="mt-3 rounded-md bg-neutral-soft px-3 py-2 text-xs text-fg-muted">{t('profile.ssoManaged')}</p>}
@@ -133,7 +133,7 @@ function PreferencesSection() {
   return (
     <Card className="p-5">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">{t('profile.preferencesTitle')}</h2>
+        <h2 className="text-base font-semibold">{t('profile.preferencesTitle')}</h2>
         {/* Saved on change: interface settings with an immediate, visible effect. */}
         <span className="text-xs text-fg-muted">{saving ? t('profile.saving') : t('profile.autoSaved')}</span>
       </div>

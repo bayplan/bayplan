@@ -715,7 +715,7 @@
     },
     "oidc": {
       "title": "Single sign-on (OIDC)",
-      "hint": "Any OpenID Connect provider: Entra ID, Keycloak, Okta, Google… Roles are granted per group under “SSO groups”.",
+      "hint": "Any OpenID Connect provider: Entra ID, Keycloak, Okta, Google… Roles are granted per group under “Users and access → Groups”.",
       "preset": "Preset",
       "presetGeneric": "Generic",
       "enabled": "Enable sign-in with this provider",
@@ -826,7 +826,7 @@
     },
     "ldap": {
       "title": "Directory sign-in (LDAP)",
-      "hint": "Active Directory, OpenLDAP, FreeIPA… Directory users sign in with the same form as local ones; roles come from their groups under “SSO groups”. Local accounts always take precedence.",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Directory users sign in with the same form as local ones; roles come from their groups under “Users and access → Groups”. Local accounts always take precedence.",
       "enabled": "Enable sign-in with this directory",
       "enabledHint": "Saving checks that the directory answers and the service account can bind.",
       "displayName": "Name",
@@ -882,10 +882,10 @@
       "summary_other": "{{count}} of {{total}} password users have it on"
     },
     "group": {
-      "general": "General",
       "auth": "Authentication",
       "integrations": "Integrations",
-      "other": "Other"
+      "other": "Other",
+      "instance": "Instance"
     }
   },
   "audit": {

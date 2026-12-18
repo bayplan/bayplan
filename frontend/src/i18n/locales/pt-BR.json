@@ -715,7 +715,7 @@
     },
     "oidc": {
       "title": "Login único (OIDC)",
-      "hint": "Qualquer provedor OpenID Connect: Entra ID, Keycloak, Okta, Google… Os papéis são concedidos por grupo em “Grupos SSO”.",
+      "hint": "Qualquer provedor OpenID Connect: Entra ID, Keycloak, Okta, Google… Os papéis são concedidos por grupo em “Usuários e acesso → Grupos”.",
       "preset": "Predefinição",
       "presetGeneric": "Genérico",
       "enabled": "Ativar login com este provedor",
@@ -826,7 +826,7 @@
     },
     "ldap": {
       "title": "Acesso com diretório (LDAP)",
-      "hint": "Active Directory, OpenLDAP, FreeIPA… Usuários do diretório entram com o mesmo formulário dos locais; as funções vêm dos grupos em \"Grupos SSO\". Contas locais sempre têm prioridade.",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Usuários do diretório entram com o mesmo formulário dos locais; as funções vêm dos grupos em \"Usuários e acesso → Grupos\". Contas locais sempre têm prioridade.",
       "enabled": "Ativar o acesso com este diretório",
       "enabledHint": "Ao salvar, verifica-se que o diretório responde e que a conta de serviço consegue se autenticar.",
       "displayName": "Nome",
@@ -882,10 +882,10 @@
       "summary_other": "{{count}} de {{total}} usuários com senha a ativaram"
     },
     "group": {
-      "general": "Geral",
       "auth": "Autenticação",
       "integrations": "Integrações",
-      "other": "Outros"
+      "other": "Outros",
+      "instance": "Instância"
     }
   },
   "audit": {

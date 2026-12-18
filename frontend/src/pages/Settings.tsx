@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as settingsApi from '../api/settings'
@@ -9,6 +9,7 @@ import { MFAPolicyCard } from '../components/settings/MFAPolicyCard'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
 import { GitOpsSettingsCard } from '../components/settings/GitOpsSettingsCard'
 import { apiErrorText } from '../lib/errors'
+import { Bot, Coins, GitBranch, Globe, LibraryBig, LogIn, Mail, ShieldCheck, Sparkles } from 'lucide-react'
 import { useConnectionTest } from '../components/ConnectionTest'
 import { useUrlState } from '../hooks/useUrlState'
 
@@ -33,11 +34,22 @@ export function Settings() {
   const onSaved = () => void queryClient.invalidateQueries({ queryKey: ['settings'] })
 
   const status = (on: boolean) => ({ status: on ? ('ok' as const) : ('off' as const), statusLabel: on ? t('settings.configured') : t('settings.notConfigured') })
-  const item = (id: SectionId, on: boolean) => ({ id, label: t(`settings.nav.${id}`), ...status(on) })
+  const ICONS: Record<SectionId, ReactNode> = {
+    general: <Globe />,
+    agents: <Bot />,
+    sso: <LogIn />,
+    ldap: <LibraryBig />,
+    mfa: <ShieldCheck />,
+    smtp: <Mail />,
+    ai: <Sparkles />,
+    gitops: <GitBranch />,
+    costs: <Coins />,
+  }
+  const item = (id: SectionId, on: boolean) => ({ id, label: t(`settings.nav.${id}`), icon: ICONS[id], ...status(on) })
   const groups: SectionNavGroup<SectionId>[] = data
     ? [
         {
-          label: t('settings.group.general'),
+          label: t('settings.group.instance'),
           items: [
             item('general', data.server.publicURL.trim() !== ''),
             // Works with the defaults (same-version image, system CAs).
@@ -141,8 +153,8 @@ function GeneralCard({ initial, onSaved }: { initial: settingsApi.ServerSettings
 
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('settings.server.title')}</h2>
-      <p className="mt-1 text-xs text-fg-muted">{t('settings.server.hint')}</p>
+      <h2 className="text-base font-semibold">{t('settings.server.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t('settings.server.hint')}</p>
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <Field label={t('settings.server.publicURL')} hint={t('settings.server.publicURLHint')}>
           <Input mono type="url" value={publicURL} onChange={(e) => setPublicURL(e.target.value)} placeholder={window.location.origin} />
@@ -175,8 +187,8 @@ function AgentsCard({ initial, onSaved, serverVersion, defaultAgentImage, agentC
 
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('settings.agents.title')}</h2>
-      <p className="mt-1 text-xs text-fg-muted">{t('settings.agents.hint')}</p>
+      <h2 className="text-base font-semibold">{t('settings.agents.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t('settings.agents.hint')}</p>
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <Field label={t('settings.server.agentImage')} hint={t('settings.server.agentImageHint', { version: serverVersion, image: defaultAgentImage })}>
           <Input mono value={agentImage} onChange={(e) => setAgentImage(e.target.value)} placeholder={defaultAgentImage} />
@@ -231,8 +243,8 @@ function SMTPCard({ initial, onSaved }: { initial: settingsApi.SMTPSettings; onS
   }
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('settings.smtp.title')}</h2>
-      <p className="mt-1 text-xs text-fg-muted">{t('settings.smtp.hint')}</p>
+      <h2 className="text-base font-semibold">{t('settings.smtp.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t('settings.smtp.hint')}</p>
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
           <Field label={t('settings.smtp.host')}>
@@ -301,8 +313,8 @@ function CostsCard({ initial, onSaved }: { initial: settingsApi.CostSettings; on
   }
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('settings.costs.title')}</h2>
-      <p className="mt-1 text-xs text-fg-muted">{t('settings.costs.hint')}</p>
+      <h2 className="text-base font-semibold">{t('settings.costs.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t('settings.costs.hint')}</p>
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={t('settings.costs.cpu')}>

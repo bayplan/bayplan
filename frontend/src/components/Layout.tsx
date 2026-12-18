@@ -120,7 +120,7 @@ function NavSection({ id, label, sidebar, collapsedSections, onToggle, children 
         type="button"
         onClick={() => onToggle(id)}
         aria-expanded={!folded}
-        className="group mb-1 flex w-full items-center justify-between rounded-md px-3 py-0.5 text-[11px] font-medium tracking-wider text-fg-subtle uppercase hover:text-fg-muted"
+        className="group mb-1 flex w-full items-center justify-between rounded-md px-3 py-0.5 text-xs font-bold tracking-wider text-fg uppercase"
       >
         <span className="truncate">{label}</span>
         <ChevronDown

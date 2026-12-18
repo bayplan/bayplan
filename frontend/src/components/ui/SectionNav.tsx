@@ -58,16 +58,20 @@ export function SectionNav<K extends string>({ groups, active, onSelect, label, 
       <div className="md:hidden">
         <PhoneSelect groups={groups} active={active} label={label} onSelect={go} />
       </div>
-      <nav aria-label={label} className="hidden w-60 shrink-0 md:block">
+      <nav aria-label={label} className="hidden w-64 shrink-0 md:block">
         {groups.map((g, gi) => (
-          <div key={g.label ?? gi} className={cn(gi > 0 && 'mt-4')}>
-            {g.label && <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-fg-muted uppercase">{g.label}</p>}
+          // Groups are separated by a rule; headings look like the main
+          // sidebar's (small caps, semibold, dark) so the two menus match.
+          <div key={g.label ?? gi} className={cn(gi > 0 && 'mt-3 border-t border-border pt-3')}>
+            {g.label && <p className="px-3 pt-1 pb-1.5 text-xs font-bold tracking-wider text-fg uppercase">{g.label}</p>}
             <ul className="space-y-0.5">
               {g.items.map((s) => {
                 const content = (
                   <>
                     {s.icon && <span className="shrink-0 text-fg-muted [&_svg]:h-4 [&_svg]:w-4">{s.icon}</span>}
-                    <span className="flex-1">{s.label}</span>
+                    <span className="min-w-0 flex-1 truncate" title={s.label}>
+                      {s.label}
+                    </span>
                     {s.status && (
                       <>
                         <span className={cn('h-2 w-2 shrink-0 rounded-full', DOT[s.status])} title={s.statusLabel} />
@@ -77,8 +81,10 @@ export function SectionNav<K extends string>({ groups, active, onSelect, label, 
                   </>
                 )
                 const cls = cn(
-                  'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-fg-muted hover:bg-surface-hover hover:text-fg',
-                  active === s.id && 'bg-primary-soft font-medium text-fg',
+                  'flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-left text-sm text-fg/80 hover:bg-surface-hover hover:text-fg md:py-1.5',
+                  // Only colour and background mark the active item: a bolder
+                  // weight made long labels wrap when selected.
+                  active === s.id && 'bg-primary-soft text-fg',
                 )
                 return (
                   <li key={s.id}>

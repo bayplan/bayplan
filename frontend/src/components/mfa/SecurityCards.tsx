@@ -13,7 +13,7 @@ export function SecurityCard({ icon, title, status, action, children }: { icon: 
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold [&_svg]:h-4 [&_svg]:w-4">
+        <h2 className="flex items-center gap-2 text-base font-semibold [&_svg]:h-4 [&_svg]:w-4">
           {icon}
           {title}
           {status}

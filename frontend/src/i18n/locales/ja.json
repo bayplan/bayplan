@@ -715,7 +715,7 @@
     },
     "oidc": {
       "title": "シングルサインオン（OIDC）",
-      "hint": "任意の OpenID Connect プロバイダー：Entra ID、Keycloak、Okta、Google…。ロールは「SSO グループ」でグループごとに付与します。",
+      "hint": "任意の OpenID Connect プロバイダー：Entra ID、Keycloak、Okta、Google…。ロールは「ユーザーとアクセス → グループ」でグループごとに付与します。",
       "preset": "プリセット",
       "presetGeneric": "汎用",
       "enabled": "このプロバイダーでのサインインを有効にする",
@@ -826,7 +826,7 @@
     },
     "ldap": {
       "title": "ディレクトリサインイン (LDAP)",
-      "hint": "Active Directory、OpenLDAP、FreeIPA など。ディレクトリユーザーはローカルユーザーと同じフォームでサインインし、ロールは「SSO グループ」のグループから決まります。ローカルアカウントが常に優先されます。",
+      "hint": "Active Directory、OpenLDAP、FreeIPA など。ディレクトリユーザーはローカルユーザーと同じフォームでサインインし、ロールは「ユーザーとアクセス → グループ」のグループから決まります。ローカルアカウントが常に優先されます。",
       "enabled": "このディレクトリでのサインインを有効にする",
       "enabledHint": "保存時に、ディレクトリが応答し、サービスアカウントでバインドできることを確認します。",
       "displayName": "名前",
@@ -882,10 +882,10 @@
       "summary_other": "パスワードユーザー {{total}} 人中 {{count}} 人が有効化済み"
     },
     "group": {
-      "general": "一般",
       "auth": "認証",
       "integrations": "連携",
-      "other": "その他"
+      "other": "その他",
+      "instance": "インスタンス"
     }
   },
   "audit": {

@@ -38,8 +38,8 @@ export function MFAPolicyCard({ initial, publicURL, onSaved }: { initial: settin
   return (
     <div className="space-y-4">
       <Card className="p-5">
-        <h2 className="text-sm font-semibold">{t('settings.mfa.title')}</h2>
-        <p className="mt-1 text-xs text-fg-muted">{t('settings.mfa.hint')}</p>
+        <h2 className="text-base font-semibold">{t('settings.mfa.title')}</h2>
+        <p className="mt-1 text-sm text-fg-muted">{t('settings.mfa.hint')}</p>
 
         {usersQuery.data && (
           <div className="mt-4 flex items-center justify-between gap-3 rounded-md bg-neutral-soft px-4 py-3">
@@ -75,7 +75,7 @@ export function MFAPolicyCard({ initial, publicURL, onSaved }: { initial: settin
       </Card>
 
       <Card className="p-5">
-        <h3 className="text-sm font-semibold">{t('settings.mfa.methodsTitle')}</h3>
+        <h3 className="text-base font-semibold">{t('settings.mfa.methodsTitle')}</h3>
         <ul className="mt-3 space-y-3 text-sm">
           <li className="flex gap-3">
             <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />

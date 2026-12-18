@@ -715,7 +715,7 @@
     },
     "oidc": {
       "title": "Authentification unique (OIDC)",
-      "hint": "Tout fournisseur OpenID Connect : Entra ID, Keycloak, Okta, Google… Les rôles sont accordés par groupe dans « Groupes SSO ».",
+      "hint": "Tout fournisseur OpenID Connect : Entra ID, Keycloak, Okta, Google… Les rôles sont accordés par groupe dans « Utilisateurs et accès → Groupes ».",
       "preset": "Préréglage",
       "presetGeneric": "Générique",
       "enabled": "Activer la connexion avec ce fournisseur",
@@ -826,7 +826,7 @@
     },
     "ldap": {
       "title": "Connexion par annuaire (LDAP)",
-      "hint": "Active Directory, OpenLDAP, FreeIPA… Les utilisateurs de l'annuaire se connectent avec le même formulaire que les locaux ; leurs rôles viennent de leurs groupes dans « Groupes SSO ». Les comptes locaux sont toujours prioritaires.",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Les utilisateurs de l'annuaire se connectent avec le même formulaire que les locaux ; leurs rôles viennent de leurs groupes dans « Utilisateurs et accès → Groupes ». Les comptes locaux sont toujours prioritaires.",
       "enabled": "Activer la connexion avec cet annuaire",
       "enabledHint": "L'enregistrement vérifie que l'annuaire répond et que le compte de service peut s'authentifier.",
       "displayName": "Nom",
@@ -882,10 +882,10 @@
       "summary_other": "{{count}} sur {{total}} utilisateurs avec mot de passe l'ont activée"
     },
     "group": {
-      "general": "Général",
       "auth": "Authentification",
       "integrations": "Intégrations",
-      "other": "Autres"
+      "other": "Autres",
+      "instance": "Instance"
     }
   },
   "audit": {

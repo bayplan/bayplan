@@ -715,7 +715,7 @@
     },
     "oidc": {
       "title": "Inicio de sesión único (OIDC)",
-      "hint": "Cualquier proveedor compatible con OpenID Connect: Entra ID, Keycloak, Okta, Google… Los roles se asignan por grupo en «Grupos SSO».",
+      "hint": "Cualquier proveedor compatible con OpenID Connect: Entra ID, Keycloak, Okta, Google… Los roles se asignan por grupo en «Usuarios y acceso → Grupos».",
       "preset": "Plantilla",
       "presetGeneric": "Genérico",
       "enabled": "Habilitar el inicio de sesión con este proveedor",
@@ -826,7 +826,7 @@
     },
     "ldap": {
       "title": "Acceso con directorio (LDAP)",
-      "hint": "Active Directory, OpenLDAP, FreeIPA… Los usuarios del directorio entran con el mismo formulario que los locales; los roles salen de sus grupos en «Grupos SSO». Las cuentas locales siempre tienen prioridad.",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Los usuarios del directorio entran con el mismo formulario que los locales; los roles salen de sus grupos en «Usuarios y acceso → Grupos». Las cuentas locales siempre tienen prioridad.",
       "enabled": "Activar el acceso con este directorio",
       "enabledHint": "Al guardar se comprueba que el directorio responde y que la cuenta de servicio puede autenticarse.",
       "displayName": "Nombre",
@@ -882,10 +882,10 @@
       "summary_other": "{{count}} de {{total}} usuarios con contraseña la tienen activada"
     },
     "group": {
-      "general": "General",
       "auth": "Autenticación",
       "integrations": "Integraciones",
-      "other": "Otros"
+      "other": "Otros",
+      "instance": "Instancia"
     }
   },
   "audit": {

@@ -715,7 +715,7 @@
     },
     "oidc": {
       "title": "Single Sign-On (OIDC)",
-      "hint": "Beliebiger OpenID-Connect-Anbieter: Entra ID, Keycloak, Okta, Google… Rollen werden pro Gruppe unter „SSO-Gruppen“ vergeben.",
+      "hint": "Beliebiger OpenID-Connect-Anbieter: Entra ID, Keycloak, Okta, Google… Rollen werden pro Gruppe unter „Benutzer und Zugriff → Gruppen“ vergeben.",
       "preset": "Vorlage",
       "presetGeneric": "Generisch",
       "enabled": "Anmeldung mit diesem Anbieter aktivieren",
@@ -826,7 +826,7 @@
     },
     "ldap": {
       "title": "Verzeichnis-Anmeldung (LDAP)",
-      "hint": "Active Directory, OpenLDAP, FreeIPA… Verzeichnisbenutzer melden sich mit demselben Formular wie lokale an; Rollen ergeben sich aus ihren Gruppen unter „SSO-Gruppen“. Lokale Konten haben immer Vorrang.",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Verzeichnisbenutzer melden sich mit demselben Formular wie lokale an; Rollen ergeben sich aus ihren Gruppen unter „Benutzer und Zugriff → Gruppen“. Lokale Konten haben immer Vorrang.",
       "enabled": "Anmeldung mit diesem Verzeichnis aktivieren",
       "enabledHint": "Beim Speichern wird geprüft, dass das Verzeichnis antwortet und sich das Dienstkonto anmelden kann.",
       "displayName": "Name",
@@ -882,10 +882,10 @@
       "summary_other": "{{count}} von {{total}} Benutzern mit Passwort haben sie aktiviert"
     },
     "group": {
-      "general": "Allgemein",
       "auth": "Authentifizierung",
       "integrations": "Integrationen",
-      "other": "Sonstiges"
+      "other": "Sonstiges",
+      "instance": "Instanz"
     }
   },
   "audit": {
