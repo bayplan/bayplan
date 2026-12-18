@@ -14,6 +14,7 @@ import (
 
 	"github.com/bayplan/bayplan/internal/audit"
 	"github.com/bayplan/bayplan/internal/auth"
+	"github.com/bayplan/bayplan/internal/mfa"
 	"github.com/bayplan/bayplan/internal/middleware"
 	"github.com/bayplan/bayplan/internal/rbac"
 	"github.com/bayplan/bayplan/internal/session"
@@ -45,15 +46,19 @@ type userWithRolesResponse struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`
 	Source   string `json:"source"`
-	// MFAEnabled: two-step verification is on (the admin can reset it).
+	// MFAEnabled: two-step verification is on (the admin can reset it);
+	// MFAMethods says with what ("passkey", "totp").
 	MFAEnabled bool                     `json:"mfaEnabled"`
+	MFAMethods []string                 `json:"mfaMethods"`
 	Disabled   bool                     `json:"disabled"`
 	Roles      []roleAssignmentResponse `json:"roles"`
 }
 
 // List returns every user with their current role assignments.
 func (h *UsersHandler) List(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.DB.Query(r.Context(), `SELECT id, username, source, disabled, totp_enabled_at IS NOT NULL FROM users ORDER BY username`)
+	rows, err := h.DB.Query(r.Context(), `SELECT u.id, u.username, u.source, u.disabled, u.totp_enabled_at IS NOT NULL,
+		        (SELECT count(*) FROM webauthn_credentials w WHERE w.user_id = u.id)
+		   FROM users u ORDER BY u.username`)
 	if err != nil {
 		h.Logger.Error("users.list: failed querying users", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -62,13 +67,19 @@ func (h *UsersHandler) List(w http.ResponseWriter, r *http.Request) {
 	byID := map[int64]*userWithRolesResponse{}
 	order := []int64{}
 	for rows.Next() {
-		var u userWithRolesResponse
-		if err := rows.Scan(&u.ID, &u.Username, &u.Source, &u.Disabled, &u.MFAEnabled); err != nil {
+		var (
+			u        userWithRolesResponse
+			totp     bool
+			passkeys int
+		)
+		if err := rows.Scan(&u.ID, &u.Username, &u.Source, &u.Disabled, &totp, &passkeys); err != nil {
 			rows.Close()
 			h.Logger.Error("users.list: failed reading user", "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
+		f := mfa.Factors{TOTP: totp, Passkeys: passkeys}
+		u.MFAEnabled, u.MFAMethods = f.Any(), f.Methods()
 		u.Roles = []roleAssignmentResponse{}
 		byID[u.ID] = &u
 		order = append(order, u.ID)

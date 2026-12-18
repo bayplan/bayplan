@@ -186,6 +186,102 @@ paths:
               type: object
               properties:
                 username: {}
+  /api/auth/mfa/passkey:
+    post:
+      tags:
+      - Auth
+      summary: Second sign-in step with a passkey
+      description: 'No session: the challenge cookie identifies the user. Body {credential}: the browser assertion for the options returned by /api/auth/login.'
+      responses:
+        '200':
+          description: OK
+  /api/auth/mfa/passkey/enroll:
+    post:
+      tags:
+      - Auth
+      summary: Register a passkey at sign-in (policy, no factor yet)
+      description: 'No session: the challenge cookie identifies the user. Body {name, credential}; returns the user and the recovery codes.'
+      responses:
+        '200':
+          description: OK
+  /api/auth/mfa/stepup:
+    post:
+      tags:
+      - Auth
+      summary: Passkey assertion options to prove the user before a factor change
+      description: 'With a cookie session only (not an API token); requires the X-CSRF-Token header.'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+  /api/auth/mfa/passkeys:
+    get:
+      tags:
+      - Auth
+      summary: List the user passkeys
+      description: 'With a cookie session only (not an API token); requires the X-CSRF-Token header.'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+  /api/auth/mfa/passkeys/begin:
+    post:
+      tags:
+      - Auth
+      summary: Registration options for a new passkey
+      description: 'With a cookie session only (not an API token); requires the X-CSRF-Token header. Body: {code} or {assertion} (step-up) when the user already has a factor.'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+  /api/auth/mfa/passkeys/finish:
+    post:
+      tags:
+      - Auth
+      summary: Store a new passkey (recovery codes if it is the first factor)
+      description: 'With a cookie session only (not an API token); requires the X-CSRF-Token header. Body {name, credential}.'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+  /api/auth/mfa/passkeys/{id}:
+    patch:
+      tags:
+      - Auth
+      summary: Rename a passkey
+      description: 'With a cookie session only (not an API token); requires the X-CSRF-Token header. Body {name}.'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+  /api/auth/mfa/passkeys/{id}/delete:
+    post:
+      tags:
+      - Auth
+      summary: Delete a passkey (refused if it is the last factor and the policy requires one)
+      description: 'With a cookie session only (not an API token); requires the X-CSRF-Token header. Body: {code} or {assertion} (step-up) when the user already has a factor.'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
   /api/auth/mfa/verify:
     post:
       tags:

@@ -434,6 +434,46 @@ server-side (`rsc.io/qr`) as a PNG data URL, so the key never goes through a bro
   `auth.mfa_recovery_used` (with the remaining count), `auth.mfa_recovery_regenerated` and
   `user.mfa_reset`.
 
+### Passkeys (WebAuthn) as the preferred second factor
+
+Passkeys are a second factor, and password plus fingerprint/face/security key replaces password
+plus code. They are not a passwordless sign-in, so LDAP users keep being checked by their
+directory on every sign-in. Built on `go-webauthn/webauthn`, with attestation `none`, user
+verification `preferred` and resident keys `preferred`. Resident keys leave the door open to a
+passwordless sign-in later, using the same passkeys.
+
+- **Relying party.** It is the host of `settings.server.publicURL`, and the origin is that URL
+  (`mfa.RelyingParty`, built per request, so a changed URL applies without a restart). Without a
+  public URL only `localhost` gets passkeys, for development. Taking the domain from the `Host`
+  header would let the client choose it. An IP address cannot be a relying party: in that case
+  passkeys show as unavailable and TOTP keeps working. Moving the panel to another domain makes
+  the existing passkeys useless, because they are bound to the domain. Users then sign in with
+  TOTP or a recovery code and register new ones.
+- **Ceremonies without server state.** The WebAuthn `SessionData` (the challenge) travels in the
+  sealed challenge cookie (`mfaChallenge.WebAuthn`), just like the key of a TOTP enrollment. A
+  login that needs a second step returns `methods` and, if the user has a passkey, the assertion
+  options in the same answer, so the browser asks for the fingerprint right away. The code
+  remains as a fallback. Under the policy, a user with no factor chooses between a passkey and the
+  app. Endpoints: `POST /api/auth/mfa/passkey` for the assertion and
+  `POST /api/auth/mfa/passkey/enroll` for the registration at sign-in, both with the same
+  limiters as `/mfa/verify`.
+- **Stored data.** `webauthn_credentials` holds the credential id, the public key, the signature
+  counter, the transports, the AAGUID and the backup flags. It is not encrypted, because public
+  keys are not secret. The user handle sent to authenticators is a random
+  `users.webauthn_handle`, not `users.id`.
+- **Cloned keys.** A counter that goes backwards (`CloneWarning`) refuses the sign-in and is
+  audited as `auth.passkey_clone_warning`. Synced passkeys (iCloud, Google) always send 0 and do
+  not trigger it.
+- **Factors and recovery codes.** A user may have several passkeys and/or TOTP. "2FA on" means at
+  least one factor (`mfa.Factors`). Recovery codes come with the **first** factor and survive
+  while any factor remains. Turning off the app removes only TOTP. The admin reset and
+  `reset-mfa` remove everything.
+- **Step-up.** Adding a factor (passkey or app) when the user already has one, deleting a passkey,
+  turning off the app and regenerating the recovery codes all need a fresh proof: a code, or a
+  passkey assertion answering `POST /api/auth/mfa/stepup`. A stolen session therefore cannot
+  plant or remove a factor. Deleting the last factor is refused while the policy requires one.
+  Renaming a passkey needs no proof.
+
 ### Connection strategy
 
 (1) The cluster where the server runs is the **local cluster**: when

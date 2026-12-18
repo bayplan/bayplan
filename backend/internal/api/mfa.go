@@ -7,10 +7,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/bayplan/bayplan/internal/audit"
 	"github.com/bayplan/bayplan/internal/crypto"
@@ -49,6 +52,11 @@ const (
 	mfaModeVerify = "verify" // sign-in, user has TOTP
 	mfaModeEnroll = "enroll" // sign-in, policy requires TOTP, user has none
 	mfaModeSetup  = "setup"  // enrollment from the profile, inside a session
+	// Inside a session too: a passkey assertion that proves the user before a
+	// change to their factors (stepup), and a passkey being registered from
+	// the profile (passkey-setup).
+	mfaModeStepUp       = "stepup"
+	mfaModePasskeySetup = "passkey-setup"
 )
 
 // mfaChallenge is the sealed payload. Secret travels only in enroll/setup
@@ -63,8 +71,11 @@ type mfaChallenge struct {
 	MustChange bool   `json:"m,omitempty"`
 	Mode       string `json:"o"`
 	Secret     string `json:"k,omitempty"`
-	Nonce      string `json:"r"`
-	Exp        int64  `json:"e"`
+	// WebAuthn is the passkey ceremony in flight (its challenge), so the
+	// server keeps no table of pending ceremonies either.
+	WebAuthn *webauthn.SessionData `json:"w,omitempty"`
+	Nonce    string                `json:"r"`
+	Exp      int64                 `json:"e"`
 }
 
 func sealMFAChallenge(w http.ResponseWriter, keyring *crypto.Keyring, secure bool, c mfaChallenge, ttl time.Duration, now time.Time) error {
@@ -162,24 +173,38 @@ type pendingLogin struct {
 }
 
 // finishPasswordLogin opens the session, or asks for the second step first.
+// A user with passkeys gets the assertion options in the same answer, so the
+// browser can ask for the fingerprint right away; one without any factor
+// under the policy gets both ways to enroll.
 func (h *AuthHandler) finishPasswordLogin(w http.ResponseWriter, r *http.Request, p pendingLogin) {
 	if h.MFA != nil {
-		enabled, err := h.MFA.Enabled(r.Context(), p.UserID)
+		f, err := h.MFA.Factors(r.Context(), p.UserID)
 		if err != nil {
 			h.Logger.Error("login: failed to read the 2FA state", "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
 		c := mfaChallenge{UserID: p.UserID, Username: p.Username, Source: p.Source, AccountKey: p.AccountKey, MustChange: p.MustChange}
+		rp, rpErr := h.relyingParty(r)
 		switch {
-		case enabled:
+		case f.Any():
 			c.Mode = mfaModeVerify
-			if err := sealMFAChallenge(w, h.Keyring, h.Sessions.CookieSecure, c, mfaLoginTTL, time.Now()); err != nil {
-				h.Logger.Error("login: failed to seal the 2FA challenge", "error", err)
-				http.Error(w, "internal error", http.StatusInternalServerError)
+			resp := map[string]any{"mfa": mfaModeVerify, "methods": f.Methods()}
+			if f.Passkeys > 0 && rpErr == nil {
+				user, err := h.MFA.LoadPasskeyUser(r.Context(), p.UserID, false)
+				if err == nil {
+					if assertion, sd, err := rp.BeginLogin(user); err == nil {
+						c.WebAuthn = sd
+						resp["passkey"] = assertion
+					} else {
+						h.Logger.Warn("login: passkey options failed", "error", err)
+					}
+				}
+			}
+			if !h.sealOrFail(w, c, mfaLoginTTL) {
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"mfa": mfaModeVerify})
+			writeJSON(w, http.StatusOK, resp)
 			return
 		case h.mfaRequired(r.Context()):
 			secret, offer, err := newEnrollment(p.Username)
@@ -189,16 +214,33 @@ func (h *AuthHandler) finishPasswordLogin(w http.ResponseWriter, r *http.Request
 				return
 			}
 			c.Mode, c.Secret = mfaModeEnroll, mfa.EncodeSecret(secret)
-			if err := sealMFAChallenge(w, h.Keyring, h.Sessions.CookieSecure, c, mfaLoginTTL, time.Now()); err != nil {
-				h.Logger.Error("login: failed to seal the 2FA challenge", "error", err)
-				http.Error(w, "internal error", http.StatusInternalServerError)
+			resp := map[string]any{"mfa": mfaModeEnroll, "methods": []string{mfa.MethodTOTP}, "enrollment": offer}
+			if rpErr == nil {
+				if creation, sd, err := h.beginPasskeyRegistration(r, rp, p.UserID); err == nil {
+					c.WebAuthn = sd
+					resp["passkeyCreation"] = creation
+					resp["methods"] = []string{mfa.MethodPasskey, mfa.MethodTOTP}
+				} else {
+					h.Logger.Warn("login: passkey registration options failed", "error", err)
+				}
+			}
+			if !h.sealOrFail(w, c, mfaLoginTTL) {
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]any{"mfa": mfaModeEnroll, "enrollment": offer})
+			writeJSON(w, http.StatusOK, resp)
 			return
 		}
 	}
 	h.openSession(w, r, p, nil)
+}
+
+func (h *AuthHandler) sealOrFail(w http.ResponseWriter, c mfaChallenge, ttl time.Duration) bool {
+	if err := sealMFAChallenge(w, h.Keyring, h.Sessions.CookieSecure, c, ttl, time.Now()); err != nil {
+		h.Logger.Error("mfa: failed to seal the challenge", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return false
+	}
+	return true
 }
 
 // openSession is the end of every password sign-in. recoveryCodes, when a
@@ -235,37 +277,14 @@ func (h *AuthHandler) openSession(w http.ResponseWriter, r *http.Request, p pend
 // a TOTP code or a recovery code, or in enroll mode the first code from the
 // app being set up. Limited per IP and per user like the password step.
 func (h *AuthHandler) MFAVerify(w http.ResponseWriter, r *http.Request) {
-	if !jsonBody(w, r) {
-		return
-	}
 	var body struct {
 		Code string `json:"code"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBody)).Decode(&body); err != nil {
-		http.Error(w, "invalid request body", http.StatusBadRequest)
+	c, ok := h.secondStepStart(w, r, &body)
+	if !ok {
 		return
 	}
 	now := time.Now()
-	c, ok := openMFAChallenge(r, h.Keyring, now)
-	if !ok || c.Mode == mfaModeSetup || h.MFA == nil {
-		// Expired or missing: the UI goes back to the password step.
-		http.Error(w, "mfa_expired", http.StatusUnauthorized)
-		return
-	}
-	if h.LoginLimiter != nil && !h.LoginLimiter.Allow(r) {
-		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
-		return
-	}
-	bucket := "mfa:" + c.AccountKey
-	if h.AccountLimiter != nil {
-		if !h.AccountLimiter.Acquire(bucket) {
-			http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
-			return
-		}
-	}
-	ip := middleware.ClientIP(r)
-	p := pendingLogin{UserID: c.UserID, Username: c.Username, Source: c.Source, AccountKey: c.AccountKey, MustChange: c.MustChange, IP: ip}
-
 	var (
 		method string
 		codes  []string
@@ -276,20 +295,58 @@ func (h *AuthHandler) MFAVerify(w http.ResponseWriter, r *http.Request) {
 		method, err = h.MFA.Check(r.Context(), c.UserID, body.Code, now)
 	case mfaModeEnroll:
 		method = mfa.MethodTOTP
-		codes, err = h.enrollWithCode(r.Context(), c, body.Code, now)
+		codes, err = h.enrollWithCode(r.Context(), c, body.Code, now, true)
 	default:
 		err = mfa.ErrInvalidCode
 	}
-	if h.AccountLimiter != nil {
-		h.AccountLimiter.Release(bucket, errors.Is(err, mfa.ErrInvalidCode))
+	h.secondStepFinish(w, r, c, method, codes, err)
+}
+
+// secondStepStart reads the body and the challenge and charges the limiters.
+// false when it already answered.
+func (h *AuthHandler) secondStepStart(w http.ResponseWriter, r *http.Request, body any) (mfaChallenge, bool) {
+	if !jsonBody(w, r) {
+		return mfaChallenge{}, false
 	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBody)).Decode(body); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return mfaChallenge{}, false
+	}
+	c, ok := openMFAChallenge(r, h.Keyring, time.Now())
+	if !ok || (c.Mode != mfaModeVerify && c.Mode != mfaModeEnroll) || h.MFA == nil {
+		// Expired or missing: the UI goes back to the password step.
+		http.Error(w, "mfa_expired", http.StatusUnauthorized)
+		return mfaChallenge{}, false
+	}
+	if h.LoginLimiter != nil && !h.LoginLimiter.Allow(r) {
+		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
+		return mfaChallenge{}, false
+	}
+	if h.AccountLimiter != nil && !h.AccountLimiter.Acquire("mfa:"+c.AccountKey) {
+		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
+		return mfaChallenge{}, false
+	}
+	return c, true
+}
+
+// secondStepFinish releases the account limiter (charging only a wrong
+// factor), audits, and opens the session on success.
+func (h *AuthHandler) secondStepFinish(w http.ResponseWriter, r *http.Request, c mfaChallenge, method string, codes []string, err error) {
+	if h.AccountLimiter != nil {
+		h.AccountLimiter.Release("mfa:"+c.AccountKey, errors.Is(err, mfa.ErrInvalidCode) || errors.Is(err, mfa.ErrPasskeyClone))
+	}
+	ip := middleware.ClientIP(r)
 	switch {
-	case errors.Is(err, mfa.ErrInvalidCode):
+	case errors.Is(err, mfa.ErrInvalidCode), errors.Is(err, mfa.ErrPasskeyClone):
 		audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{
 			UserID: &c.UserID, IP: ip, Action: "login.mfa", Result: audit.ResultFailure,
-			Detail: map[string]any{"mode": c.Mode},
+			Detail: map[string]any{"mode": c.Mode, "method": method},
 		})
 		h.Metrics.RecordLogin("failure")
+		if method == mfa.MethodPasskey {
+			http.Error(w, "invalid_passkey", http.StatusUnauthorized)
+			return
+		}
 		http.Error(w, "invalid_code", http.StatusUnauthorized)
 		return
 	case errors.Is(err, mfa.ErrNotEnrolled), errors.Is(err, mfa.ErrAlreadyEnrolled):
@@ -313,21 +370,21 @@ func (h *AuthHandler) MFAVerify(w http.ResponseWriter, r *http.Request) {
 	}
 
 	clearMFAChallenge(w, h.Sessions.CookieSecure)
-	detail := map[string]any{"method": method, "mode": c.Mode}
-	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{UserID: &c.UserID, IP: ip, Action: "login.mfa", Result: audit.ResultSuccess, Detail: detail})
+	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{UserID: &c.UserID, IP: ip, Action: "login.mfa", Result: audit.ResultSuccess, Detail: map[string]any{"method": method, "mode": c.Mode}})
 	if c.Mode == mfaModeEnroll {
-		audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{UserID: &c.UserID, IP: ip, Action: "auth.mfa_enabled", Result: audit.ResultSuccess, Detail: map[string]any{"at": "sign-in"}})
+		audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{UserID: &c.UserID, IP: ip, Action: "auth.mfa_enabled", Result: audit.ResultSuccess, Detail: map[string]any{"at": "sign-in", "method": method}})
 	}
 	if method == mfa.MethodRecovery {
 		left, _ := h.MFA.RemainingRecoveryCodes(r.Context(), c.UserID)
 		audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{UserID: &c.UserID, IP: ip, Action: "auth.mfa_recovery_used", Result: audit.ResultSuccess, Detail: map[string]any{"remaining": left}})
 	}
+	p := pendingLogin{UserID: c.UserID, Username: c.Username, Source: c.Source, AccountKey: c.AccountKey, MustChange: c.MustChange, IP: ip}
 	h.openSession(w, r, p, codes)
 }
 
 // enrollWithCode checks the first code against the key in the challenge and
 // stores it. ErrInvalidCode for a wrong code.
-func (h *AuthHandler) enrollWithCode(ctx context.Context, c mfaChallenge, code string, now time.Time) ([]string, error) {
+func (h *AuthHandler) enrollWithCode(ctx context.Context, c mfaChallenge, code string, now time.Time, onlyIfNone bool) ([]string, error) {
 	secret, err := mfa.DecodeSecret(c.Secret)
 	if err != nil || len(secret) == 0 {
 		return nil, mfa.ErrInvalidCode
@@ -336,7 +393,7 @@ func (h *AuthHandler) enrollWithCode(ctx context.Context, c mfaChallenge, code s
 	if !ok {
 		return nil, mfa.ErrInvalidCode
 	}
-	return h.MFA.Enable(ctx, c.UserID, secret, step)
+	return h.MFA.Enable(ctx, c.UserID, secret, step, onlyIfNone)
 }
 
 // mfaSelf resolves the session user for the profile endpoints: cookie
@@ -363,15 +420,25 @@ func (h *AuthHandler) mfaSelf(w http.ResponseWriter, r *http.Request) (*session.
 	return sess, true
 }
 
-// MFASetup: POST /api/auth/mfa/setup. A new key for the profile's "Set up"
-// dialog; nothing is stored until MFAEnable gets a code from it.
+// MFASetup: POST /api/auth/mfa/setup {proof}. A new key for the profile's
+// "Set up" dialog; nothing is stored until MFAEnable gets a code from it. A
+// user who already has a passkey proves it first (step-up): a stolen session
+// must not be able to add a factor of its own.
 func (h *AuthHandler) MFASetup(w http.ResponseWriter, r *http.Request) {
 	sess, ok := h.mfaSelf(w, r)
 	if !ok {
 		return
 	}
-	if on, err := h.MFA.Enabled(r.Context(), sess.UserID); err != nil || on {
-		http.Error(w, "two-step verification is already on; turn it off first", http.StatusConflict)
+	var proof factorProof
+	if !decodeOptional(w, r, &proof) {
+		return
+	}
+	f, err := h.MFA.Factors(r.Context(), sess.UserID)
+	if err != nil || f.TOTP {
+		http.Error(w, "the authenticator app is already set up; turn it off first", http.StatusConflict)
+		return
+	}
+	if f.Any() && !h.checkOwnFactor(w, r, sess, proof) {
 		return
 	}
 	secret, offer, err := newEnrollment(sess.Username)
@@ -424,7 +491,7 @@ func (h *AuthHandler) MFAEnable(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
 		return
 	}
-	codes, err := h.enrollWithCode(r.Context(), c, code, time.Now())
+	codes, err := h.enrollWithCode(r.Context(), c, code, time.Now(), false)
 	if h.AccountLimiter != nil {
 		h.AccountLimiter.Release(bucket, errors.Is(err, mfa.ErrInvalidCode))
 	}
@@ -447,21 +514,53 @@ func (h *AuthHandler) MFAEnable(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"recoveryCodes": codes})
 }
 
-// checkOwnCode verifies a code of the session user before a change to their
-// second factor: a stolen session alone must not be able to remove it.
-func (h *AuthHandler) checkOwnCode(w http.ResponseWriter, r *http.Request, sess *session.Session, code string) bool {
-	userID := sess.UserID
+// factorProof is a fresh proof of the user's second factor: a code (TOTP or
+// recovery) or a passkey assertion answering a stepup challenge.
+type factorProof struct {
+	Code      string          `json:"code"`
+	Assertion json.RawMessage `json:"assertion"`
+}
+
+func decodeProof(w http.ResponseWriter, r *http.Request) (factorProof, bool) {
+	var p factorProof
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBody)).Decode(&p); err != nil || (strings.TrimSpace(p.Code) == "" && len(p.Assertion) == 0) {
+		http.Error(w, "a code or a passkey is required", http.StatusBadRequest)
+		return p, false
+	}
+	return p, true
+}
+
+// decodeOptional reads a JSON body that may be empty.
+func decodeOptional(w http.ResponseWriter, r *http.Request, v any) bool {
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBody)).Decode(v)
+	if err != nil && !errors.Is(err, io.EOF) {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+// checkOwnFactor verifies a second factor of the session user before a change
+// to their factors: a stolen session alone must not be able to remove or add
+// one. Limited per account; only a wrong factor is charged.
+func (h *AuthHandler) checkOwnFactor(w http.ResponseWriter, r *http.Request, sess *session.Session, proof factorProof) bool {
 	bucket := "mfa:" + strings.ToLower(strings.TrimSpace(sess.Username))
 	if h.AccountLimiter != nil && !h.AccountLimiter.Acquire(bucket) {
 		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
 		return false
 	}
-	_, err := h.MFA.Check(r.Context(), userID, code, time.Now())
+	var err error
+	if len(proof.Assertion) > 0 {
+		err = h.checkStepUpPasskey(r, sess, proof.Assertion)
+		clearMFAChallenge(w, h.Sessions.CookieSecure)
+	} else {
+		_, err = h.MFA.Check(r.Context(), sess.UserID, proof.Code, time.Now())
+	}
 	if h.AccountLimiter != nil {
-		h.AccountLimiter.Release(bucket, errors.Is(err, mfa.ErrInvalidCode))
+		h.AccountLimiter.Release(bucket, errors.Is(err, mfa.ErrInvalidCode) || errors.Is(err, mfa.ErrPasskeyClone))
 	}
 	switch {
-	case errors.Is(err, mfa.ErrInvalidCode):
+	case errors.Is(err, mfa.ErrInvalidCode), errors.Is(err, mfa.ErrPasskeyClone):
 		http.Error(w, "invalid_code", http.StatusUnprocessableEntity)
 		return false
 	case errors.Is(err, mfa.ErrNotEnrolled):
@@ -475,39 +574,45 @@ func (h *AuthHandler) checkOwnCode(w http.ResponseWriter, r *http.Request, sess 
 	return true
 }
 
-// MFADisable: POST /api/auth/mfa/disable {code}. Refused while the policy
-// requires two-step verification.
+// MFADisable: POST /api/auth/mfa/disable {code|assertion}. Turns the
+// authenticator app off; passkeys stay. Refused when it is the user's last
+// factor and the policy requires one.
 func (h *AuthHandler) MFADisable(w http.ResponseWriter, r *http.Request) {
 	sess, ok := h.mfaSelf(w, r)
 	if !ok {
 		return
 	}
-	if h.mfaRequired(r.Context()) {
+	f, err := h.MFA.Factors(r.Context(), sess.UserID)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	if h.mfaRequired(r.Context()) && f.Passkeys == 0 {
 		http.Error(w, "mfa_required", http.StatusForbidden)
 		return
 	}
-	code, ok := decodeCode(w, r)
-	if !ok || !h.checkOwnCode(w, r, sess, code) {
+	proof, ok := decodeProof(w, r)
+	if !ok || !h.checkOwnFactor(w, r, sess, proof) {
 		return
 	}
-	if err := h.MFA.Disable(r.Context(), sess.UserID); err != nil {
+	if err := h.MFA.DisableTOTP(r.Context(), sess.UserID); err != nil {
 		h.Logger.Error("mfa.disable: failed", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{UserID: &sess.UserID, IP: middleware.ClientIP(r), Action: "auth.mfa_disabled", Result: audit.ResultSuccess})
+	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{UserID: &sess.UserID, IP: middleware.ClientIP(r), Action: "auth.mfa_disabled", Result: audit.ResultSuccess, Detail: map[string]any{"method": mfa.MethodTOTP}})
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// MFARecoveryCodes: POST /api/auth/mfa/recovery-codes {code}. A new set of
+// MFARecoveryCodes: POST /api/auth/mfa/recovery-codes {code|assertion}. A new set of
 // recovery codes; the previous ones stop working.
 func (h *AuthHandler) MFARecoveryCodes(w http.ResponseWriter, r *http.Request) {
 	sess, ok := h.mfaSelf(w, r)
 	if !ok {
 		return
 	}
-	code, ok := decodeCode(w, r)
-	if !ok || !h.checkOwnCode(w, r, sess, code) {
+	proof, ok := decodeProof(w, r)
+	if !ok || !h.checkOwnFactor(w, r, sess, proof) {
 		return
 	}
 	codes, err := h.MFA.RegenerateRecoveryCodes(r.Context(), sess.UserID)
@@ -521,7 +626,7 @@ func (h *AuthHandler) MFARecoveryCodes(w http.ResponseWriter, r *http.Request) {
 }
 
 // ResetMFA: POST /api/users/{id}/mfa/reset. For a user who lost their phone
-// and their recovery codes: removes their key and codes and closes their
+// and their recovery codes: removes their TOTP key, passkeys and codes and closes their
 // sessions. With the policy on, they set it up again at their next sign-in.
 func (h *UsersHandler) ResetMFA(w http.ResponseWriter, r *http.Request) {
 	userID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -535,7 +640,7 @@ func (h *UsersHandler) ResetMFA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	store := &mfa.Store{DB: h.DB}
-	if err := store.Disable(r.Context(), userID); err != nil {
+	if err := store.Reset(r.Context(), userID); err != nil {
 		h.Logger.Error("users.mfa_reset: failed", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
