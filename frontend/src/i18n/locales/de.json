@@ -669,7 +669,10 @@
       "admin": "alles, einschließlich Löschen, Drain und Terminal",
       "editor": "deployen, skalieren, neu starten und YAML anwenden",
       "readonly": "nur Lesezugriff und Logs"
-    }
+    },
+    "mfaBadge": "2FA",
+    "mfaReset": "Zwei-Faktor-Authentifizierung zurücksetzen",
+    "mfaResetConfirm": "Die Zwei-Faktor-Authentifizierung von {{username}} entfernen und alle Sitzungen beenden? Ist sie Pflicht, wird sie bei der nächsten Anmeldung erneut eingerichtet."
   },
   "groupMappings": {
     "navTitle": "SSO-Gruppen",
@@ -858,6 +861,12 @@
       "testUserHint": "„Verbindung testen“ sucht diesen Benutzer und listet seine Gruppen, ohne sein Passwort.",
       "validating": "Verzeichnis wird geprüft…",
       "inactive": "Die Verzeichnis-Anmeldung ist aktiviert, funktioniert aber nicht: {{error}}"
+    },
+    "mfa": {
+      "title": "Zwei-Faktor-Authentifizierung",
+      "hint": "Benutzer mit Passwort (lokal und LDAP) können einen Code aus einer Authenticator-App hinzufügen. SSO-Benutzer erhalten ihn von ihrem Identitätsanbieter.",
+      "require": "Zwei-Faktor-Authentifizierung verlangen",
+      "requireHint": "Wer sie nicht hat, richtet sie bei der nächsten Anmeldung ein und kann sie nicht deaktivieren."
     }
   },
   "audit": {
@@ -1717,5 +1726,42 @@
     "failed": "Verbindung fehlgeschlagen",
     "smtpTo": "Test-E-Mail senden an",
     "smtpToHint": "Leer = deine eigene Adresse. Beim Testen wird nichts gespeichert."
+  },
+  "mfa": {
+    "qrAlt": "QR-Code für die Authenticator-App",
+    "scanHint": "Scannen Sie den QR-Code mit einer Authenticator-App (Google Authenticator, Microsoft Authenticator, 1Password, Aegis…).",
+    "manualHint": "Scannen nicht möglich? Geben Sie diesen Schlüssel in der App ein:",
+    "code": "Sechsstelliger Code",
+    "codeOrRecovery": "Code aus der App oder Wiederherstellungscode",
+    "codeOrRecoveryHint": "Wenn Sie Ihr Handy verloren haben, geben Sie einen Ihrer Wiederherstellungscodes ein.",
+    "recoveryWarning": "Bewahren Sie diese Wiederherstellungscodes sicher auf. Jeder funktioniert einmal, falls Sie den Zugriff auf Ihre Authenticator-App verlieren. Sie werden nicht erneut angezeigt.",
+    "download": "Herunterladen",
+    "enrollTitle": "Zwei-Faktor-Authentifizierung einrichten",
+    "enrollHint": "Ihr Administrator verlangt die Zwei-Faktor-Authentifizierung. Fügen Sie Bayplan Ihrer Authenticator-App hinzu und geben Sie den angezeigten Code ein.",
+    "verifyTitle": "Zwei-Faktor-Authentifizierung",
+    "verifyHint": "Geben Sie den Code aus Ihrer Authenticator-App ein.",
+    "enrollSubmit": "Aktivieren und anmelden",
+    "verifySubmit": "Bestätigen",
+    "back": "Zurück",
+    "codesTitle": "Wiederherstellungscodes",
+    "codesContinue": "Weiter",
+    "errorExpired": "Die Bestätigung ist abgelaufen. Melden Sie sich erneut an.",
+    "errorTooMany": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut.",
+    "errorInvalid": "Der Code ist ungültig. Prüfen Sie die Uhrzeit Ihres Handys und versuchen Sie es erneut.",
+    "errorRequired": "Ihr Administrator verlangt die Zwei-Faktor-Authentifizierung: Sie kann nicht deaktiviert werden.",
+    "setupTitle": "Zwei-Faktor-Authentifizierung aktivieren",
+    "disableTitle": "Zwei-Faktor-Authentifizierung deaktivieren",
+    "regenerateTitle": "Neue Wiederherstellungscodes",
+    "codesDone": "Fertig",
+    "title": "Zwei-Faktor-Authentifizierung",
+    "on": "Aktiv",
+    "off": "Aus",
+    "onHint": "Bei der Anmeldung wird nach dem Passwort ein Code aus Ihrer Authenticator-App abgefragt.",
+    "offHint": "Ergänzen Sie Ihr Passwort um einen Code aus einer Authenticator-App, damit ein gestohlenes Passwort nicht genügt.",
+    "requiredHint": "Ihr Administrator verlangt die Zwei-Faktor-Authentifizierung. Richten Sie sie jetzt ein, sonst werden Sie bei der nächsten Anmeldung dazu aufgefordert.",
+    "enable": "Aktivieren",
+    "regenerate": "Neue Wiederherstellungscodes",
+    "disable": "Deaktivieren",
+    "confirmWithCode": "Bestätigen Sie mit einem Code aus Ihrer App oder einem Wiederherstellungscode."
   }
 }

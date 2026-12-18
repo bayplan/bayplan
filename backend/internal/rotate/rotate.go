@@ -40,6 +40,7 @@ var Tables = []table{
 	{name: "notification_channels", pk: "id", keyID: "key_id", ciphers: []string{"secret_encrypted"}},
 	{name: "image_registries", pk: "id", keyID: "key_id", ciphers: []string{"password_encrypted"}},
 	{name: "backup_targets", pk: "id", keyID: "key_id", ciphers: []string{"secret_encrypted"}},
+	{name: "users", pk: "id", keyID: "totp_key_id", ciphers: []string{"totp_secret_encrypted"}},
 }
 
 // Report counts what was re-encrypted per table (and "settings" for the sections).

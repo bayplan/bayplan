@@ -30,6 +30,8 @@ import (
 const (
 	KeyServer = "server"
 	KeyOIDC   = "auth.oidc"
+	// KeyMFA is the two-step verification policy (internal/mfa).
+	KeyMFA = "auth.mfa"
 	// KeyLDAP is the LDAP directory login (internal/ldap).
 	KeyLDAP  = "auth.ldap"
 	KeySMTP  = "smtp"

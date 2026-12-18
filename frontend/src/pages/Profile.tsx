@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select } from '../components/ui'
 import { ApiTokensCard } from '../components/ApiTokensCard'
+import { TwoStepCard } from '../components/mfa/TwoStepCard'
 import { useAuth } from '../hooks/useAuth'
 import { usePreferences, ROWS_PER_PAGE_OPTIONS } from '../hooks/usePreferences'
 import type { Density, Theme } from '../lib/theme'
@@ -170,6 +171,12 @@ export function Profile() {
 
           <p className="mt-4 text-xs text-fg-muted">{t('profile.preferencesHint')}</p>
         </Card>
+
+        {user.source !== 'oidc' && (
+          <div className="scroll-mt-4 md:col-span-2">
+            <TwoStepCard />
+          </div>
+        )}
 
         {/* Target of the user menu's "API tokens" (/profile#api-tokens). */}
         <div id="api-tokens" className="scroll-mt-4 md:col-span-2">

@@ -669,7 +669,10 @@
       "admin": "tot, inclòs esborrar, drenar i terminal",
       "editor": "desplegar, escalar, reiniciar i aplicar YAML",
       "readonly": "només lectura i logs"
-    }
+    },
+    "mfaBadge": "2FA",
+    "mfaReset": "Restableix la verificació en dos passos",
+    "mfaResetConfirm": "Voleu treure la verificació en dos passos de {{username}} i tancar les seves sessions? Si és obligatòria, la tornarà a configurar en el proper inici de sessió."
   },
   "groupMappings": {
     "navTitle": "Grups SSO",
@@ -858,6 +861,12 @@
       "testUserHint": "«Prova la connexió» cerca aquest usuari i mostra els seus grups, sense la seva contrasenya.",
       "validating": "S'està comprovant el directori…",
       "inactive": "L'accés amb directori està activat però no funciona: {{error}}"
+    },
+    "mfa": {
+      "title": "Verificació en dos passos",
+      "hint": "Els usuaris amb contrasenya (locals i LDAP) poden afegir un codi d'una app d'autenticació. Els d'SSO el tenen al seu proveïdor d'identitat.",
+      "require": "Exigeix la verificació en dos passos",
+      "requireHint": "Qui no la tingui la configurarà en el proper inici de sessió i no la podrà desactivar."
     }
   },
   "audit": {
@@ -1717,5 +1726,42 @@
     "failed": "La connexió ha fallat",
     "smtpTo": "Envia el correu de prova a",
     "smtpToHint": "Buit = la teva adreça. Provar no desa res."
+  },
+  "mfa": {
+    "qrAlt": "Codi QR per a l'app d'autenticació",
+    "scanHint": "Escanegeu el codi QR amb una app d'autenticació (Google Authenticator, Microsoft Authenticator, 1Password, Aegis…).",
+    "manualHint": "No el podeu escanejar? Escriviu aquesta clau a l'app:",
+    "code": "Codi de sis dígits",
+    "codeOrRecovery": "Codi de l'app o codi de recuperació",
+    "codeOrRecoveryHint": "Si heu perdut el mòbil, escriviu un dels vostres codis de recuperació.",
+    "recoveryWarning": "Deseu aquests codis de recuperació en un lloc segur. Cadascun serveix una vegada si perdeu l'accés a l'app d'autenticació. No es tornaran a mostrar.",
+    "download": "Baixa",
+    "enrollTitle": "Configura la verificació en dos passos",
+    "enrollHint": "El vostre administrador exigeix la verificació en dos passos. Afegiu Bayplan a l'app d'autenticació i escriviu el codi que mostri.",
+    "verifyTitle": "Verificació en dos passos",
+    "verifyHint": "Escriviu el codi de l'app d'autenticació.",
+    "enrollSubmit": "Activa i entra",
+    "verifySubmit": "Verifica",
+    "back": "Torna",
+    "codesTitle": "Codis de recuperació",
+    "codesContinue": "Continua",
+    "errorExpired": "La verificació ha caducat. Torneu a iniciar la sessió.",
+    "errorTooMany": "Massa intents. Espereu un minut i torneu-ho a provar.",
+    "errorInvalid": "El codi no és vàlid. Comproveu l'hora del mòbil i torneu-ho a provar.",
+    "errorRequired": "El vostre administrador exigeix la verificació en dos passos: no es pot desactivar.",
+    "setupTitle": "Activa la verificació en dos passos",
+    "disableTitle": "Desactiva la verificació en dos passos",
+    "regenerateTitle": "Codis de recuperació nous",
+    "codesDone": "Fet",
+    "title": "Verificació en dos passos",
+    "on": "Activada",
+    "off": "Desactivada",
+    "onHint": "En entrar es demana, després de la contrasenya, un codi de l'app d'autenticació.",
+    "offHint": "Afegiu a la contrasenya un codi d'una app d'autenticació, perquè una contrasenya robada no sigui suficient per entrar.",
+    "requiredHint": "El vostre administrador exigeix la verificació en dos passos. Configureu-la ara o se us demanarà en el proper inici de sessió.",
+    "enable": "Activa",
+    "regenerate": "Codis de recuperació nous",
+    "disable": "Desactiva",
+    "confirmWithCode": "Confirmeu amb un codi de l'app o un codi de recuperació."
   }
 }

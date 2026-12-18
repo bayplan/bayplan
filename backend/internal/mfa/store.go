@@ -1,0 +1,206 @@
+package mfa
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/bayplan/bayplan/internal/crypto"
+)
+
+// ErrInvalidCode is a wrong, expired, replayed or already used code.
+var ErrInvalidCode = errors.New("mfa: invalid code")
+
+// ErrNotEnrolled is a check against a user without TOTP.
+var ErrNotEnrolled = errors.New("mfa: not enrolled")
+
+// ErrAlreadyEnrolled is an enrollment for a user who has TOTP on already.
+var ErrAlreadyEnrolled = errors.New("mfa: already enrolled")
+
+// secretContext prefixes the sealed TOTP key: the keyring seals other values
+// too, and nothing else must ever decrypt into a usable TOTP key.
+const secretContext = "bayplan-totp-v1\x00"
+
+// Store keeps the TOTP keys (users.totp_secret_encrypted, sealed with the
+// keyring and covered by `bayplan reencrypt`) and the recovery codes.
+type Store struct {
+	DB      *pgxpool.Pool
+	Keyring *crypto.Keyring
+}
+
+// Methods a check can succeed with, for the audit log.
+const (
+	MethodTOTP     = "totp"
+	MethodRecovery = "recovery"
+)
+
+// Enabled says whether the user has TOTP on.
+func (s *Store) Enabled(ctx context.Context, userID int64) (bool, error) {
+	var on bool
+	err := s.DB.QueryRow(ctx, `SELECT totp_enabled_at IS NOT NULL FROM users WHERE id = $1`, userID).Scan(&on)
+	return on, err
+}
+
+// RemainingRecoveryCodes counts the unused codes.
+func (s *Store) RemainingRecoveryCodes(ctx context.Context, userID int64) (int, error) {
+	var n int
+	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM totp_recovery_codes WHERE user_id = $1 AND used_at IS NULL`, userID).Scan(&n)
+	return n, err
+}
+
+// Enable stores the key the user just proved they hold (step is the one
+// their code matched, so it cannot be replayed at the next sign-in) and
+// issues fresh recovery codes, replacing any earlier set. It only enrolls a
+// user WITHOUT a key: an enrollment challenge issued before the user turned
+// TOTP on elsewhere (or a second setup dialog) must not replace the factor
+// they have, which would hand it to whoever holds that challenge.
+// ErrAlreadyEnrolled otherwise; the check and the write are one statement.
+func (s *Store) Enable(ctx context.Context, userID int64, secret []byte, step int64) ([]string, error) {
+	keyID, ct, err := s.Keyring.Encrypt(append([]byte(secretContext), secret...))
+	if err != nil {
+		return nil, err
+	}
+	codes, err := GenerateRecoveryCodes()
+	if err != nil {
+		return nil, err
+	}
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx,
+		`UPDATE users SET totp_secret_encrypted = $2, totp_key_id = $3, totp_enabled_at = now(), totp_last_step = $4, updated_at = now()
+		 WHERE id = $1 AND totp_enabled_at IS NULL`,
+		userID, ct, string(keyID), step)
+	if err != nil {
+		return nil, fmt.Errorf("mfa: enable: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return nil, ErrAlreadyEnrolled
+	}
+	if err := replaceRecoveryCodes(ctx, tx, userID, codes); err != nil {
+		return nil, err
+	}
+	return codes, tx.Commit(ctx)
+}
+
+// Disable removes the key and the recovery codes.
+func (s *Store) Disable(ctx context.Context, userID int64) error {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx,
+		`UPDATE users SET totp_secret_encrypted = NULL, totp_key_id = NULL, totp_enabled_at = NULL, totp_last_step = 0, updated_at = now() WHERE id = $1`,
+		userID); err != nil {
+		return fmt.Errorf("mfa: disable: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM totp_recovery_codes WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("mfa: disable: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+// RegenerateRecoveryCodes replaces the user's recovery codes.
+func (s *Store) RegenerateRecoveryCodes(ctx context.Context, userID int64) ([]string, error) {
+	codes, err := GenerateRecoveryCodes()
+	if err != nil {
+		return nil, err
+	}
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := replaceRecoveryCodes(ctx, tx, userID, codes); err != nil {
+		return nil, err
+	}
+	return codes, tx.Commit(ctx)
+}
+
+func replaceRecoveryCodes(ctx context.Context, tx pgx.Tx, userID int64, codes []string) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM totp_recovery_codes WHERE user_id = $1`, userID); err != nil {
+		return fmt.Errorf("mfa: recovery codes: %w", err)
+	}
+	for _, c := range codes {
+		if _, err := tx.Exec(ctx, `INSERT INTO totp_recovery_codes (user_id, code_hash) VALUES ($1, $2)`, userID, HashRecoveryCode(c)); err != nil {
+			return fmt.Errorf("mfa: recovery codes: %w", err)
+		}
+	}
+	return nil
+}
+
+// Check verifies a TOTP code or a recovery code (told apart by length) and
+// consumes it: the matched step is recorded, or the recovery code marked
+// used, in the same transaction that read it with FOR UPDATE, so two
+// requests racing with the same code cannot both succeed.
+func (s *Store) Check(ctx context.Context, userID int64, input string, now time.Time) (string, error) {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var (
+		ct       []byte
+		keyID    *string
+		lastStep int64
+	)
+	err = tx.QueryRow(ctx,
+		`SELECT totp_secret_encrypted, totp_key_id, totp_last_step FROM users WHERE id = $1 AND totp_enabled_at IS NOT NULL FOR UPDATE`,
+		userID).Scan(&ct, &keyID, &lastStep)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotEnrolled
+	}
+	if err != nil {
+		return "", err
+	}
+
+	if LooksLikeRecoveryCode(input) {
+		tag, err := tx.Exec(ctx,
+			`UPDATE totp_recovery_codes SET used_at = now() WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL`,
+			userID, HashRecoveryCode(input))
+		if err != nil {
+			return "", err
+		}
+		if tag.RowsAffected() != 1 {
+			return "", ErrInvalidCode
+		}
+		return MethodRecovery, tx.Commit(ctx)
+	}
+
+	if keyID == nil {
+		return "", ErrNotEnrolled
+	}
+	secret, err := s.open(*keyID, ct)
+	if err != nil {
+		return "", err
+	}
+	step, ok := Verify(secret, input, now, lastStep)
+	if !ok {
+		return "", ErrInvalidCode
+	}
+	if _, err := tx.Exec(ctx, `UPDATE users SET totp_last_step = $2 WHERE id = $1`, userID, step); err != nil {
+		return "", err
+	}
+	return MethodTOTP, tx.Commit(ctx)
+}
+
+func (s *Store) open(keyID string, ct []byte) ([]byte, error) {
+	raw, err := s.Keyring.Decrypt(crypto.KeyID(keyID), ct)
+	if err != nil {
+		return nil, fmt.Errorf("mfa: decrypt key: %w", err)
+	}
+	secret, ok := bytes.CutPrefix(raw, []byte(secretContext))
+	if !ok {
+		return nil, errors.New("mfa: stored key has no TOTP context")
+	}
+	return secret, nil
+}

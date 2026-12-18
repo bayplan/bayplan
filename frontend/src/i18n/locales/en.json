@@ -669,7 +669,10 @@
       "admin": "everything, including delete, drain and terminal",
       "editor": "deploy, scale, restart and apply YAML",
       "readonly": "read-only and logs"
-    }
+    },
+    "mfaBadge": "2FA",
+    "mfaReset": "Reset two-step verification",
+    "mfaResetConfirm": "Remove the two-step verification of {{username}} and close their sessions? If it is required, they will set it up again at their next sign-in."
   },
   "groupMappings": {
     "navTitle": "SSO groups",
@@ -858,6 +861,12 @@
       "testUserHint": "“Test connection” looks this user up and lists their groups, without their password.",
       "validating": "Checking the directory…",
       "inactive": "Directory sign-in is enabled but not working: {{error}}"
+    },
+    "mfa": {
+      "title": "Two-step verification",
+      "hint": "Password users (local and LDAP) can add a code from an authenticator app. SSO users get it from their identity provider.",
+      "require": "Require two-step verification",
+      "requireHint": "Users without it set it up at their next sign-in and cannot turn it off."
     }
   },
   "audit": {
@@ -1717,5 +1726,42 @@
     "failed": "Connection failed",
     "smtpTo": "Send the test email to",
     "smtpToHint": "Empty = your own email address. Nothing is saved when testing."
+  },
+  "mfa": {
+    "qrAlt": "QR code for the authenticator app",
+    "scanHint": "Scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Aegis…).",
+    "manualHint": "Can't scan it? Enter this key in the app:",
+    "code": "Six-digit code",
+    "codeOrRecovery": "Code from the app or recovery code",
+    "codeOrRecoveryHint": "If you lost the phone, type one of your recovery codes.",
+    "recoveryWarning": "Save these recovery codes somewhere safe. Each one works once if you lose access to your authenticator app. They will not be shown again.",
+    "download": "Download",
+    "enrollTitle": "Set up two-step verification",
+    "enrollHint": "Your administrator requires two-step verification. Add Bayplan to your authenticator app and type the code it shows.",
+    "verifyTitle": "Two-step verification",
+    "verifyHint": "Type the code from your authenticator app.",
+    "enrollSubmit": "Activate and sign in",
+    "verifySubmit": "Verify",
+    "back": "Back",
+    "codesTitle": "Recovery codes",
+    "codesContinue": "Continue",
+    "errorExpired": "The verification expired. Sign in again.",
+    "errorTooMany": "Too many attempts. Wait a minute and try again.",
+    "errorInvalid": "The code is not valid. Check the time on your phone and try again.",
+    "errorRequired": "Your administrator requires two-step verification: it cannot be turned off.",
+    "setupTitle": "Turn on two-step verification",
+    "disableTitle": "Turn off two-step verification",
+    "regenerateTitle": "New recovery codes",
+    "codesDone": "Done",
+    "title": "Two-step verification",
+    "on": "On",
+    "off": "Off",
+    "onHint": "Signing in asks for a code from your authenticator app after the password.",
+    "offHint": "Add a code from an authenticator app to your password, so a stolen password is not enough to get in.",
+    "requiredHint": "Your administrator requires two-step verification. Set it up now, or you will be asked at your next sign-in.",
+    "enable": "Turn on",
+    "regenerate": "New recovery codes",
+    "disable": "Turn off",
+    "confirmWithCode": "Confirm with a code from your app or a recovery code."
   }
 }

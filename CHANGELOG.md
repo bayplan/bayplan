@@ -8,8 +8,9 @@ All published versions are listed here. The format follows
 
 ### Upgrading
 
-- Migration `0040` runs on start: users gain the `ldap` source and group mappings gain a
-  `provider` column (existing mappings become `oidc`).
+- Migrations `0040` and `0041` run on start: users gain the `ldap` source and group mappings a
+  `provider` column (existing mappings become `oidc`); users gain the TOTP columns and a
+  `totp_recovery_codes` table.
 
 ### Added
 
@@ -17,6 +18,9 @@ All published versions are listed here. The format follows
   under Settings → Sign-in with presets and "Test connection". Search-then-bind over LDAPS or
   StartTLS, roles from directory groups through group mappings (by group DN), nested Active
   Directory groups. Local accounts always take precedence.
+- Two-step verification (TOTP) for local and LDAP users, with single-use recovery codes: turned on
+  from the profile, or required for everyone under Settings → Sign-in. Admins can reset it per
+  user, and `bayplan reset-mfa <user>` recovers a locked-out admin.
 
 ### Changed
 

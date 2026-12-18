@@ -118,6 +118,8 @@ export interface AllSettings {
   server: ServerSettings
   oidc?: OIDCSettings
   ldap?: LDAPSettings
+  /** Two-step verification policy for password users (local and LDAP). */
+  mfa: MFAPolicy
   smtp: SMTPSettings
   costs: CostSettings
   ai: AISettings
@@ -139,6 +141,14 @@ export function getSettings() {
 
 export function updateServer(payload: ServerSettings) {
   return api.put<ServerSettings>('/settings/server', payload).then((r) => r.data)
+}
+
+export interface MFAPolicy {
+  require: boolean
+}
+
+export function updateMFAPolicy(payload: MFAPolicy) {
+  return api.put<MFAPolicy>('/settings/auth.mfa', payload).then((r) => r.data)
 }
 
 export function updateLDAP(payload: LDAPSettingsPayload) {

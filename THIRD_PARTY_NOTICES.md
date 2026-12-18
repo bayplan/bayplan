@@ -14,9 +14,9 @@ requires to be kept are reproduced at the end. This file is regenerated with `ma
 | Alpine Linux base image | MIT (apk-tools) and the license of each package | https://alpinelinux.org |
 | Inter font (`@fontsource-variable/inter`) | SIL Open Font License 1.1 | https://github.com/rsms/inter |
 
-## Go modules (160, linked into `bayplan` and `bayplan-agent`)
+## Go modules (161, linked into `bayplan` and `bayplan-agent`)
 
-Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-2.0: 1, ISC: 2, MIT: 51, MPL-2.0: 2.
+Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 22, BSD-3-Clause OR MPL-2.0: 1, ISC: 2, MIT: 51, MPL-2.0: 2.
 
 | Module | Version | License |
 |---|---|---|
@@ -174,6 +174,7 @@ Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 21, BSD-3-Clause OR MPL-
 | k8s.io/streaming | v0.37.4 | Apache-2.0 |
 | k8s.io/utils | v0.0.0-20260626114624-be93311217bd | Apache-2.0 |
 | oras.land/oras-go/v2 | v2.7.1 | Apache-2.0 |
+| rsc.io/qr | v0.2.0 | BSD-3-Clause |
 | sigs.k8s.io/json | v0.0.0-20250730193827-2d320260d730 | Apache-2.0 |
 | sigs.k8s.io/kustomize/api | v0.21.2 | Apache-2.0 |
 | sigs.k8s.io/kustomize/kyaml | v0.21.2 | Apache-2.0 |

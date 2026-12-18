@@ -22,8 +22,49 @@ export function goToSsoLogin() {
   window.location.href = '/api/auth/oidc/login'
 }
 
+/** What an authenticator app needs: QR (PNG data URL), the otpauth URI and the key to type by hand. */
+export interface MFAEnrollment {
+  secret: string
+  otpauth: string
+  qr: string
+}
+
+/**
+ * A correct password with two-step verification due: no session yet, the
+ * code goes to verifyMFA. "enroll" when the policy requires it and the user
+ * has not set it up.
+ */
+export type MFAChallenge = { mfa: 'verify' } | { mfa: 'enroll'; enrollment: MFAEnrollment }
+
+export type LoginResult = CurrentUser | MFAChallenge
+
+export function isMFAChallenge(r: LoginResult): r is MFAChallenge {
+  return 'mfa' in r
+}
+
 export function login(username: string, password: string) {
-  return api.post<CurrentUser>('/auth/login', { username, password }).then((r) => r.data)
+  return api.post<LoginResult>('/auth/login', { username, password }).then((r) => r.data)
+}
+
+/** Second step of the sign-in. After an enrollment, the recovery codes come once with the user. */
+export function verifyMFA(code: string) {
+  return api.post<CurrentUser & { recoveryCodes?: string[] }>('/auth/mfa/verify', { code }).then((r) => r.data)
+}
+
+export function setupMFA() {
+  return api.post<MFAEnrollment>('/auth/mfa/setup').then((r) => r.data)
+}
+
+export function enableMFA(code: string) {
+  return api.post<{ recoveryCodes: string[] }>('/auth/mfa/enable', { code }).then((r) => r.data)
+}
+
+export function disableMFA(code: string) {
+  return api.post('/auth/mfa/disable', { code })
+}
+
+export function regenerateRecoveryCodes(code: string) {
+  return api.post<{ recoveryCodes: string[] }>('/auth/mfa/recovery-codes', { code }).then((r) => r.data)
 }
 
 export function logout() {
