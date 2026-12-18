@@ -1,8 +1,12 @@
 import { api } from '../lib/api'
 import type { Role } from './users'
 
+/** Identity source a mapping applies to: the same group name in each is a different group. */
+export type GroupProvider = 'oidc' | 'ldap'
+
 export interface GroupMapping {
   id: number
+  provider: GroupProvider
   /** Usually the group's Object ID in Entra, but not always (see backend). */
   adGroupId: string
   role: Role
@@ -14,6 +18,8 @@ export interface GroupMapping {
 }
 
 export interface CreateGroupMappingPayload {
+  provider: GroupProvider
+  /** OIDC: the group id from the token. LDAP: the group's DN (normalized by the backend). */
   adGroupId: string
   role: Role
   scopeType: 'global' | 'cluster'

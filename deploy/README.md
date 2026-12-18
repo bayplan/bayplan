@@ -459,7 +459,7 @@ RBAC).
 
 ## SSO (OIDC)
 
-Configured under **Administration → Settings → Single sign-on**, with no environment variables
+Configured under **Administration → Settings → Sign-in**, with no environment variables
 and no restart: issuer, client id, client secret (encrypted), scopes, user claim and groups
 claim. Any OpenID Connect provider works (Entra ID, Keycloak, Okta, Google…); there are templates
 that fill in the usual values. The **redirect URI** to register with the provider is computed
@@ -484,6 +484,29 @@ role). Without either, the login fails with `no_role_mapped`.
 Beware if inserting by hand into `group_role_mappings`: the `UNIQUE` does **not** deduplicate
 mappings with `global` scope (`scope_ref` NULL). The UI checks it; a repeated direct `INSERT`
 creates twin rows.
+
+## LDAP / Active Directory
+
+Configured under **Administration → Settings → Sign-in**, below OIDC, with presets for Active
+Directory, OpenLDAP and FreeIPA. Directory users sign in with the **same form** as local users;
+a local account with the same name always wins, so the bootstrap admin keeps working when the
+directory is down.
+
+- **Connection:** `ldaps://host[:636]`, or `ldap://host[:389]` with StartTLS. Plain `ldap://`
+  needs "Allow ldap:// without StartTLS" ticked on purpose. A directory signed by a private CA
+  needs its CA certificate (PEM) in the advanced section.
+- **Service account:** a read-only account that can search users and read their groups. Its
+  password is stored encrypted. Empty bind DN = anonymous search.
+- **Groups → roles:** under **SSO groups**, add a mapping with source **LDAP** and the group's
+  DN (for example `cn=k8s-admins,ou=groups,dc=example,dc=com`). Case and spacing do not
+  matter. "Test connection" with a test user lists that user's group DNs. Active Directory
+  nested groups need "Include nested groups" and, ideally, a group base DN.
+- **Stable id:** `objectGUID` (AD), `entryUUID` (OpenLDAP) or `ipaUniqueID` (FreeIPA). If the
+  directory is rebuilt and the ids change, the next login fails with `username_conflict`:
+  delete that user under **Users and roles** and they are created again at their next login.
+
+The server needs network access to the directory. Behind an egress proxy LDAP is not proxied
+(it is not HTTP); allow the directory port directly.
 
 ## AI features (optional)
 

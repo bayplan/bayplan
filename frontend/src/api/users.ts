@@ -15,7 +15,7 @@ export interface RoleAssignment {
 export interface UserWithRoles {
   id: number
   username: string
-  source: 'local' | 'oidc'
+  source: 'local' | 'oidc' | 'ldap'
   disabled: boolean
   roles: RoleAssignment[]
 }

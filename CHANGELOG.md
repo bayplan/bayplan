@@ -6,6 +6,25 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading
+
+- Migration `0040` runs on start: users gain the `ldap` source and group mappings gain a
+  `provider` column (existing mappings become `oidc`).
+
+### Added
+
+- LDAP directory login (Active Directory, OpenLDAP, FreeIPA) in the same login form, configured
+  under Settings → Sign-in with presets and "Test connection". Search-then-bind over LDAPS or
+  StartTLS, roles from directory groups through group mappings (by group DN), nested Active
+  Directory groups. Local accounts always take precedence.
+
+### Changed
+
+- Group mappings have a source (OIDC or LDAP): a group name from one source no longer grants
+  roles to the other.
+- LDAP users can be deleted from Users and roles, which resolves a `username_conflict` after the
+  directory entry is re-created.
+
 ## [0.3.0] - 2026-12-11
 
 ### Upgrading

@@ -16,7 +16,10 @@
     "errorNoRole": "Deinem Konto ist keine Rolle zugewiesen. Wende dich an einen Administrator.",
     "errorDisabled": "Dein Konto ist deaktiviert. Wende dich an einen Administrator.",
     "errorUsernameConflict": "Ein Benutzer mit diesem Namen existiert bereits (lokal oder aus einem anderen SSO-Konto). Wende dich an einen Administrator.",
-    "errorInvalidUsername": "Der Identitätsanbieter hat einen ungültigen Benutzernamen gesendet (leer, zu lang oder mit Steuerzeichen). Wende dich an einen Administrator."
+    "errorInvalidUsername": "Der Identitätsanbieter hat einen ungültigen Benutzernamen gesendet (leer, zu lang oder mit Steuerzeichen). Wende dich an einen Administrator.",
+    "ldapHint": "Lokaler oder {{directory}}-Benutzername",
+    "ldapDefaultName": "Verzeichnis",
+    "errorDirectory": "Das Benutzerverzeichnis antwortet nicht. Versuchen Sie es in einigen Minuten erneut oder wenden Sie sich an einen Administrator."
   },
   "setup": {
     "title": "Ersteinrichtung",
@@ -671,7 +674,7 @@
   "groupMappings": {
     "navTitle": "SSO-Gruppen",
     "title": "SSO-Gruppenzuordnung",
-    "subtitle": "Übersetzt die Mitgliedschaft in einer Gruppe des Identitätsanbieters (OIDC) in eine Anwendungsrolle. Es ist die einzige Quelle für Berechtigungen bei der SSO-Anmeldung.",
+    "subtitle": "Übersetzt die Mitgliedschaft in einer Gruppe des Identitätsanbieters (OIDC) oder des LDAP-Verzeichnisses in eine Rolle der Anwendung. Sie ist die einzige Quelle für Berechtigungen bei SSO- und Verzeichnis-Anmeldung.",
     "noMappingsWarning": "SSO ist konfiguriert, aber es gibt keine Zuordnungen: jede SSO-Anmeldung eines Benutzers ohne manuelle Rollenzuweisung schlägt mit „no_role_mapped“ fehl, selbst wenn der Identitätsanbieter die Zugangsdaten akzeptiert.",
     "empty": "Es gibt keine Gruppenzuordnungen",
     "addTitle": "Zuordnung hinzufügen",
@@ -683,7 +686,12 @@
     "confirmDelete": "Zuordnung der Gruppe {{group}} mit Rolle „{{role}}“ löschen? Benutzer, die nur davon abhängen, verlieren bei der nächsten Anmeldung den Zugriff.",
     "createError": "Die Zuordnung konnte nicht erstellt werden",
     "deleteError": "Die Zuordnung konnte nicht gelöscht werden",
-    "orphanCluster": "Nicht vorhandener Cluster ({{ref}})"
+    "orphanCluster": "Nicht vorhandener Cluster ({{ref}})",
+    "provider": "Quelle",
+    "providerOidc": "OIDC-Anbieter",
+    "providerLdap": "LDAP-Verzeichnis",
+    "ldapGroupDN": "Gruppen-DN",
+    "ldapGroupDNHint": "Der vollständige Distinguished Name der Verzeichnisgruppe, z. B. cn=ops,ou=groups,dc=example,dc=com. Groß-/Kleinschreibung und Leerzeichen spielen keine Rolle. „Verbindung testen“ in den Einstellungen listet die Gruppen eines Benutzers."
   },
   "settings": {
     "title": "Einstellungen",
@@ -769,7 +777,7 @@
     "nav": {
       "general": "Allgemein",
       "agents": "Agenten",
-      "auth": "Single Sign-On",
+      "auth": "Anmeldung",
       "smtp": "E-Mail (SMTP)",
       "ai": "KI",
       "costs": "Kosten",
@@ -809,6 +817,47 @@
         "admins": "Ein Administrator kann nach Bestätigung eine Änderung an jedem Flux-Objekt erzwingen; sie wird protokolliert und Flux setzt sie bei der nächsten Abstimmung zurück.",
         "nobody": "Niemand erzwingt Änderungen an dem, was Flux anwendet, auch kein Administrator: Änderung in Git oder zuerst das Flux-Objekt in der Flux-Ansicht aussetzen. Die kubectl-Shell ist nicht abgedeckt."
       }
+    },
+    "ldap": {
+      "title": "Verzeichnis-Anmeldung (LDAP)",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Verzeichnisbenutzer melden sich mit demselben Formular wie lokale an; Rollen ergeben sich aus ihren Gruppen unter „SSO-Gruppen“. Lokale Konten haben immer Vorrang.",
+      "enabled": "Anmeldung mit diesem Verzeichnis aktivieren",
+      "enabledHint": "Beim Speichern wird geprüft, dass das Verzeichnis antwortet und sich das Dienstkonto anmelden kann.",
+      "displayName": "Name",
+      "displayNameHint": "Wird auf dem Anmeldebildschirm angezeigt.",
+      "url": "Server-URL",
+      "startTLS": "StartTLS verwenden (ldap://-URLs)",
+      "bindDN": "DN des Dienstkontos",
+      "bindDNHint": "Nur-Lese-Konto zum Suchen von Benutzern und ihren Gruppen. Leer = anonyme Suche.",
+      "bindPassword": "Passwort des Dienstkontos",
+      "userBaseDN": "Basis-DN der Benutzer",
+      "userFilter": "Benutzerfilter",
+      "userFilterHint": "{username} wird maskiert durch die Eingabe des Benutzers ersetzt.",
+      "advanced": "Attribute, Gruppen und TLS",
+      "usernameAttr": "Attribut des Benutzernamens",
+      "uidAttr": "Attribut der eindeutigen ID",
+      "uidAttrHint": "Darf sich beim Umbenennen nicht ändern: objectGUID in AD, entryUUID in OpenLDAP, ipaUniqueID in FreeIPA.",
+      "displayNameAttr": "Attribut des Anzeigenamens",
+      "emailAttr": "E-Mail-Attribut",
+      "groupMode": "Gruppen lesen über",
+      "groupModeMemberOf": "memberOf-Attribut des Benutzers",
+      "groupModeSearch": "Gruppensuche mit Filter",
+      "groupBaseDN": "Basis-DN der Gruppen",
+      "groupBaseDNHint": "Wo nach Gruppen gesucht wird. Leer = Basis-DN der Benutzer.",
+      "groupFilter": "Gruppenfilter",
+      "groupFilterHint": "{dn} ist der DN des Benutzers und {username} sein Name, beide maskiert. Z. B. (member={dn}) oder (memberUid={username}).",
+      "nestedGroups": "Verschachtelte Gruppen einbeziehen (Active Directory)",
+      "nestedGroupsHint": "Gruppen, denen der Benutzer über andere Gruppen angehört. Verwendet den Basis-DN der Gruppen.",
+      "caCert": "CA-Zertifikat (PEM)",
+      "caCertHint": "Nur wenn das Zertifikat des Verzeichnisses von einer privaten CA signiert ist.",
+      "insecure": "Serverzertifikat nicht prüfen (nur Labor)",
+      "allowPlaintext": "ldap:// ohne StartTLS erlauben",
+      "allowPlaintextHint": "Passwörter werden dann im Klartext übertragen. Nur für ein Labor oder ein Verzeichnis auf demselben Host.",
+      "insecureWarning": "Mit dieser Einstellung sind Passwörter oder die Serveridentität nicht geschützt. Nicht in Produktion verwenden.",
+      "testUser": "Testbenutzer (optional)",
+      "testUserHint": "„Verbindung testen“ sucht diesen Benutzer und listet seine Gruppen, ohne sein Passwort.",
+      "validating": "Verzeichnis wird geprüft…",
+      "inactive": "Die Verzeichnis-Anmeldung ist aktiviert, funktioniert aber nicht: {{error}}"
     }
   },
   "audit": {
@@ -1621,7 +1670,8 @@
     "shortcutPalette": "Suchen (Cluster, Ressourcen, Seiten)",
     "shortcutNavigate": "In der Suche bewegen und öffnen",
     "shortcutClose": "Dialog oder Menü schließen",
-    "shortcutTags": "In der Suche nach Tag suchen (z. B. #env=prod)"
+    "shortcutTags": "In der Suche nach Tag suchen (z. B. #env=prod)",
+    "sourceLdap": "Verzeichniskonto (LDAP)"
   },
   "tags": {
     "title": "Tags",

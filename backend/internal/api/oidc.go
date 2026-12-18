@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,15 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bayplan/bayplan/internal/audit"
-	"github.com/bayplan/bayplan/internal/auth"
 	"github.com/bayplan/bayplan/internal/metrics"
 	"github.com/bayplan/bayplan/internal/middleware"
 	"github.com/bayplan/bayplan/internal/oidc"
-	"github.com/bayplan/bayplan/internal/rbac"
 	"github.com/bayplan/bayplan/internal/session"
 	"github.com/bayplan/bayplan/internal/settings"
 )
@@ -137,79 +133,12 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Same rule as a local username: the claim is IdP input, and the name ends
-	// up in the Impersonate-User header, the logs and the audit CSV.
-	if err := auth.ValidateUsername(claims.Username); err != nil {
-		audit.Log(ctx, h.DB, h.Logger, audit.Entry{
-			IP: ip, Action: "login.oidc", Result: audit.ResultFailure,
-			Detail: map[string]any{"subject": claims.Subject, "reason": "invalid username claim"},
-		})
-		fail("invalid_username", "the username claim is empty, too long or has control characters", nil)
-		return
-	}
-
-	// The user is materialized first and the role is resolved AFTERWARDS: an SSO
-	// user may hold a role by group (group_role_mappings) or assigned by hand by
-	// an admin (role_assignments), and the latter requires the users row to
-	// exist. That way a provider that does not emit groups (Google) is still
-	// usable: the admin grants the role after the first login attempt.
-	userID, disabled, err := upsertSSOUser(ctx, h.DB, claims)
-	if err != nil {
-		if errors.Is(err, errUsernameConflict) {
-			audit.Log(ctx, h.DB, h.Logger, audit.Entry{
-				IP: ip, Action: "login.oidc", Result: audit.ResultFailure,
-				Detail: map[string]any{"subject": claims.Subject, "username": claims.Username},
-			})
-			fail("username_conflict", "the username from the provider is already taken by another user (local, or SSO with a different subject)", err)
-			return
-		}
-		fail("sso_failed", "failed creating/updating user", err)
-		return
-	}
-	if disabled {
-		audit.Log(ctx, h.DB, h.Logger, audit.Entry{
-			UserID: &userID, IP: ip, Action: "login.oidc", Result: audit.ResultDenied,
-			Detail: map[string]any{"reason": "account disabled"},
-		})
-		fail("account_disabled", "user disabled", nil)
-		return
-	}
-
-	// The user's 'sso' assignments are replaced with what their groups map to
-	// TODAY, also when that is nothing: leaving the IdP group has to take the
-	// role away. Manual assignments are not touched (rbac.SyncSSORoleAssignments).
-	grants, err := rbac.GrantsFromGroups(ctx, h.DB, groups)
-	if err != nil {
-		fail("sso_failed", "failed querying group_role_mappings", err)
-		return
-	}
-	keptLastAdmin, err := rbac.SyncSSORoleAssignments(ctx, h.DB, userID, grants)
-	if err != nil {
-		fail("sso_failed", "failed syncing resolved roles", err)
-		return
-	}
-	if keptLastAdmin {
-		// The login goes ahead with the admin role their groups no longer give,
-		// because they are the last global admin: it has to be left in the
-		// audit log.
-		audit.Log(ctx, h.DB, h.Logger, audit.Entry{
-			UserID: &userID, IP: ip, Action: "rbac.sync", Result: audit.ResultDenied,
-			Detail: map[string]any{"reason": "last_admin", "appliedRole": string(rbac.RoleAdmin), "grants": len(grants)},
-		})
-	}
-	// With no mapped group the login is still fine if an admin granted a role
-	// by hand (providers without groups), or a cluster-scoped mapping exists.
-	hasAny, err := rbac.HasAnyAssignment(ctx, h.DB, userID)
-	if err != nil {
-		fail("sso_failed", "failed querying assignments", err)
-		return
-	}
-	if !hasAny {
-		audit.Log(ctx, h.DB, h.Logger, audit.Entry{
-			UserID: &userID, IP: ip, Action: "login.oidc", Result: audit.ResultDenied,
-			Detail: map[string]any{"subject": claims.Subject, "reason": "no mapped group and no assigned role"},
-		})
-		fail("no_role_mapped", "none of the user's groups maps to a role and there is no manual assignment", nil)
+	userID, lerr := completeExternalLogin(ctx, h.DB, h.Logger, ip, externalIdentity{
+		Source: "oidc", Subject: claims.Subject, Username: claims.Username,
+		Name: claims.Name, Email: claims.Email, Groups: groups,
+	})
+	if lerr != nil {
+		fail(lerr.Reason, lerr.Msg, lerr.Err)
 		return
 	}
 
@@ -246,36 +175,6 @@ func (h *OIDCHandler) resolveGroups(ctx context.Context, claims oidc.IDClaims, a
 	}
 	h.GroupCache.Set(claims.Subject, groups)
 	return groups, nil
-}
-
-var errUsernameConflict = errors.New("oidc: username already in use by another user")
-
-// upsertSSOUser creates the user on their first login or updates them on later
-// ones, indexed by sso_subject (never by email or username, which can change).
-// Returns errUsernameConflict if the username derived from the token collides
-// with an existing user of another origin (e.g. a local one with the same
-// name). Name and email are refreshed on EVERY login: the IdP is the source of
-// truth for an SSO user (which is why PATCH /api/auth/profile rejects them for
-// source='oidc'). They are stored as NULL when the token does not carry them.
-func upsertSSOUser(ctx context.Context, pool *pgxpool.Pool, claims oidc.IDClaims) (userID int64, disabled bool, err error) {
-	err = pool.QueryRow(ctx,
-		`INSERT INTO users (username, source, sso_subject, display_name, email)
-		 VALUES ($1, 'oidc', $2, NULLIF($3, ''), NULLIF($4, ''))
-		 ON CONFLICT (sso_subject) DO UPDATE SET
-		     updated_at = now(),
-		     display_name = NULLIF($3, ''),
-		     email = NULLIF($4, '')
-		 RETURNING id, disabled`,
-		claims.Username, claims.Subject, claims.Name, claims.Email,
-	).Scan(&userID, &disabled)
-	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
-			return 0, false, fmt.Errorf("%w: %s", errUsernameConflict, claims.Username)
-		}
-		return 0, false, fmt.Errorf("oidc: user upsert failed: %w", err)
-	}
-	return userID, disabled, nil
 }
 
 // --- Configuration from Settings (implements OIDCSettingsSource) ---

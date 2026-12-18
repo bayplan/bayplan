@@ -35,6 +35,8 @@ type SettingsHandler struct {
 	// OIDC is optional: if present, its sections are served and edited from
 	// here (see settings_oidc.go). Nil while there is no configurable provider.
 	OIDC OIDCSettingsSource
+	// LDAP is the directory login section (ldap.go); nil hides it.
+	LDAP OIDCSettingsSource
 	// TLSMode is how the binary serves HTTPS itself ("" = it does not; see
 	// tlsserve). The UI uses it to explain whether agents get a CA on their own.
 	TLSMode string
@@ -62,6 +64,7 @@ type settingsResponse struct {
 	TLSMode           string             `json:"tlsMode"`
 	AgentCAAuto       bool               `json:"agentCAAuto"`
 	OIDC              any                `json:"oidc,omitempty"`
+	LDAP              any                `json:"ldap,omitempty"`
 	SMTP              smtpResponse       `json:"smtp"`
 	Costs             settings.Costs     `json:"costs"`
 	AI                aiSettingsResponse `json:"ai"`
@@ -145,6 +148,15 @@ func (h *SettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		resp.OIDC = oidc
+	}
+	if h.LDAP != nil {
+		l, err := h.LDAP.Public(r)
+		if err != nil {
+			h.Logger.Error("settings.get: failed reading ldap", "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		resp.LDAP = l
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -328,6 +340,25 @@ func (h *SettingsHandler) Update(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			h.Logger.Error("settings.update: failed saving oidc", "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		stored = out
+		detail = map[string]any{"section": key}
+
+	case settings.KeyLDAP:
+		if h.LDAP == nil {
+			http.Error(w, "section not available", http.StatusNotFound)
+			return
+		}
+		out, err := h.LDAP.Apply(r, body, sess.Username)
+		if err != nil {
+			var ve *ValidationError
+			if errors.As(err, &ve) {
+				http.Error(w, ve.Error(), http.StatusBadRequest)
+				return
+			}
+			h.Logger.Error("settings.update: failed saving ldap", "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}

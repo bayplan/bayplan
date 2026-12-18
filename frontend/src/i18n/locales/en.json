@@ -16,7 +16,10 @@
     "errorNoRole": "Your account has no role assigned. Contact an administrator.",
     "errorDisabled": "Your account is disabled. Contact an administrator.",
     "errorUsernameConflict": "A user with that name already exists (local or from another SSO account). Contact an administrator.",
-    "errorInvalidUsername": "The identity provider sent a username that is not valid (empty, too long or with control characters). Contact an administrator."
+    "errorInvalidUsername": "The identity provider sent a username that is not valid (empty, too long or with control characters). Contact an administrator.",
+    "ldapHint": "Local or {{directory}} username",
+    "ldapDefaultName": "directory",
+    "errorDirectory": "The user directory is not answering. Try again in a few minutes or contact an administrator."
   },
   "setup": {
     "title": "Initial setup",
@@ -671,7 +674,7 @@
   "groupMappings": {
     "navTitle": "SSO groups",
     "title": "SSO group mappings",
-    "subtitle": "Translates membership in an identity provider (OIDC) group into an application role. It is the only source of permissions for SSO sign-in.",
+    "subtitle": "Translates membership in an identity provider (OIDC) group or an LDAP directory group into an application role. It is the only source of permissions for SSO and directory sign-in.",
     "noMappingsWarning": "SSO is configured but there are no mappings: every SSO sign-in of a user without a manual role assignment will fail with \"no_role_mapped\", even if the identity provider accepts their credentials.",
     "empty": "There are no group mappings",
     "addTitle": "Add mapping",
@@ -683,7 +686,12 @@
     "confirmDelete": "Delete the mapping of group {{group}} with role \"{{role}}\"? Users who depend only on it will lose access at their next sign-in.",
     "createError": "The mapping could not be created",
     "deleteError": "The mapping could not be deleted",
-    "orphanCluster": "Nonexistent cluster ({{ref}})"
+    "orphanCluster": "Nonexistent cluster ({{ref}})",
+    "provider": "Source",
+    "providerOidc": "OIDC provider",
+    "providerLdap": "LDAP directory",
+    "ldapGroupDN": "Group DN",
+    "ldapGroupDNHint": "The full distinguished name of the directory group, e.g. cn=ops,ou=groups,dc=example,dc=com. Case and spacing do not matter. \"Test connection\" in Settings lists a user's groups."
   },
   "settings": {
     "title": "Settings",
@@ -769,7 +777,7 @@
     "nav": {
       "general": "General",
       "agents": "Agents",
-      "auth": "Single sign-on",
+      "auth": "Sign-in",
       "smtp": "Email (SMTP)",
       "ai": "AI",
       "costs": "Costs",
@@ -809,6 +817,47 @@
         "admins": "An administrator can force a change on any Flux object after confirming it; it is audited and Flux reverts it at the next reconciliation.",
         "nobody": "Nobody forces changes on what Flux applies, not even an administrator: change it in Git, or suspend the Flux object from the Flux view first. The kubectl shell is not covered."
       }
+    },
+    "ldap": {
+      "title": "Directory sign-in (LDAP)",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Directory users sign in with the same form as local ones; roles come from their groups under “SSO groups”. Local accounts always take precedence.",
+      "enabled": "Enable sign-in with this directory",
+      "enabledHint": "Saving checks that the directory answers and the service account can bind.",
+      "displayName": "Name",
+      "displayNameHint": "Shown on the sign-in screen.",
+      "url": "Server URL",
+      "startTLS": "Use StartTLS (ldap:// URLs)",
+      "bindDN": "Service account DN",
+      "bindDNHint": "Read-only account used to find users and their groups. Empty = anonymous search.",
+      "bindPassword": "Service account password",
+      "userBaseDN": "User base DN",
+      "userFilter": "User filter",
+      "userFilterHint": "{username} is replaced by what the user types, escaped.",
+      "advanced": "Attributes, groups and TLS",
+      "usernameAttr": "Username attribute",
+      "uidAttr": "Unique ID attribute",
+      "uidAttrHint": "Must not change when the user is renamed: objectGUID in AD, entryUUID in OpenLDAP, ipaUniqueID in FreeIPA.",
+      "displayNameAttr": "Display name attribute",
+      "emailAttr": "Email attribute",
+      "groupMode": "How to read groups",
+      "groupModeMemberOf": "memberOf attribute of the user",
+      "groupModeSearch": "Search groups with a filter",
+      "groupBaseDN": "Group base DN",
+      "groupBaseDNHint": "Where to search groups. Empty = the user base DN.",
+      "groupFilter": "Group filter",
+      "groupFilterHint": "{dn} is the user's DN and {username} their name, both escaped. E.g. (member={dn}) or (memberUid={username}).",
+      "nestedGroups": "Include nested groups (Active Directory)",
+      "nestedGroupsHint": "Groups the user belongs to through other groups. Uses the group base DN.",
+      "caCert": "CA certificate (PEM)",
+      "caCertHint": "Only if the directory certificate is signed by a private CA.",
+      "insecure": "Do not verify the server certificate (lab only)",
+      "allowPlaintext": "Allow ldap:// without StartTLS",
+      "allowPlaintextHint": "Passwords then travel in the clear. Only for a lab or a directory on the same host.",
+      "insecureWarning": "With this setting passwords or the server identity are not protected. Do not use it in production.",
+      "testUser": "Test user (optional)",
+      "testUserHint": "“Test connection” looks this user up and lists their groups, without their password.",
+      "validating": "Checking the directory…",
+      "inactive": "Directory sign-in is enabled but not working: {{error}}"
     }
   },
   "audit": {
@@ -1621,7 +1670,8 @@
     "shortcutPalette": "Search (clusters, resources, pages)",
     "shortcutNavigate": "Move and open in the search",
     "shortcutClose": "Close a dialog or menu",
-    "shortcutTags": "In the search, search by tag (e.g. #env=prod)"
+    "shortcutTags": "In the search, search by tag (e.g. #env=prod)",
+    "sourceLdap": "Directory account (LDAP)"
   },
   "tags": {
     "title": "Tags",

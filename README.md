@@ -92,7 +92,10 @@ air-gapped installs, backups and upgrades:
 
 - **Auth**: local login (bcrypt, rate limit, forced password change on first access) +
   optional SSO with any OIDC provider (Entra ID, Keycloak, Okta, Google…; Authorization Code +
-  PKCE, configured from Settings). Revocable server-side sessions, `HttpOnly` cookie,
+  PKCE, configured from Settings) + optional **LDAP directory login** (Active Directory,
+  OpenLDAP, FreeIPA; search-then-bind over LDAPS or StartTLS, roles from directory groups,
+  nested AD groups) in the same login form. SAML identity providers can sit behind an OIDC
+  broker such as Dex or Keycloak. Revocable server-side sessions, `HttpOnly` cookie,
   double-submit CSRF.
 - **Scoped RBAC**: `admin`/`editor`/`readonly` roles, assignable globally or per specific
   cluster (a user can be admin on staging and readonly on production). User and role management from the UI itself
@@ -103,9 +106,9 @@ air-gapped installs, backups and upgrades:
   comes from** (global role, cluster assignment or both), which is what you need to know in
   order to take it away.
 - **SSO group mapping** from the UI (`/admin/group-mappings`): translates membership of an
-  identity-provider group into a Bayplan role. Together with manual assignments it is the only
-  source of permissions for SSO users, so the screen warns when SSO is enabled and there is no
-  mapping at all.
+  identity-provider group or an LDAP directory group (by DN) into a Bayplan role. Together with
+  manual assignments it is the only source of permissions for SSO and directory users, so the
+  screen warns when SSO is enabled and there is no mapping at all.
 - **Multi-cluster**: each managed cluster has its own `SharedInformerFactory` in the backend —
   reads (pods, deployments, statefulsets, daemonsets, services, nodes, events) are served from
   an in-memory cache, without hitting the cluster's API server on every request.
@@ -222,7 +225,7 @@ air-gapped installs, backups and upgrades:
 
 - **Backend**: Go, `net/http` (native mux of Go 1.22+), `client-go` (informers,
   `remotecommand` for exec), `pgx` (Postgres), `goose` (embedded migrations),
-  `coder/websocket`, `go-oidc`/`x/oauth2` (OIDC SSO), Helm SDK, `go-git`, `remotedialer`
+  `coder/websocket`, `go-oidc`/`x/oauth2` (OIDC SSO), `go-ldap` (directory login), Helm SDK, `go-git`, `remotedialer`
   (agent tunnel), `prometheus/client_golang`.
 - **Frontend**: React 19 + TypeScript + Vite, Tailwind CSS v4, TanStack Query,
   react-i18next, `xterm.js` (terminal), `lucide-react` (icons). It is compiled and embedded
@@ -257,6 +260,7 @@ bayplan/
 │       ├── helm/            # Helm SDK without a kubeconfig on disk
 │       ├── k8s/             # multi-cluster Manager: informers, actions, exec, logs, metrics
 │       ├── kubectl/         # kubectl web shell (validator + local proxy)
+│       ├── ldap/            # LDAP directory login (search-then-bind, groups)
 │       ├── mcp/             # MCP server for AI clients (a client of the API itself)
 │       ├── metrics/         # /metrics (Prometheus)
 │       ├── middleware/      # auth, CSRF, rate limit, audit of denials

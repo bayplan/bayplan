@@ -38,6 +38,7 @@ import (
 	"github.com/bayplan/bayplan/internal/helm"
 	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/kubectl"
+	"github.com/bayplan/bayplan/internal/ldap"
 	"github.com/bayplan/bayplan/internal/metrics"
 	"github.com/bayplan/bayplan/internal/middleware"
 	"github.com/bayplan/bayplan/internal/notify"
@@ -293,6 +294,11 @@ func run() error {
 		Settings:     settingsStore,
 	}
 
+	// LDAP login: same hot-reload model as OIDC, no connection kept open.
+	ldapManager := ldap.NewManager(settingsStore, logger)
+	ldapManager.Reload(ctx)
+	ldapHandler := &api.LDAPHandler{DB: pool, Logger: logger, Settings: settingsStore, Manager: ldapManager}
+
 	helmRepos, err := helm.NewRepos(pool, keyring)
 	if err != nil {
 		return err
@@ -424,6 +430,7 @@ func run() error {
 		Keyring:        keyring,
 		K8sManager:     k8sManager,
 		OIDC:           oidcHandler,
+		LDAP:           ldapHandler,
 		LogsHandler:    logsHandler,
 		ExecHandler:    execHandler,
 		Metrics:        appMetrics,

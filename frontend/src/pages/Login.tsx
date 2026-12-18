@@ -8,6 +8,7 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { Brand } from '../components/Brand'
 import { safeReturnPath } from '../lib/url'
 import { Alert, Button, Field, Input, cardClassName } from '../components/ui'
+import { apiErrorText, httpStatus } from '../lib/errors'
 
 // Mapping of the failure reasons the backend appends as
 // /login?error=<reason> after a failed Entra ID callback, to the corresponding
@@ -18,6 +19,16 @@ const SSO_ERROR_KEYS: Record<string, string> = {
   account_disabled: 'login.errorDisabled',
   username_conflict: 'login.errorUsernameConflict',
   invalid_username: 'login.errorInvalidUsername',
+}
+
+// An LDAP login refused after a good password (403) carries the same reason
+// codes as the SSO redirect; a 503 means the directory did not answer.
+function loginErrorKey(err: unknown): string {
+  const status = httpStatus(err)
+  const reason = apiErrorText(err, '')
+  if (status === 503 && reason === 'directory_unavailable') return 'login.errorDirectory'
+  if (status === 403 && Object.hasOwn(SSO_ERROR_KEYS, reason)) return SSO_ERROR_KEYS[reason]
+  return 'login.error'
 }
 
 export function Login() {
@@ -33,6 +44,8 @@ export function Login() {
   const [submitting, setSubmitting] = useState(false)
   const [ssoEnabled, setSsoEnabled] = useState(false)
   const [ssoName, setSsoName] = useState('')
+  const [ldapEnabled, setLdapEnabled] = useState(false)
+  const [ldapName, setLdapName] = useState('')
 
   useEffect(() => {
     // First boot: until the admin has completed /setup with the
@@ -44,6 +57,8 @@ export function Login() {
         if (status.setupPending) navigate('/setup', { replace: true })
         setSsoEnabled(status.ssoEnabled)
         setSsoName(status.ssoDisplayName ?? '')
+        setLdapEnabled(status.ldapEnabled ?? false)
+        setLdapName(status.ldapDisplayName ?? '')
       })
       .catch(() => {})
   }, [navigate])
@@ -68,8 +83,8 @@ export function Login() {
       // it along again.
       const back = safeReturnPath(location.state)
       navigate(back ?? (user?.preferences?.landingPage === 'fleet' ? '/fleet/attention' : '/'), { replace: true })
-    } catch {
-      setError('login.error')
+    } catch (err) {
+      setError(loginErrorKey(err))
     } finally {
       setSubmitting(false)
     }
@@ -95,7 +110,10 @@ export function Login() {
           <h1 className="text-xl font-semibold text-fg">{t('login.title')}</h1>
 
           <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-            <Field label={t('login.username')}>
+            <Field
+              label={t('login.username')}
+              hint={ldapEnabled ? t('login.ldapHint', { directory: ldapName || t('login.ldapDefaultName') }) : undefined}
+            >
               <Input
                 id="username"
                 name="username"

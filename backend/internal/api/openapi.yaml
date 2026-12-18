@@ -151,8 +151,8 @@ paths:
     get:
       tags:
       - Auth
-      summary: Initial setup status
-      description: No authentication.
+      summary: Initial setup status and the sign-in methods offered
+      description: 'No authentication. setupPending, ssoEnabled/ssoDisplayName (OIDC) and ldapEnabled/ldapDisplayName (directory sign-in through the same login form).'
       responses:
         '200':
           description: OK
@@ -932,6 +932,34 @@ paths:
             schema:
               type: object
               description: Same fields as PUT /api/settings/smtp plus to (empty = your own email).
+      responses:
+        '200':
+          description: Test run (see ok)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnTestResult'
+        '400':
+          description: Invalid form
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+  /api/settings/ldap/test:
+    post:
+      tags:
+      - Instance
+      summary: 'Check the LDAP directory: service account bind and, with testUser, that user and their groups'
+      description: 'Global admin. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token. A blank bindPassword uses the stored one, only against the saved URL and bind DN.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Same fields as PUT /api/settings/auth.ldap, plus testUser.
       responses:
         '200':
           description: Test run (see ok)
@@ -4375,8 +4403,8 @@ paths:
     get:
       tags:
       - Users
-      summary: SSO group → role mappings
-      description: Global admin, or admin on cluster {id} on cluster routes.
+      summary: SSO and directory group → role mappings
+      description: 'Global admin. Each mapping has a provider: oidc (group id from the token) or ldap (normalized group DN).'
       responses:
         '200':
           description: OK
@@ -4391,8 +4419,7 @@ paths:
       tags:
       - Users
       summary: Create a mapping
-      description: Global admin, or admin on cluster {id} on cluster routes. With a cookie, requires the X-CSRF-Token
-        header (value of the bayplan_csrf cookie); not with an API token.
+      description: 'Global admin. Body: provider (oidc, the default, or ldap), adGroupId (an LDAP group DN is normalized), role, scopeType, scopeRef. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token.'
       responses:
         '200':
           description: OK

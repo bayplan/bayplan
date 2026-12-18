@@ -6,6 +6,9 @@ export interface AuthStatus {
   ssoEnabled: boolean
   /** Name of the SSO button, configured in Settings (e.g. "Microsoft Entra ID"). */
   ssoDisplayName?: string
+  /** LDAP directory login is active: directory users sign in with the same form. */
+  ldapEnabled?: boolean
+  ldapDisplayName?: string
 }
 
 export function getAuthStatus() {

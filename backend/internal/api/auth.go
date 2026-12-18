@@ -15,6 +15,7 @@ import (
 
 	"github.com/bayplan/bayplan/internal/audit"
 	"github.com/bayplan/bayplan/internal/auth"
+	"github.com/bayplan/bayplan/internal/ldap"
 	"github.com/bayplan/bayplan/internal/metrics"
 	"github.com/bayplan/bayplan/internal/middleware"
 	"github.com/bayplan/bayplan/internal/oidc"
@@ -35,6 +36,8 @@ type AuthHandler struct {
 	// Keyring seals the device cookie (device.go).
 	Keyring *crypto.Keyring
 	SSO     SSOStatus // OIDC provider status, for the login button
+	// LDAP, when active, authenticates the names that are not local users.
+	LDAP    *ldap.Manager
 	Metrics *metrics.Metrics
 }
 
@@ -57,8 +60,9 @@ type userResponse struct {
 	Username    string `json:"username"`
 	DisplayName string `json:"displayName,omitempty"`
 	Email       string `json:"email,omitempty"`
-	// Source distinguishes 'local' from 'oidc': the profile fields of an SSO
-	// user are sent by the IdP and the UI must not offer them as editable.
+	// Source is 'local', 'oidc' or 'ldap': the profile fields of an OIDC or
+	// LDAP user come from their identity source and the UI must not offer
+	// them as editable.
 	Source             string `json:"source"`
 	Role               string `json:"role"`
 	MustChangePassword bool   `json:"mustChangePassword"`
@@ -186,6 +190,21 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	ip := middleware.ClientIP(r)
 
+	// A local account always wins: the bootstrap admin and break-glass users
+	// keep working while the directory is down, and a directory entry cannot
+	// take over a local name. Everyone else goes to LDAP when it is active.
+	if cfg, useLDAP, err := h.ldapFor(r.Context(), body.Username); err != nil {
+		if reserved {
+			h.AccountLimiter.Release(bucket, false)
+		}
+		h.Logger.Error("login: failed to check the local user", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	} else if useLDAP {
+		h.ldapLogin(w, r, cfg, body.Username, body.Password, bucket, reserved, ip)
+		return
+	}
+
 	user, err := auth.Authenticate(r.Context(), h.DB, body.Username, body.Password)
 	if reserved {
 		h.AccountLimiter.Release(bucket, err != nil)
@@ -215,6 +234,98 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	h.Metrics.RecordLogin("success")
 
 	resp, err := h.currentUserResponse(r, user.ID, user.Username, user.MustChangePassword)
+	if err != nil {
+		h.Logger.Error("login: failed to resolve role", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// ldapFor says whether this login goes to the directory: LDAP is active and
+// the name is not a local user.
+func (h *AuthHandler) ldapFor(ctx context.Context, username string) (ldap.Config, bool, error) {
+	if h.LDAP == nil {
+		return ldap.Config{}, false, nil
+	}
+	cfg, ok := h.LDAP.Current()
+	if !ok {
+		return ldap.Config{}, false, nil
+	}
+	var local bool
+	if err := h.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE username = $1 AND source = 'local')`, username).Scan(&local); err != nil {
+		return ldap.Config{}, false, err
+	}
+	return cfg, !local, nil
+}
+
+// ldapTimeout bounds the whole directory round trip of one login (dial,
+// service bind, search, user bind, groups), each step already capped by the
+// ldap package.
+const ldapTimeout = 25 * time.Second
+
+// ldapLogin authenticates against the directory and finishes like an OIDC
+// login (completeExternalLogin). Wrong credentials answer 401 like a local
+// login; a refusal after a good password (no role, disabled, name conflict)
+// answers 403 with the reason code the login screen translates; a directory
+// outage answers 503 and does not count against the account limiter, since it
+// says nothing about the password.
+func (h *AuthHandler) ldapLogin(w http.ResponseWriter, r *http.Request, cfg ldap.Config, username, password, bucket string, reserved bool, ip string) {
+	ctx, cancel := context.WithTimeout(r.Context(), ldapTimeout)
+	ident, err := ldap.Authenticate(ctx, cfg, username, password)
+	cancel()
+	if reserved {
+		h.AccountLimiter.Release(bucket, errors.Is(err, ldap.ErrInvalidCredentials))
+	}
+	switch {
+	case errors.Is(err, ldap.ErrInvalidCredentials):
+		audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{
+			IP: ip, Action: "login.ldap", Result: audit.ResultFailure,
+			Detail: map[string]any{"username": username},
+		})
+		h.Metrics.RecordLogin("failure")
+		http.Error(w, "invalid credentials", http.StatusUnauthorized)
+		return
+	case err != nil:
+		h.Logger.Error("login: LDAP directory unavailable", "error", err)
+		audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{
+			IP: ip, Action: "login.ldap", Result: audit.ResultFailure,
+			Detail: map[string]any{"username": username, "reason": "directory unavailable"},
+		})
+		h.Metrics.RecordLogin("failure")
+		http.Error(w, "directory_unavailable", http.StatusServiceUnavailable)
+		return
+	}
+
+	userID, lerr := completeExternalLogin(r.Context(), h.DB, h.Logger, ip, externalIdentity{
+		Source: "ldap", Subject: ident.Subject, Username: ident.Username,
+		Name: ident.DisplayName, Email: ident.Email, Groups: ident.Groups,
+	})
+	if lerr != nil {
+		if lerr.Err != nil {
+			h.Logger.Error("login: LDAP "+lerr.Msg, "error", lerr.Err)
+		} else {
+			h.Logger.Warn("login: LDAP " + lerr.Msg)
+		}
+		h.Metrics.RecordLogin("failure")
+		status := http.StatusForbidden
+		if lerr.Reason == "sso_failed" {
+			status = http.StatusInternalServerError
+		}
+		http.Error(w, lerr.Reason, status)
+		return
+	}
+
+	if err := h.Sessions.Create(r.Context(), w, r, userID); err != nil {
+		h.Logger.Error("login: failed to create session", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{
+		UserID: &userID, IP: ip, Action: "login.ldap", Result: audit.ResultSuccess,
+	})
+	h.Metrics.RecordLogin("success")
+	resp, err := h.currentUserResponse(r, userID, ident.Username, false)
 	if err != nil {
 		h.Logger.Error("login: failed to resolve role", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -267,7 +378,13 @@ func (h *AuthHandler) Status(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	resp := map[string]any{"setupPending": pending, "ssoEnabled": false}
+	resp := map[string]any{"setupPending": pending, "ssoEnabled": false, "ldapEnabled": false}
+	if h.LDAP != nil && h.LDAP.Enabled() {
+		resp["ldapEnabled"] = true
+		if name := h.LDAP.DisplayName(); name != "" {
+			resp["ldapDisplayName"] = name
+		}
+	}
 	if h.SSO != nil && h.SSO.Enabled() {
 		resp["ssoEnabled"] = true
 		if s, _ := h.SSO.Settings(); s.DisplayName != "" {
