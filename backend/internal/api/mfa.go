@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -69,8 +70,17 @@ type mfaChallenge struct {
 	Source     string `json:"s"`
 	AccountKey string `json:"a"`
 	MustChange bool   `json:"m,omitempty"`
-	Mode       string `json:"o"`
-	Secret     string `json:"k,omitempty"`
+	// KnownDevice: the password step came from a browser with a valid device
+	// cookie, which skips the shared per-IP limiter; the second step must
+	// skip it too, or failures from others behind the same IP lock the
+	// owner out at the code (device.go).
+	KnownDevice bool `json:"d,omitempty"`
+	// PwdEpoch is the local password's epoch when the challenge was issued:
+	// a password change in between voids it, so a sign-in started with the
+	// old password cannot be finished (or enroll a key) afterwards.
+	PwdEpoch string `json:"p,omitempty"`
+	Mode     string `json:"o"`
+	Secret   string `json:"k,omitempty"`
 	// WebAuthn is the passkey ceremony in flight (its challenge), so the
 	// server keeps no table of pending ceremonies either.
 	WebAuthn *webauthn.SessionData `json:"w,omitempty"`
@@ -122,6 +132,39 @@ func openMFAChallenge(r *http.Request, keyring *crypto.Keyring, now time.Time) (
 	return c, true
 }
 
+// usedChallenges remembers the nonces of challenges already completed until
+// they expire, so a captured cookie plus its answer cannot be replayed within
+// the challenge's life (a synced passkey's counter is always 0 and would not
+// catch it). In memory: a challenge is only valid for minutes, and a restart
+// ends every one of them anyway.
+var usedChallenges = struct {
+	sync.Mutex
+	m map[string]int64
+}{m: map[string]int64{}}
+
+// spendChallenge marks a challenge used; false if it already was.
+func spendChallenge(c mfaChallenge, now time.Time) bool {
+	usedChallenges.Lock()
+	defer usedChallenges.Unlock()
+	for n, exp := range usedChallenges.m {
+		if now.Unix() >= exp {
+			delete(usedChallenges.m, n)
+		}
+	}
+	if _, seen := usedChallenges.m[c.Nonce]; seen {
+		return false
+	}
+	usedChallenges.m[c.Nonce] = c.Exp
+	return true
+}
+
+func challengeSpent(c mfaChallenge) bool {
+	usedChallenges.Lock()
+	defer usedChallenges.Unlock()
+	_, seen := usedChallenges.m[c.Nonce]
+	return seen
+}
+
 func clearMFAChallenge(w http.ResponseWriter, secure bool) {
 	http.SetCookie(w, &http.Cookie{Name: mfaCookieName, Value: "", Path: mfaCookiePath, MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode})
 }
@@ -134,12 +177,33 @@ type mfaPolicy struct {
 }
 
 func (h *AuthHandler) mfaRequired(ctx context.Context) bool {
+	on, _ := h.mfaPolicy(ctx)
+	return on
+}
+
+// mfaPolicy reads the policy and its error. The paths that grant access or
+// remove a factor use it to fail closed: an unreadable policy must not count
+// as "not required".
+func (h *AuthHandler) mfaPolicy(ctx context.Context) (bool, error) {
 	if h.Settings == nil {
-		return false
+		return false, nil
 	}
 	var p mfaPolicy
-	_ = h.Settings.Get(ctx, settings.KeyMFA, &p)
-	return p.Require
+	if err := h.Settings.Get(ctx, settings.KeyMFA, &p); err != nil {
+		return false, err
+	}
+	return p.Require, nil
+}
+
+// requiredOrFail answers 500 when the policy cannot be read; ok=false then.
+func (h *AuthHandler) requiredOrFail(w http.ResponseWriter, r *http.Request) (required, ok bool) {
+	required, err := h.mfaPolicy(r.Context())
+	if err != nil {
+		h.Logger.Error("mfa: failed to read the two-step policy", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return false, false
+	}
+	return required, true
 }
 
 // enrollmentOffer is what a client needs to add the key to an app.
@@ -170,6 +234,8 @@ type pendingLogin struct {
 	AccountKey string
 	MustChange bool
 	IP         string
+	// KnownDevice: signed in from a browser with a valid device cookie.
+	KnownDevice bool
 }
 
 // finishPasswordLogin opens the session, or asks for the second step first.
@@ -184,7 +250,20 @@ func (h *AuthHandler) finishPasswordLogin(w http.ResponseWriter, r *http.Request
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		c := mfaChallenge{UserID: p.UserID, Username: p.Username, Source: p.Source, AccountKey: p.AccountKey, MustChange: p.MustChange}
+		c := mfaChallenge{UserID: p.UserID, Username: p.Username, Source: p.Source, AccountKey: p.AccountKey, MustChange: p.MustChange, KnownDevice: p.KnownDevice}
+		if p.Source == "local" {
+			epoch, err := h.passwordEpoch(r.Context(), p.Username)
+			if err != nil {
+				h.Logger.Error("login: failed to read the password epoch", "error", err)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			c.PwdEpoch = epoch
+		}
+		required, ok := h.requiredOrFail(w, r)
+		if !ok {
+			return
+		}
 		rp, rpErr := h.relyingParty(r)
 		switch {
 		case f.Any():
@@ -206,7 +285,7 @@ func (h *AuthHandler) finishPasswordLogin(w http.ResponseWriter, r *http.Request
 			}
 			writeJSON(w, http.StatusOK, resp)
 			return
-		case h.mfaRequired(r.Context()):
+		case required:
 			secret, offer, err := newEnrollment(p.Username)
 			if err != nil {
 				h.Logger.Error("login: failed to prepare 2FA enrollment", "error", err)
@@ -302,6 +381,13 @@ func (h *AuthHandler) MFAVerify(w http.ResponseWriter, r *http.Request) {
 	h.secondStepFinish(w, r, c, method, codes, err)
 }
 
+// mfaBucket is the per-account limiter key of the second step: the resolved
+// username, not what was typed, so the aliases an LDAP filter may accept
+// (uid, mail) share one budget of code guesses.
+func mfaBucket(c mfaChallenge) string {
+	return "mfa:" + strings.ToLower(c.Username)
+}
+
 // secondStepStart reads the body and the challenge and charges the limiters.
 // false when it already answered.
 func (h *AuthHandler) secondStepStart(w http.ResponseWriter, r *http.Request, body any) (mfaChallenge, bool) {
@@ -313,16 +399,23 @@ func (h *AuthHandler) secondStepStart(w http.ResponseWriter, r *http.Request, bo
 		return mfaChallenge{}, false
 	}
 	c, ok := openMFAChallenge(r, h.Keyring, time.Now())
-	if !ok || (c.Mode != mfaModeVerify && c.Mode != mfaModeEnroll) || h.MFA == nil {
+	if !ok || (c.Mode != mfaModeVerify && c.Mode != mfaModeEnroll) || h.MFA == nil || challengeSpent(c) {
 		// Expired or missing: the UI goes back to the password step.
 		http.Error(w, "mfa_expired", http.StatusUnauthorized)
 		return mfaChallenge{}, false
 	}
-	if h.LoginLimiter != nil && !h.LoginLimiter.Allow(r) {
+	if c.Source == "local" {
+		if epoch, err := h.passwordEpoch(r.Context(), c.Username); err != nil || epoch != c.PwdEpoch {
+			clearMFAChallenge(w, h.Sessions.CookieSecure)
+			http.Error(w, "mfa_expired", http.StatusUnauthorized)
+			return mfaChallenge{}, false
+		}
+	}
+	if !c.KnownDevice && h.LoginLimiter != nil && !h.LoginLimiter.Allow(r) {
 		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
 		return mfaChallenge{}, false
 	}
-	if h.AccountLimiter != nil && !h.AccountLimiter.Acquire("mfa:"+c.AccountKey) {
+	if h.AccountLimiter != nil && !h.AccountLimiter.Acquire(mfaBucket(c)) {
 		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
 		return mfaChallenge{}, false
 	}
@@ -333,7 +426,7 @@ func (h *AuthHandler) secondStepStart(w http.ResponseWriter, r *http.Request, bo
 // factor), audits, and opens the session on success.
 func (h *AuthHandler) secondStepFinish(w http.ResponseWriter, r *http.Request, c mfaChallenge, method string, codes []string, err error) {
 	if h.AccountLimiter != nil {
-		h.AccountLimiter.Release("mfa:"+c.AccountKey, errors.Is(err, mfa.ErrInvalidCode) || errors.Is(err, mfa.ErrPasskeyClone))
+		h.AccountLimiter.Release(mfaBucket(c), errors.Is(err, mfa.ErrInvalidCode) || errors.Is(err, mfa.ErrPasskeyClone))
 	}
 	ip := middleware.ClientIP(r)
 	switch {
@@ -369,6 +462,12 @@ func (h *AuthHandler) secondStepFinish(w http.ResponseWriter, r *http.Request, c
 		return
 	}
 
+	if !spendChallenge(c, time.Now()) {
+		// Two requests raced with the same challenge: only the first wins.
+		clearMFAChallenge(w, h.Sessions.CookieSecure)
+		http.Error(w, "mfa_expired", http.StatusUnauthorized)
+		return
+	}
 	clearMFAChallenge(w, h.Sessions.CookieSecure)
 	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{UserID: &c.UserID, IP: ip, Action: "login.mfa", Result: audit.ResultSuccess, Detail: map[string]any{"method": method, "mode": c.Mode}})
 	if c.Mode == mfaModeEnroll {
@@ -587,7 +686,11 @@ func (h *AuthHandler) MFADisable(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if h.mfaRequired(r.Context()) && f.Passkeys == 0 {
+	required, ok := h.requiredOrFail(w, r)
+	if !ok {
+		return
+	}
+	if required && f.Passkeys == 0 {
 		http.Error(w, "mfa_required", http.StatusForbidden)
 		return
 	}

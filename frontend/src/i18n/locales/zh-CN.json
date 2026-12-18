@@ -672,7 +672,10 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "重置两步验证",
-    "mfaResetConfirm": "删除 {{username}} 的两步验证并结束其会话？如果为必需，用户将在下次登录时重新设置。"
+    "mfaResetConfirm": "删除 {{username}} 的两步验证并结束其会话？如果为必需，用户将在下次登录时重新设置。",
+    "removePhoto": "移除照片",
+    "removePhotoConfirm": "移除 {{username}} 的照片？如果照片来自其目录或身份提供商且仍然存在，将在其下次登录时恢复。",
+    "confirmDeleteLdap": "删除 {{username}}？这是目录用户：如果其再次使用目录密码登录，账户会被重新创建。要阻止其访问，请改为禁用。"
   },
   "groupMappings": {
     "navTitle": "SSO 组",
@@ -863,7 +866,9 @@
       "testUser": "测试用户（可选）",
       "testUserHint": "“测试连接”会查找此用户并列出其组，无需其密码。",
       "validating": "正在检查目录…",
-      "inactive": "目录登录已启用但无法工作：{{error}}"
+      "inactive": "目录登录已启用但无法工作：{{error}}",
+      "photoAttr": "照片属性",
+      "photoAttrHint": "Active Directory 中为 thumbnailPhoto，OpenLDAP 中为 jpegPhoto。留空：不读取照片。用户上传的照片始终优先。"
     },
     "mfa": {
       "title": "两步验证",
@@ -1830,7 +1835,20 @@
     "recoveryHint": "一次性代码，用于在同时丢失通行密钥和身份验证器应用时登录。",
     "recoveryLow": "恢复码所剩无几：请生成新的恢复码并妥善保存。",
     "oidcManaged": "您的登录及其第二因素由 {{provider}} 管理。",
-    "ldapPassword": "您的密码是目录账户的密码：请在目录中修改。"
+    "ldapPassword": "您的密码是目录账户的密码：请在目录中修改。",
+    "photoTitle": "照片",
+    "photoUpload": "上传照片",
+    "photoChange": "更换照片",
+    "photoRemove": "移除",
+    "photoHint": "PNG、JPEG、WebP 或 GIF。会裁剪为正方形。",
+    "photoFromDirectory": "来自您的目录账户。上传一张即可替换。",
+    "photoFromIdp": "来自您的身份提供商。上传一张即可替换。",
+    "photoTooLarge": "照片太大（最大 5 MB）。",
+    "photoUnsupported": "该文件不是 PNG、JPEG、WebP 或 GIF 图片。",
+    "photoCropTitle": "调整照片",
+    "photoCropHint": "拖动以移动，使用滑块或滚轮缩放。",
+    "photoCropSave": "保存照片",
+    "photoZoom": "缩放"
   },
   "access": {
     "title": "用户和访问",

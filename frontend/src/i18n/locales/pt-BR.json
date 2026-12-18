@@ -672,7 +672,10 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "Redefinir a verificação em duas etapas",
-    "mfaResetConfirm": "Remover a verificação em duas etapas de {{username}} e encerrar as sessões? Se for obrigatória, ela será configurada de novo no próximo acesso."
+    "mfaResetConfirm": "Remover a verificação em duas etapas de {{username}} e encerrar as sessões? Se for obrigatória, ela será configurada de novo no próximo acesso.",
+    "removePhoto": "Remover foto",
+    "removePhotoConfirm": "Remover a foto de {{username}}? Se vier do diretório ou do provedor de identidade, ela volta no próximo acesso se ainda estiver lá.",
+    "confirmDeleteLdap": "Excluir {{username}}? É um usuário do diretório: se entrar de novo com a senha do diretório, a conta é criada outra vez. Para mantê-lo fora, desative-o."
   },
   "groupMappings": {
     "navTitle": "Grupos SSO",
@@ -863,7 +866,9 @@
       "testUser": "Usuário de teste (opcional)",
       "testUserHint": "\"Testar conexão\" busca este usuário e lista os grupos dele, sem a senha.",
       "validating": "Verificando o diretório…",
-      "inactive": "O acesso com diretório está ativado, mas não funciona: {{error}}"
+      "inactive": "O acesso com diretório está ativado, mas não funciona: {{error}}",
+      "photoAttr": "Atributo da foto",
+      "photoAttrHint": "thumbnailPhoto no Active Directory, jpegPhoto no OpenLDAP. Vazio: sem foto. A foto enviada pelo usuário sempre tem prioridade."
     },
     "mfa": {
       "title": "Verificação em duas etapas",
@@ -1830,7 +1835,20 @@
     "recoveryHint": "Códigos de uso único para entrar se você perder suas passkeys e o app autenticador.",
     "recoveryLow": "Restam poucos códigos de recuperação: gere novos e guarde-os em um lugar seguro.",
     "oidcManaged": "Seu acesso e o segundo fator são gerenciados por {{provider}}.",
-    "ldapPassword": "Sua senha é a da conta do diretório: altere-a lá."
+    "ldapPassword": "Sua senha é a da conta do diretório: altere-a lá.",
+    "photoTitle": "Foto",
+    "photoUpload": "Enviar foto",
+    "photoChange": "Trocar foto",
+    "photoRemove": "Remover",
+    "photoHint": "PNG, JPEG, WebP ou GIF. Ela é recortada em quadrado.",
+    "photoFromDirectory": "Vem da sua conta do diretório. Envie uma para substituí-la.",
+    "photoFromIdp": "Vem do seu provedor de identidade. Envie uma para substituí-la.",
+    "photoTooLarge": "A foto é grande demais (no máximo 5 MB).",
+    "photoUnsupported": "Esse arquivo não é uma imagem PNG, JPEG, WebP ou GIF.",
+    "photoCropTitle": "Enquadre sua foto",
+    "photoCropHint": "Arraste para movê-la; use a barra ou a roda do mouse para aproximar.",
+    "photoCropSave": "Salvar foto",
+    "photoZoom": "Zoom"
   },
   "access": {
     "title": "Usuários e acesso",

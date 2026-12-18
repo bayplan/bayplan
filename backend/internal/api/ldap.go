@@ -52,6 +52,7 @@ type ldapFields struct {
 	DisplayNameAttr    string `json:"displayNameAttr"`
 	EmailAttr          string `json:"emailAttr"`
 	UIDAttr            string `json:"uidAttr"`
+	PhotoAttr          string `json:"photoAttr"`
 	GroupMode          string `json:"groupMode"`
 	GroupBaseDN        string `json:"groupBaseDN"`
 	GroupFilter        string `json:"groupFilter"`
@@ -71,7 +72,7 @@ func (f ldapFields) settings() ldap.Settings {
 		Enabled: f.Enabled, DisplayName: f.DisplayName, URL: f.URL, StartTLS: f.StartTLS, CACert: f.CACert,
 		InsecureSkipVerify: f.InsecureSkipVerify, AllowPlaintext: f.AllowPlaintext, BindDN: f.BindDN,
 		UserBaseDN: f.UserBaseDN, UserFilter: f.UserFilter, UsernameAttr: f.UsernameAttr,
-		DisplayNameAttr: f.DisplayNameAttr, EmailAttr: f.EmailAttr, UIDAttr: f.UIDAttr,
+		DisplayNameAttr: f.DisplayNameAttr, EmailAttr: f.EmailAttr, UIDAttr: f.UIDAttr, PhotoAttr: f.PhotoAttr,
 		GroupMode: f.GroupMode, GroupBaseDN: f.GroupBaseDN, GroupFilter: f.GroupFilter, NestedGroups: f.NestedGroups,
 	}.Normalize().WithDefaults()
 }
@@ -81,7 +82,7 @@ func fieldsOf(s ldap.Settings) ldapFields {
 		Enabled: s.Enabled, DisplayName: s.DisplayName, URL: s.URL, StartTLS: s.StartTLS, CACert: s.CACert,
 		InsecureSkipVerify: s.InsecureSkipVerify, AllowPlaintext: s.AllowPlaintext, BindDN: s.BindDN,
 		UserBaseDN: s.UserBaseDN, UserFilter: s.UserFilter, UsernameAttr: s.UsernameAttr,
-		DisplayNameAttr: s.DisplayNameAttr, EmailAttr: s.EmailAttr, UIDAttr: s.UIDAttr,
+		DisplayNameAttr: s.DisplayNameAttr, EmailAttr: s.EmailAttr, UIDAttr: s.UIDAttr, PhotoAttr: s.PhotoAttr,
 		GroupMode: s.GroupMode, GroupBaseDN: s.GroupBaseDN, GroupFilter: s.GroupFilter, NestedGroups: s.NestedGroups,
 	}
 }
@@ -99,10 +100,15 @@ func (h *LDAPHandler) Public(r *http.Request) (any, error) {
 }
 
 // sameDirectory says whether a stored bind password may be reused for next:
-// only against the URL and bind DN it was saved for. Otherwise editing the
-// URL to a host of one's choosing would send the stored password there.
+// only against the URL, bind DN and transport security it was saved with.
+// Otherwise editing the URL to a host of one's choosing would send the stored
+// password there, and turning StartTLS or certificate checks off (or swapping
+// the CA) would send it in the clear or to an impostor.
 func sameDirectory(current, next ldap.Settings) bool {
-	return strings.EqualFold(current.Normalize().URL, next.URL) && current.Normalize().BindDN == next.BindDN
+	c := current.Normalize()
+	return strings.EqualFold(c.URL, next.URL) && c.BindDN == next.BindDN &&
+		c.StartTLS == next.StartTLS && c.InsecureSkipVerify == next.InsecureSkipVerify &&
+		c.AllowPlaintext == next.AllowPlaintext && c.CACert == next.CACert
 }
 
 // Apply validates and saves the section. Enabling it also proves the
@@ -128,7 +134,7 @@ func (h *LDAPHandler) Apply(r *http.Request, body json.RawMessage, actor string)
 		next.BindPassword, password = sec, *in.BindPassword
 	case current.BindPassword.IsSet() && next.BindDN != "":
 		if !sameDirectory(current, next) {
-			return nil, &ValidationError{Msg: "the stored bind password is only reused against the saved URL and bind DN; type it again to use another one"}
+			return nil, &ValidationError{Msg: "the stored bind password is only reused against the saved URL, bind DN and TLS settings; type it again to change them"}
 		}
 		pw, err := h.Settings.DecryptSecret(current.BindPassword)
 		if err != nil {
@@ -180,7 +186,7 @@ func (h *LDAPHandler) TestSettings(w http.ResponseWriter, r *http.Request) {
 		password = *in.BindPassword
 	} else if current.BindPassword.IsSet() && next.BindDN != "" {
 		if !sameDirectory(current, next) {
-			storedSecretElsewhere(w, "URL and bind DN")
+			storedSecretElsewhere(w, "URL, bind DN and TLS settings")
 			return
 		}
 		pw, err := h.Settings.DecryptSecret(current.BindPassword)

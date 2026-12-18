@@ -8,6 +8,11 @@ All published versions are listed here. The format follows
 
 ### Upgrading
 
+- Migration `0043` adds profile photos (`user_avatars`) and `0044` records when an OIDC or LDAP
+  user's identity was last confirmed.
+- API tokens of LDAP users follow the directory (checked every 15 minutes: a removed or disabled
+  account stops them and group roles are re-synced). API tokens of OIDC users need an interactive
+  sign-in within the last 30 days.
 - Migrations `0040`, `0041` and `0042` run on start (`0042`: passkey credentials). Passkeys
   need **Settings → General → Public URL** set, over HTTPS.
 - Migrations `0040` and `0041` details: users gain the `ldap` source and group mappings a
@@ -27,6 +32,10 @@ All published versions are listed here. The format follows
   Windows Hello or security key instead of a code. Several per user, managed from the profile;
   phishing-resistant. When two-step verification is required, users choose a passkey or the app.
 
+- Profile photos: upload one from My account → Profile (cropped and re-encoded by the server),
+  or get it from the LDAP directory (`thumbnailPhoto`/`jpegPhoto`) or the OIDC `picture` claim.
+  Shown in the user menu, My account and Users and access; admins can take down an uploaded one.
+
 ### Changed
 
 - My account replaces the Profile page: Profile, Preferences, Security (password, passkeys,
@@ -41,7 +50,8 @@ All published versions are listed here. The format follows
 - Group mappings have a source (OIDC or LDAP): a group name from one source no longer grants
   roles to the other.
 - LDAP users can be deleted from Users and access, which resolves a `username_conflict` after the
-  directory entry is re-created.
+  directory entry is re-created. A disabled LDAP user is kept (deleting them would let their next
+  sign-in create them again).
 
 ## [0.3.0] - 2026-12-11
 

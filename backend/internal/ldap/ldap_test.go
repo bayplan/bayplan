@@ -55,6 +55,7 @@ func TestValidate(t *testing.T) {
 		"search without ref":   {func(s *Settings) { s.GroupMode = GroupModeSearch; s.GroupFilter = "(cn=ops)" }, "{dn} or {username}"},
 		"search with username": {func(s *Settings) { s.GroupMode = GroupModeSearch; s.GroupFilter = "(memberUid={username})" }, ""},
 		"ca not pem":           {func(s *Settings) { s.CACert = "garbage" }, "PEM"},
+		"metadata host":        {func(s *Settings) { s.URL = "ldap://169.254.169.254:80"; s.AllowPlaintext = true }, "metadata"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -94,7 +95,7 @@ func TestUIDValue(t *testing.T) {
 	if got := uidValue("entryUUID", []byte("4c7d2b1e-0000-1111-2222-333344445555")); got != "4c7d2b1e-0000-1111-2222-333344445555" {
 		t.Fatalf("entryUUID = %s", got)
 	}
-	if got := uidValue("ipaUniqueID", []byte{0x00, 0xff}); got != "00ff" {
+	if got := uidValue("ipaUniqueID", []byte{0x00, 0xff}); got != "hex:00ff" {
 		t.Fatalf("binary = %s", got)
 	}
 	if got := uidValue("entryUUID", nil); got != "" {
@@ -147,5 +148,72 @@ func TestTLSConfig(t *testing.T) {
 	s.CACert = "-----BEGIN CERTIFICATE-----\nbroken\n-----END CERTIFICATE-----"
 	if _, err := TLSConfig(s); err == nil {
 		t.Fatal("broken CA accepted")
+	}
+}
+
+func TestSubjectQuery(t *testing.T) {
+	s := validSettings()
+	base, _, filter, err := subjectQuery(s, "ldap:4c7d2b1e-0000-1111-2222-333344445555")
+	if err != nil || base != s.UserBaseDN || filter != "(&(entryUUID=4c7d2b1e-0000-1111-2222-333344445555)(&(objectClass=person)(uid=*)))" {
+		t.Fatalf("entryUUID: %s %s %v", base, filter, err)
+	}
+	base, scope, filter, err := subjectQuery(s, "ldap:dn:uid=bob,ou=people,dc=example,dc=com")
+	if err != nil || base != "uid=bob,ou=people,dc=example,dc=com" || scope != goldap.ScopeBaseObject || filter != "(&(objectClass=person)(uid=*))" {
+		t.Fatalf("dn: %s %v", base, err)
+	}
+	s.UIDAttr = "objectGUID"
+	raw := []byte{0x78, 0x56, 0x34, 0x12, 0x34, 0x12, 0x78, 0x56, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78}
+	_, _, filter, err = subjectQuery(s, "ldap:"+uidValue("objectGUID", raw))
+	if err != nil || filter != `(&(objectGUID=\78\56\34\12\34\12\78\56\9a\bc\de\f0\12\34\56\78)(&(objectClass=person)(uid=*)))` {
+		t.Fatalf("objectGUID round trip: %s %v", filter, err)
+	}
+	if _, _, _, err := subjectQuery(s, "oidc-sub"); err == nil {
+		t.Fatal("non-directory subject accepted")
+	}
+}
+
+func TestDisabledEntry(t *testing.T) {
+	if !disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"userAccountControl": {"514"}})) {
+		t.Fatal("AD disabled (514) not detected")
+	}
+	if disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"userAccountControl": {"512"}})) {
+		t.Fatal("AD normal account (512) taken as disabled")
+	}
+	if !disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"pwdAccountLockedTime": {"000001010000Z"}})) {
+		t.Fatal("OpenLDAP lock not detected")
+	}
+}
+
+func TestSubjectQueryBinaryID(t *testing.T) {
+	s := validSettings()
+	s.UIDAttr = "objectSid"
+	_, _, filter, err := subjectQuery(s, "ldap:"+uidValue("objectSid", []byte{0x01, 0x05, 0x00, 0xff}))
+	if err != nil || filter != `(&(objectSid=\01\05\00\ff)(&(objectClass=person)(uid=*)))` {
+		t.Fatalf("binary id: %s %v", filter, err)
+	}
+}
+
+func TestUIDValueHexPrefixIsUnambiguous(t *testing.T) {
+	if got := uidValue("uid", []byte("hex:626f62")); got != "hex:6865783a363236663632" {
+		t.Fatalf("text id starting with hex: not encoded: %s", got)
+	}
+	s := validSettings()
+	s.UIDAttr = "uid"
+	_, _, filter, err := subjectQuery(s, "ldap:"+uidValue("uid", []byte("hex:626f62")))
+	if err != nil || !strings.Contains(filter, `(uid=\68\65\78\3a\36\32\36\66\36\32)`) {
+		t.Fatalf("lookup does not target the literal value: %s %v", filter, err)
+	}
+}
+
+func TestUIDValueDNPrefixIsUnambiguous(t *testing.T) {
+	if got := uidValue("uid", []byte("dn:cn=victim,dc=x")); !strings.HasPrefix(got, "hex:") {
+		t.Fatalf("text id starting with dn: kept as text: %s", got)
+	}
+}
+
+func TestSubjectQueryDNOutsideBase(t *testing.T) {
+	s := validSettings()
+	if _, _, _, err := subjectQuery(s, "ldap:dn:uid=c,ou=contractors,dc=elsewhere,dc=com"); !errors.Is(err, ErrGone) {
+		t.Fatalf("DN outside the user base accepted: %v", err)
 	}
 }

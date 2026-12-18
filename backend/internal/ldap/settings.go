@@ -13,6 +13,7 @@ import (
 
 	goldap "github.com/go-ldap/ldap/v3"
 
+	"github.com/bayplan/bayplan/internal/netguard"
 	"github.com/bayplan/bayplan/internal/settings"
 )
 
@@ -55,6 +56,9 @@ type Settings struct {
 	// UIDAttr is the entry's stable identifier (entryUUID, objectGUID,
 	// ipaUniqueID): the user keeps their Bayplan account across renames.
 	UIDAttr string `json:"uidAttr"`
+	// PhotoAttr holds the user's photo (thumbnailPhoto in AD, jpegPhoto in
+	// OpenLDAP); empty reads none.
+	PhotoAttr string `json:"photoAttr"`
 
 	GroupMode   string `json:"groupMode"`
 	GroupBaseDN string `json:"groupBaseDN"`
@@ -88,7 +92,7 @@ func (s Settings) WithDefaults() Settings {
 // does not silently match nothing.
 func (s Settings) Normalize() Settings {
 	for _, f := range []*string{&s.DisplayName, &s.URL, &s.BindDN, &s.UserBaseDN, &s.UserFilter, &s.UsernameAttr,
-		&s.DisplayNameAttr, &s.EmailAttr, &s.UIDAttr, &s.GroupMode, &s.GroupBaseDN, &s.GroupFilter} {
+		&s.DisplayNameAttr, &s.EmailAttr, &s.UIDAttr, &s.PhotoAttr, &s.GroupMode, &s.GroupBaseDN, &s.GroupFilter} {
 		*f = strings.TrimSpace(*f)
 	}
 	s.URL = strings.TrimRight(s.URL, "/")
@@ -102,6 +106,9 @@ func (s Settings) Validate() error {
 	u, err := url.Parse(s.URL)
 	if err != nil || u.Host == "" || (u.Scheme != "ldap" && u.Scheme != "ldaps") {
 		return errors.New("url must be ldaps://host[:port] or ldap://host[:port]")
+	}
+	if netguard.HostIsMetadata(u.Hostname()) {
+		return errors.New("url points to the cloud metadata address; not allowed")
 	}
 	if u.Path != "" || u.RawQuery != "" {
 		return errors.New("url must not carry a path or query: put the base DN in userBaseDN")

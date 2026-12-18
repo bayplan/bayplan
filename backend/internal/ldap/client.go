@@ -15,6 +15,8 @@ import (
 	"unicode/utf8"
 
 	goldap "github.com/go-ldap/ldap/v3"
+
+	"github.com/bayplan/bayplan/internal/netguard"
 )
 
 // ErrInvalidCredentials covers every way the user's own input fails: no
@@ -52,6 +54,8 @@ type Identity struct {
 	Email       string
 	// Groups are normalized DNs (NormalizeDN), sorted.
 	Groups []string
+	// Photo is the raw photo attribute, if configured and set.
+	Photo []byte `json:"-"`
 }
 
 // Authenticate runs the search-then-bind flow. An empty password is rejected
@@ -160,7 +164,9 @@ func dial(ctx context.Context, s Settings) (*goldap.Conn, func(), error) {
 		return nil, nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	conn, err := goldap.DialURL(s.URL,
-		goldap.DialWithDialer(&net.Dialer{Timeout: opTimeout}),
+		// netguard.Control: like every outbound connection, never to the
+		// cloud metadata address, checked on the resolved IP.
+		goldap.DialWithDialer(&net.Dialer{Timeout: opTimeout, ControlContext: netguard.Control}),
 		goldap.DialWithTLSConfig(tlsCfg))
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
@@ -195,7 +201,7 @@ func serviceBind(conn *goldap.Conn, cfg Config) error {
 }
 
 func findUser(conn *goldap.Conn, s Settings, username string) (*goldap.Entry, error) {
-	attrs := []string{s.UsernameAttr, s.DisplayNameAttr, s.EmailAttr, s.UIDAttr}
+	attrs := []string{s.UsernameAttr, s.DisplayNameAttr, s.EmailAttr, s.UIDAttr, s.PhotoAttr}
 	if s.GroupMode == GroupModeMemberOf && !s.NestedGroups {
 		attrs = append(attrs, "memberOf")
 	}
@@ -230,6 +236,9 @@ func identityFromEntry(s Settings, e *goldap.Entry, typed string) Identity {
 		// are the same Bayplan user; the typed name only fills a gap.
 		ident.Username = strings.TrimSpace(typed)
 	}
+	if s.PhotoAttr != "" {
+		ident.Photo = e.GetRawAttributeValue(s.PhotoAttr)
+	}
 	if uid := uidValue(s.UIDAttr, e.GetRawAttributeValue(s.UIDAttr)); uid != "" {
 		ident.Subject = "ldap:" + uid
 	} else {
@@ -250,10 +259,17 @@ func uidValue(attr string, raw []byte) string {
 		return fmt.Sprintf("%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
 			b[3], b[2], b[1], b[0], b[5], b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15])
 	}
-	if utf8.Valid(raw) && !strings.ContainsFunc(string(raw), func(r rune) bool { return r < 0x20 }) {
+	// A text value that itself starts with "hex:" or "dn:" is hex-encoded
+	// as well: those prefixes mark the other subject forms, and a user able
+	// to set their own id to "dn:<someone's DN>" would otherwise take the
+	// subject of an entry without an id, and with it that user's account.
+	if lower := strings.ToLower(strings.TrimSpace(string(raw))); utf8.Valid(raw) &&
+		!strings.ContainsFunc(string(raw), func(r rune) bool { return r < 0x20 }) &&
+		!strings.HasPrefix(lower, "hex:") && !strings.HasPrefix(lower, "dn:") {
 		return strings.TrimSpace(string(raw))
 	}
-	return hex.EncodeToString(raw)
+	// Tagged, so the token recheck knows to match the raw bytes again.
+	return "hex:" + hex.EncodeToString(raw)
 }
 
 // userGroups reads the user's groups with the configured mode. The search

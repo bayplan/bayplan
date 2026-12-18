@@ -672,7 +672,10 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "Zwei-Faktor-Authentifizierung zurücksetzen",
-    "mfaResetConfirm": "Die Zwei-Faktor-Authentifizierung von {{username}} entfernen und alle Sitzungen beenden? Ist sie Pflicht, wird sie bei der nächsten Anmeldung erneut eingerichtet."
+    "mfaResetConfirm": "Die Zwei-Faktor-Authentifizierung von {{username}} entfernen und alle Sitzungen beenden? Ist sie Pflicht, wird sie bei der nächsten Anmeldung erneut eingerichtet.",
+    "removePhoto": "Foto entfernen",
+    "removePhotoConfirm": "Foto von {{username}} entfernen? Ein Foto aus dem Verzeichnis oder vom Identitätsanbieter kommt bei der nächsten Anmeldung zurück, wenn es dort noch vorhanden ist.",
+    "confirmDeleteLdap": "{{username}} löschen? Es ist ein Verzeichnisbenutzer: Meldet er sich wieder mit seinem Verzeichnispasswort an, wird das Konto neu angelegt. Um ihn auszusperren, deaktivieren Sie ihn stattdessen."
   },
   "groupMappings": {
     "navTitle": "SSO-Gruppen",
@@ -863,7 +866,9 @@
       "testUser": "Testbenutzer (optional)",
       "testUserHint": "„Verbindung testen“ sucht diesen Benutzer und listet seine Gruppen, ohne sein Passwort.",
       "validating": "Verzeichnis wird geprüft…",
-      "inactive": "Die Verzeichnis-Anmeldung ist aktiviert, funktioniert aber nicht: {{error}}"
+      "inactive": "Die Verzeichnis-Anmeldung ist aktiviert, funktioniert aber nicht: {{error}}",
+      "photoAttr": "Foto-Attribut",
+      "photoAttrHint": "thumbnailPhoto in Active Directory, jpegPhoto in OpenLDAP. Leer: kein Foto. Ein vom Benutzer hochgeladenes Foto hat immer Vorrang."
     },
     "mfa": {
       "title": "Zwei-Faktor-Authentifizierung",
@@ -1830,7 +1835,20 @@
     "recoveryHint": "Einmalcodes zur Anmeldung, falls Sie Ihre Passkeys und Ihre Authenticator-App verlieren.",
     "recoveryLow": "Sie haben nur noch wenige Wiederherstellungscodes: Erzeugen Sie neue und bewahren Sie sie sicher auf.",
     "oidcManaged": "Ihre Anmeldung und deren zweiter Faktor werden von {{provider}} verwaltet.",
-    "ldapPassword": "Ihr Passwort ist das Ihres Verzeichniskontos: Ändern Sie es dort."
+    "ldapPassword": "Ihr Passwort ist das Ihres Verzeichniskontos: Ändern Sie es dort.",
+    "photoTitle": "Foto",
+    "photoUpload": "Foto hochladen",
+    "photoChange": "Foto ändern",
+    "photoRemove": "Entfernen",
+    "photoHint": "PNG, JPEG, WebP oder GIF. Es wird quadratisch zugeschnitten.",
+    "photoFromDirectory": "Stammt aus Ihrem Verzeichniskonto. Laden Sie eines hoch, um es zu ersetzen.",
+    "photoFromIdp": "Stammt von Ihrem Identitätsanbieter. Laden Sie eines hoch, um es zu ersetzen.",
+    "photoTooLarge": "Das Foto ist zu groß (höchstens 5 MB).",
+    "photoUnsupported": "Diese Datei ist kein PNG-, JPEG-, WebP- oder GIF-Bild.",
+    "photoCropTitle": "Foto zuschneiden",
+    "photoCropHint": "Zum Verschieben ziehen; mit dem Regler oder dem Mausrad zoomen.",
+    "photoCropSave": "Foto speichern",
+    "photoZoom": "Zoom"
   },
   "access": {
     "title": "Benutzer und Zugriff",

@@ -65,7 +65,9 @@ func RelyingParty(publicURL, requestHost string) (*webauthn.WebAuthn, error) {
 		},
 		AttestationPreference: protocol.PreferNoAttestation,
 		Timeouts: webauthn.TimeoutsConfig{
-			Login:        webauthn.TimeoutConfig{Enforce: true, Timeout: 2 * time.Minute},
+			// Same life as the challenge cookie that carries the ceremony
+			// (5 minutes), so an open dialog does not expire as "invalid".
+			Login:        webauthn.TimeoutConfig{Enforce: true, Timeout: 5 * time.Minute},
 			Registration: webauthn.TimeoutConfig{Enforce: true, Timeout: 5 * time.Minute},
 		},
 	})

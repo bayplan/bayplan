@@ -672,7 +672,10 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "2 段階認証をリセット",
-    "mfaResetConfirm": "{{username}} の 2 段階認証を削除し、セッションを終了しますか? 必須の場合は、次回のサインイン時に再設定されます。"
+    "mfaResetConfirm": "{{username}} の 2 段階認証を削除し、セッションを終了しますか? 必須の場合は、次回のサインイン時に再設定されます。",
+    "removePhoto": "写真を削除",
+    "removePhotoConfirm": "{{username}} の写真を削除しますか? ディレクトリまたは ID プロバイダーの写真は、そこに残っていれば次回のサインイン時に戻ります。",
+    "confirmDeleteLdap": "{{username}} を削除しますか? ディレクトリユーザーのため、ディレクトリのパスワードで再度サインインするとアカウントが再作成されます。締め出すには、代わりに無効化してください。"
   },
   "groupMappings": {
     "navTitle": "SSO グループ",
@@ -863,7 +866,9 @@
       "testUser": "テストユーザー (任意)",
       "testUserHint": "「接続テスト」でこのユーザーを検索し、パスワードなしでグループを一覧表示します。",
       "validating": "ディレクトリを確認しています…",
-      "inactive": "ディレクトリサインインは有効ですが動作していません: {{error}}"
+      "inactive": "ディレクトリサインインは有効ですが動作していません: {{error}}",
+      "photoAttr": "写真の属性",
+      "photoAttrHint": "Active Directory では thumbnailPhoto、OpenLDAP では jpegPhoto。空欄: 写真なし。ユーザーがアップロードした写真が常に優先されます。"
     },
     "mfa": {
       "title": "2 段階認証",
@@ -1830,7 +1835,20 @@
     "recoveryHint": "パスキーと認証アプリの両方を失った場合にサインインするための使い捨てコード。",
     "recoveryLow": "リカバリーコードが残り少なくなっています。新しいコードを生成して安全な場所に保管してください。",
     "oidcManaged": "サインインと 2 段階目の認証は {{provider}} で管理されています。",
-    "ldapPassword": "パスワードはディレクトリアカウントのものです。ディレクトリで変更してください。"
+    "ldapPassword": "パスワードはディレクトリアカウントのものです。ディレクトリで変更してください。",
+    "photoTitle": "写真",
+    "photoUpload": "写真をアップロード",
+    "photoChange": "写真を変更",
+    "photoRemove": "削除",
+    "photoHint": "PNG、JPEG、WebP、GIF。正方形に切り抜かれます。",
+    "photoFromDirectory": "ディレクトリアカウントの写真です。アップロードすると置き換えられます。",
+    "photoFromIdp": "ID プロバイダーの写真です。アップロードすると置き換えられます。",
+    "photoTooLarge": "写真が大きすぎます (最大 5 MB)。",
+    "photoUnsupported": "このファイルは PNG、JPEG、WebP、GIF 画像ではありません。",
+    "photoCropTitle": "写真の位置を調整",
+    "photoCropHint": "ドラッグで移動し、スライダーまたはホイールで拡大・縮小します。",
+    "photoCropSave": "写真を保存",
+    "photoZoom": "ズーム"
   },
   "access": {
     "title": "ユーザーとアクセス",

@@ -107,6 +107,17 @@ export function deletePasskey(id: number, proof: FactorProof) {
   return api.post(`/auth/mfa/passkeys/${id}/delete`, proof)
 }
 
+/** The photo goes as a multipart file; the server crops, scales and re-encodes it. */
+export function uploadAvatar(image: Blob) {
+  const form = new FormData()
+  form.append('file', image, 'avatar')
+  return api.put<CurrentUser>('/auth/avatar', form).then((r) => r.data)
+}
+
+export function removeAvatar() {
+  return api.delete<CurrentUser>('/auth/avatar').then((r) => r.data)
+}
+
 export function setupMFA(proof?: FactorProof) {
   return api.post<MFAEnrollment>('/auth/mfa/setup', proof ?? {}).then((r) => r.data)
 }

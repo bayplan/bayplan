@@ -672,7 +672,10 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "Restablecer la verificación en dos pasos",
-    "mfaResetConfirm": "¿Quitar la verificación en dos pasos de {{username}} y cerrar sus sesiones? Si es obligatoria, la configurará de nuevo en su próximo inicio de sesión."
+    "mfaResetConfirm": "¿Quitar la verificación en dos pasos de {{username}} y cerrar sus sesiones? Si es obligatoria, la configurará de nuevo en su próximo inicio de sesión.",
+    "removePhoto": "Quitar foto",
+    "removePhotoConfirm": "¿Quitar la foto de {{username}}? Si viene de su directorio o de su proveedor de identidad, volverá en su próximo inicio de sesión si sigue allí.",
+    "confirmDeleteLdap": "¿Borrar a {{username}}? Es un usuario del directorio: si vuelve a entrar con su contraseña del directorio, la cuenta se crea de nuevo. Para dejarlo fuera, desactívalo en su lugar."
   },
   "groupMappings": {
     "navTitle": "Grupos SSO",
@@ -863,7 +866,9 @@
       "testUser": "Usuario de prueba (opcional)",
       "testUserHint": "«Probar conexión» busca este usuario y muestra sus grupos, sin su contraseña.",
       "validating": "Comprobando el directorio…",
-      "inactive": "El acceso con directorio está activado pero no funciona: {{error}}"
+      "inactive": "El acceso con directorio está activado pero no funciona: {{error}}",
+      "photoAttr": "Atributo de la foto",
+      "photoAttrHint": "thumbnailPhoto en Active Directory, jpegPhoto en OpenLDAP. Vacío: sin foto. La foto que suba el usuario siempre tiene prioridad."
     },
     "mfa": {
       "title": "Verificación en dos pasos",
@@ -1830,7 +1835,20 @@
     "recoveryHint": "Códigos de un solo uso para entrar si pierdes tus passkeys y tu app de autenticación.",
     "recoveryLow": "Te quedan pocos códigos de recuperación: genera nuevos y guárdalos en un lugar seguro.",
     "oidcManaged": "Tu inicio de sesión y su segundo factor los gestiona {{provider}}.",
-    "ldapPassword": "Tu contraseña es la de tu cuenta del directorio: se cambia allí."
+    "ldapPassword": "Tu contraseña es la de tu cuenta del directorio: se cambia allí.",
+    "photoTitle": "Foto",
+    "photoUpload": "Subir foto",
+    "photoChange": "Cambiar foto",
+    "photoRemove": "Quitar",
+    "photoHint": "PNG, JPEG, WebP o GIF. Se recorta en cuadrado.",
+    "photoFromDirectory": "Viene de tu cuenta del directorio. Sube una para sustituirla.",
+    "photoFromIdp": "Viene de tu proveedor de identidad. Sube una para sustituirla.",
+    "photoTooLarge": "La foto es demasiado grande (5 MB como máximo).",
+    "photoUnsupported": "Ese archivo no es una imagen PNG, JPEG, WebP o GIF.",
+    "photoCropTitle": "Encuadra tu foto",
+    "photoCropHint": "Arrastra para moverla; usa la barra o la rueda del ratón para acercarla.",
+    "photoCropSave": "Guardar foto",
+    "photoZoom": "Zoom"
   },
   "access": {
     "title": "Usuarios y acceso",

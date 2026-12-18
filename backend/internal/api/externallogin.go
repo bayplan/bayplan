@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -26,6 +27,12 @@ type externalIdentity struct {
 	Name     string
 	Email    string
 	Groups   []string
+	// Picture is the OIDC picture URL; the server fetches it (syncIdPPicture).
+	Picture string
+	// Photo is the directory photo (LDAP); with SyncPhoto the stored
+	// directory photo follows it, removed when it is empty.
+	Photo     []byte
+	SyncPhoto bool
 }
 
 // externalLoginError is a refused login: Reason is the code the UI maps to a
@@ -109,6 +116,26 @@ func completeExternalLogin(ctx context.Context, db *pgxpool.Pool, logger *slog.L
 		})
 		return 0, &externalLoginError{Reason: "no_role_mapped", Msg: "none of the user's groups maps to a role and there is no manual assignment"}
 	}
+	// The identity source just vouched for the user: their API tokens stay
+	// valid from here (identityguard.go).
+	if _, err := db.Exec(ctx, `UPDATE users SET identity_checked_at = now() WHERE id = $1`, userID); err != nil {
+		logger.Warn("login: failed to record the identity check", "error", err)
+	}
+	// Photos only once the sign-in is accepted: a refused account must not
+	// make the server fetch or store anything.
+	if id.SyncPhoto {
+		// A broken directory photo must not block the sign-in. With no
+		// photo attribute configured Photo is nil, which removes a
+		// directory photo stored while one was.
+		if err := syncDirectoryAvatar(ctx, db, userID, id.Photo, ""); err != nil {
+			logger.Warn("login: directory photo ignored", "user", id.Username, "error", err)
+		}
+	}
+	if id.Source == "oidc" {
+		// Fetched in the background: a slow photo host must not delay the
+		// sign-in, and the photo shows from the next page load.
+		go syncIdPPicture(context.WithoutCancel(ctx), db, logger, userID, id.Picture)
+	}
 	return userID, nil
 }
 
@@ -129,9 +156,16 @@ func upsertExternalUser(ctx context.Context, pool *pgxpool.Pool, id externalIden
 		     updated_at = now(),
 		     display_name = NULLIF($4, ''),
 		     email = NULLIF($5, '')
+		 WHERE users.source = EXCLUDED.source
 		 RETURNING id, disabled`,
 		id.Username, id.Source, id.Subject, id.Name, id.Email,
 	).Scan(&userID, &disabled)
+	// No row back: the subject belongs to a user of another source (an OIDC
+	// subject that happens to start with "ldap:", say). Never take that
+	// account over; report it like a username clash.
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, fmt.Errorf("%w: subject of a %s user taken by another source", errUsernameConflict, id.Source)
+	}
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation

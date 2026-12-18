@@ -135,7 +135,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 
 	userID, lerr := completeExternalLogin(ctx, h.DB, h.Logger, ip, externalIdentity{
 		Source: "oidc", Subject: claims.Subject, Username: claims.Username,
-		Name: claims.Name, Email: claims.Email, Groups: groups,
+		Name: claims.Name, Email: claims.Email, Groups: groups, Picture: claims.Picture,
 	})
 	if lerr != nil {
 		fail(lerr.Reason, lerr.Msg, lerr.Err)

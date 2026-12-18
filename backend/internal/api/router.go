@@ -189,6 +189,9 @@ func NewRouter(d Deps) http.Handler {
 	// Profile and preferences of the session's user: no permissions needed
 	// beyond having a session, because only one's own can be modified (the id
 	// comes from the session, never from the request body).
+	mux.Handle("PUT /api/auth/avatar", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.PutAvatar))))
+	mux.Handle("DELETE /api/auth/avatar", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.DeleteAvatar))))
+	mux.Handle("GET /api/users/{id}/avatar", requireSession(GetAvatar(d.DB)))
 	mux.Handle("PATCH /api/auth/profile", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.UpdateProfile))))
 	mux.Handle("PATCH /api/auth/preferences", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.UpdatePreferences))))
 	// Personal API tokens: only from the cookie session (the handler checks
@@ -365,6 +368,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("PATCH /api/users/{id}", requireAdminMutation(usersHandler.SetDisabled))
 	mux.Handle("DELETE /api/users/{id}", requireAdminMutation(usersHandler.Delete))
 	mux.Handle("POST /api/users/{id}/mfa/reset", requireAdminMutation(usersHandler.ResetMFA))
+	mux.Handle("DELETE /api/users/{id}/avatar", requireAdminMutation(usersHandler.RemoveAvatar))
 	mux.Handle("GET /api/users/{id}/access", requireAdmin(usersHandler.Access))
 	mux.Handle("POST /api/users/{id}/roles", requireAdminMutation(usersHandler.GrantRole))
 	mux.Handle("DELETE /api/users/{id}/roles/{assignmentId}", requireAdminMutation(usersHandler.RevokeRole))

@@ -48,17 +48,22 @@ type userWithRolesResponse struct {
 	Source   string `json:"source"`
 	// MFAEnabled: two-step verification is on (the admin can reset it);
 	// MFAMethods says with what ("passkey", "totp").
-	MFAEnabled bool                     `json:"mfaEnabled"`
-	MFAMethods []string                 `json:"mfaMethods"`
-	Disabled   bool                     `json:"disabled"`
-	Roles      []roleAssignmentResponse `json:"roles"`
+	MFAEnabled bool     `json:"mfaEnabled"`
+	MFAMethods []string `json:"mfaMethods"`
+	// Avatar is the photo URL, "" without one; AvatarUploaded says the
+	// admin can take it down (a directory or provider photo comes back).
+	Avatar         string                   `json:"avatar"`
+	AvatarUploaded bool                     `json:"avatarUploaded"`
+	Disabled       bool                     `json:"disabled"`
+	Roles          []roleAssignmentResponse `json:"roles"`
 }
 
 // List returns every user with their current role assignments.
 func (h *UsersHandler) List(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.DB.Query(r.Context(), `SELECT u.id, u.username, u.source, u.disabled, u.totp_enabled_at IS NOT NULL,
-		        (SELECT count(*) FROM webauthn_credentials w WHERE w.user_id = u.id)
-		   FROM users u ORDER BY u.username`)
+		        (SELECT count(*) FROM webauthn_credentials w WHERE w.user_id = u.id),
+		        `+avatarSQL+`, a.source IS NOT DISTINCT FROM 'upload'
+		   FROM users u LEFT JOIN user_avatars a ON a.user_id = u.id ORDER BY u.username`)
 	if err != nil {
 		h.Logger.Error("users.list: failed querying users", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -72,7 +77,7 @@ func (h *UsersHandler) List(w http.ResponseWriter, r *http.Request) {
 			totp     bool
 			passkeys int
 		)
-		if err := rows.Scan(&u.ID, &u.Username, &u.Source, &u.Disabled, &totp, &passkeys); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.Source, &u.Disabled, &totp, &passkeys, &u.Avatar, &u.AvatarUploaded); err != nil {
 			rows.Close()
 			h.Logger.Error("users.list: failed reading user", "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
@@ -427,10 +432,13 @@ func (h *UsersHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var username, source string
+	var (
+		username, source string
+		disabled         bool
+	)
 	err = tx.QueryRow(r.Context(),
-		`SELECT username, source FROM users WHERE id = $1 FOR UPDATE`, userID,
-	).Scan(&username, &source)
+		`SELECT username, source, disabled FROM users WHERE id = $1 FOR UPDATE`, userID,
+	).Scan(&username, &source, &disabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Error(w, "user not found", http.StatusNotFound)
 		return
@@ -451,6 +459,14 @@ func (h *UsersHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if source == "oidc" {
 		h.auditUserDenied(r, "user.delete", userID, username, "oidc_user")
 		http.Error(w, "OIDC users are re-created at their next sign-in and cannot be deleted; disable the user instead", http.StatusConflict)
+		return
+	}
+	// A disabled LDAP user is kept: the disabled flag is what keeps them
+	// out, and deleting the row would let their next directory sign-in
+	// create them again, enabled and with their group roles.
+	if source == "ldap" && disabled {
+		h.auditUserDenied(r, "user.delete", userID, username, "ldap_disabled")
+		http.Error(w, "ldap_disabled", http.StatusConflict)
 		return
 	}
 

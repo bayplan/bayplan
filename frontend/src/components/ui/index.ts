@@ -40,3 +40,4 @@ export {
   type SegmentOption,
 } from './Feedback'
 export { SectionNav, type SectionNavGroup, type SectionNavItem } from './SectionNav'
+export { Avatar } from './Avatar'

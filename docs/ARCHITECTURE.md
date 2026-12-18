@@ -390,6 +390,8 @@ Answers:
 LDAP users have no Bayplan password and their profile is the directory's. Unlike OIDC users
 they **can be deleted**: a restored or rebuilt directory hands out new `entryUUID`s, the stale row
 holds the name (`username_conflict`), and deleting it lets the next login create the user again.
+A **disabled** LDAP user cannot be deleted: the flag is what keeps them out, and without the row
+their next directory sign-in would create them again, enabled.
 "Test connection" binds, finds a test user and lists their group DNs, which are the values to
 paste into group mappings. A stored bind password is only reused against the saved URL and bind
 DN (`sameDirectory`).
@@ -473,6 +475,71 @@ passwordless sign-in later, using the same passkeys.
   passkey assertion answering `POST /api/auth/mfa/stepup`. A stolen session therefore cannot
   plant or remove a factor. Deleting the last factor is refused while the policy requires one.
   Renaming a passkey needs no proof.
+
+### API tokens of directory and SSO users (`api/identityguard.go`)
+
+An interactive sign-in asks the identity source every time; an API token never does. A token
+would therefore outlive the user's removal from the directory or from their groups.
+`session.Manager.TokenGuard` asks `IdentityGuard` about every token of a non-local user, using
+`users.identity_checked_at` (migration 0044, set at every accepted external sign-in):
+- **LDAP:**
+  - Every 15 minutes the directory is asked again: service account, lookup by the stable id
+    ANDed with the login's user filter, with `{username}` as a presence match (`*`), so a
+    renamed user still matches. Binary ids (objectGUID, or any other, stored as `hex:`) are
+    matched on their raw bytes. Narrowing the filter, to a group or to enabled accounts, cuts
+    tokens off too.
+  - An entry that is gone, AD-disabled (`userAccountControl` bit 2) or locked
+    (`pwdAccountLockedTime`) refuses the token.
+  - Otherwise the group roles are re-synced, so leaving a group also takes the role away from
+    the token, which is refused once the user has no role left (like a sign-in).
+  - If the directory cannot be reached, tokens keep working for 24 hours after the last good
+    check, then stop. After a failed check that user's tokens are not rechecked for 15
+    minutes, so an outage does not add a connect timeout to every request. The check runs
+    detached from the request that started it.
+  - Checks run one per user at a time (singleflight).
+- **OIDC:** the provider cannot be asked without the user, so a token only works within 30 days
+  of their last interactive sign-in.
+
+Refusals are audited as `token.refused`, at most once every 10 minutes per user.
+
+### Profile photos (`internal/avatar`)
+
+Users upload a photo from My account → Profile. A directory user also gets the photo from their
+LDAP entry (`photoAttr`: `thumbnailPhoto` in AD, `jpegPhoto` in OpenLDAP), and an OIDC user the
+`picture` claim. An upload always wins. Without any photo, the initial is shown.
+
+- **Re-encoded, never served as sent.** `avatar.Normalize` does the following:
+  - Reads the header first and refuses more than 40 Mpx (decompression bombs) and anything that
+    is not PNG, JPEG, GIF or WebP.
+  - Decodes the image, crops the centred square, scales it to 256 px and encodes it as a new PNG.
+  - As a result, EXIF data (often a GPS position) is dropped, and a file that is also valid
+    HTML/SVG/script cannot be served as such.
+  - The browser crops and shrinks the photo first (canvas, 512 px), so phone photos travel small.
+- **Storage and serving.** Images go in `user_avatars` (migration 0043), with source `upload` or
+  `directory` and a content hash. `GET /api/users/{id}/avatar` serves them:
+  - Any session may read them, because the panel shows who did what.
+  - Headers: `image/png`, `ETag` (with 304), `private` cache, `nosniff` and
+    `CSP: default-src 'none'; sandbox`.
+  - The URL handed to the UI carries `?v=<hash>`, so a change shows at once despite the cache.
+- **Directory photos** are refreshed at each LDAP sign-in and removed when the entry has none. A
+  broken directory photo never blocks a sign-in.
+- **OIDC photos** are fetched by the **server** in the background after sign-in, once per URL
+  (`user_avatars.origin`), and stored like a directory photo. They are never handed to browsers as
+  a URL, because then whoever controls their picture at the provider could make every admin's
+  browser load a resource of theirs and track who opens the users page. The fetch is locked down
+  against SSRF:
+  - https only, 2 KB URL at most and no userinfo.
+  - Only public unicast IPs, checked on the resolved address at connect time. Loopback, private,
+    link-local/metadata and CGNAT ranges are refused.
+  - No proxy, at most 3 https redirects, a 10 s timeout and 5 MB at most.
+
+  Entra ID does not put `picture` in the token (only Graph has it), so Entra users upload theirs.
+- **Admins** can take down any photo (`DELETE /api/users/{id}/avatar`, audited). One from the
+  directory or the provider comes back at the next sign-in if it is still there. Turning the LDAP
+  photo attribute off removes the directory photos at each user's next sign-in. Photos are only
+  synced once a sign-in is accepted.
+- **Limits:** 16 Mpx at most and two images decoded at a time, so parallel uploads cannot exhaust
+  the memory.
 
 ### Connection strategy
 
