@@ -49,6 +49,10 @@ type IdentityGuard struct {
 	// refused remembers when a refusal was last audited per user, so a
 	// script retrying a dead token does not flood the audit log.
 	refused sync.Map
+	// failed remembers the last directory check that could not reach the
+	// directory: within the grace period, requests do not try again for
+	// ldapRecheck, so an outage does not add a connect timeout to each one.
+	failed sync.Map
 }
 
 func (g *IdentityGuard) clock() time.Time {
@@ -61,11 +65,11 @@ func (g *IdentityGuard) clock() time.Time {
 // Check is session.Manager.TokenGuard.
 func (g *IdentityGuard) Check(ctx context.Context, userID int64) error {
 	var (
-		source, username string
-		subject          *string
-		checked          *time.Time
+		source  string
+		subject *string
+		checked *time.Time
 	)
-	if err := g.DB.QueryRow(ctx, `SELECT source, username, sso_subject, identity_checked_at FROM users WHERE id = $1`, userID).Scan(&source, &username, &subject, &checked); err != nil {
+	if err := g.DB.QueryRow(ctx, `SELECT source, sso_subject, identity_checked_at FROM users WHERE id = $1`, userID).Scan(&source, &subject, &checked); err != nil {
 		return err
 	}
 	now := g.clock()
@@ -80,8 +84,13 @@ func (g *IdentityGuard) Check(ctx context.Context, userID int64) error {
 		if checked != nil && now.Sub(*checked) < ldapRecheck {
 			return nil
 		}
+		if last, ok := g.failed.Load(userID); ok && now.Sub(last.(time.Time)) < ldapRecheck && checked != nil && now.Sub(*checked) < ldapGrace {
+			return nil
+		}
 		_, err, _ := g.flight.Do(strconv.FormatInt(userID, 10), func() (any, error) {
-			return nil, g.recheckLDAP(ctx, userID, username, subject, checked, now)
+			// Detached from the request that happened to start it: its
+			// cancellation must not fail the requests waiting on the result.
+			return nil, g.recheckLDAP(context.WithoutCancel(ctx), userID, subject, checked, now)
 		})
 		return err
 	default:
@@ -89,7 +98,7 @@ func (g *IdentityGuard) Check(ctx context.Context, userID int64) error {
 	}
 }
 
-func (g *IdentityGuard) recheckLDAP(ctx context.Context, userID int64, username string, subject *string, checked *time.Time, now time.Time) error {
+func (g *IdentityGuard) recheckLDAP(ctx context.Context, userID int64, subject *string, checked *time.Time, now time.Time) error {
 	var (
 		cfg ldap.Config
 		ok  bool
@@ -104,7 +113,7 @@ func (g *IdentityGuard) recheckLDAP(ctx context.Context, userID int64, username 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	ident, err := ldap.Lookup(ctx, cfg, *subject, username)
+	ident, err := ldap.Lookup(ctx, cfg, *subject)
 	switch {
 	case errors.Is(err, ldap.ErrGone):
 		g.refuse(ctx, userID, "directory account gone or disabled")
@@ -112,11 +121,13 @@ func (g *IdentityGuard) recheckLDAP(ctx context.Context, userID int64, username 
 	case err != nil:
 		if checked != nil && now.Sub(*checked) < ldapGrace {
 			g.Logger.Warn("api token: directory unreachable, within grace", "user", userID, "error", err)
+			g.failed.Store(userID, now)
 			return nil
 		}
 		g.refuse(ctx, userID, "directory unreachable for more than 24 hours")
 		return errIdentityStale
 	}
+	g.failed.Delete(userID)
 	grants, err := rbac.GrantsFromGroups(ctx, g.DB, "ldap", ident.Groups)
 	if err != nil {
 		return err

@@ -23,7 +23,7 @@ var ErrGone = errors.New("ldap: directory account gone or disabled")
 // tokens off too). It returns the current identity and groups, or ErrGone.
 // No password is involved, so it runs as the service account; ErrUnavailable
 // when the directory cannot be asked.
-func Lookup(ctx context.Context, cfg Config, subject, username string) (Identity, error) {
+func Lookup(ctx context.Context, cfg Config, subject string) (Identity, error) {
 	conn, closeConn, err := dial(ctx, cfg.Settings)
 	if err != nil {
 		return Identity{}, err
@@ -33,7 +33,7 @@ func Lookup(ctx context.Context, cfg Config, subject, username string) (Identity
 		return Identity{}, err
 	}
 
-	base, scope, filter, err := subjectQuery(cfg.Settings, subject, username)
+	base, scope, filter, err := subjectQuery(cfg.Settings, subject)
 	if err != nil {
 		return Identity{}, err
 	}
@@ -65,11 +65,14 @@ func Lookup(ctx context.Context, cfg Config, subject, username string) (Identity
 	return ident, nil
 }
 
-// subjectQuery turns a stored subject ("ldap:<uid>" or "ldap:dn:<dn>") back
-// into a search, ANDed with the login's user filter for that username.
-// objectGUID is matched on its raw bytes.
-func subjectQuery(s Settings, subject, username string) (base string, scope int, filter string, err error) {
-	gate := UserFilter(s.UserFilter, username)
+// subjectQuery turns a stored subject ("ldap:<uid>", "ldap:hex:<bytes>" or
+// "ldap:dn:<dn>") back into a search, ANDed with the login's user filter.
+// {username} becomes a presence match: the entry is found by its id, the
+// name may have been renamed (or the filter may search mail), and the
+// filter's other clauses (a group, enabled accounts) still have to hold.
+// objectGUID and other binary ids are matched on their raw bytes.
+func subjectQuery(s Settings, subject string) (base string, scope int, filter string, err error) {
+	gate := strings.ReplaceAll(s.UserFilter, "{username}", "*")
 	rest, ok := strings.CutPrefix(subject, "ldap:")
 	if !ok || rest == "" {
 		return "", 0, "", fmt.Errorf("ldap: not a directory subject: %q", subject)
@@ -78,11 +81,18 @@ func subjectQuery(s Settings, subject, username string) (base string, scope int,
 		return dn, goldap.ScopeBaseObject, gate, nil
 	}
 	value := goldap.EscapeFilter(rest)
-	if strings.EqualFold(s.UIDAttr, "objectGUID") {
-		raw, err := guidBytes(rest)
-		if err != nil {
+	var raw []byte
+	switch {
+	case strings.HasPrefix(rest, "hex:"):
+		if raw, err = hex.DecodeString(strings.TrimPrefix(rest, "hex:")); err != nil {
+			return "", 0, "", fmt.Errorf("ldap: bad binary id %q", rest)
+		}
+	case strings.EqualFold(s.UIDAttr, "objectGUID"):
+		if raw, err = guidBytes(rest); err != nil {
 			return "", 0, "", err
 		}
+	}
+	if raw != nil {
 		var b strings.Builder
 		for _, c := range raw {
 			fmt.Fprintf(&b, "\\%02x", c)

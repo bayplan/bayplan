@@ -381,6 +381,13 @@ func (h *AuthHandler) MFAVerify(w http.ResponseWriter, r *http.Request) {
 	h.secondStepFinish(w, r, c, method, codes, err)
 }
 
+// mfaBucket is the per-account limiter key of the second step: the resolved
+// username, not what was typed, so the aliases an LDAP filter may accept
+// (uid, mail) share one budget of code guesses.
+func mfaBucket(c mfaChallenge) string {
+	return "mfa:" + strings.ToLower(c.Username)
+}
+
 // secondStepStart reads the body and the challenge and charges the limiters.
 // false when it already answered.
 func (h *AuthHandler) secondStepStart(w http.ResponseWriter, r *http.Request, body any) (mfaChallenge, bool) {
@@ -408,7 +415,7 @@ func (h *AuthHandler) secondStepStart(w http.ResponseWriter, r *http.Request, bo
 		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
 		return mfaChallenge{}, false
 	}
-	if h.AccountLimiter != nil && !h.AccountLimiter.Acquire("mfa:"+c.AccountKey) {
+	if h.AccountLimiter != nil && !h.AccountLimiter.Acquire(mfaBucket(c)) {
 		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
 		return mfaChallenge{}, false
 	}
@@ -419,7 +426,7 @@ func (h *AuthHandler) secondStepStart(w http.ResponseWriter, r *http.Request, bo
 // factor), audits, and opens the session on success.
 func (h *AuthHandler) secondStepFinish(w http.ResponseWriter, r *http.Request, c mfaChallenge, method string, codes []string, err error) {
 	if h.AccountLimiter != nil {
-		h.AccountLimiter.Release("mfa:"+c.AccountKey, errors.Is(err, mfa.ErrInvalidCode) || errors.Is(err, mfa.ErrPasskeyClone))
+		h.AccountLimiter.Release(mfaBucket(c), errors.Is(err, mfa.ErrInvalidCode) || errors.Is(err, mfa.ErrPasskeyClone))
 	}
 	ip := middleware.ClientIP(r)
 	switch {

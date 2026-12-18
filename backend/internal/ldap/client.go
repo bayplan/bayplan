@@ -262,7 +262,8 @@ func uidValue(attr string, raw []byte) string {
 	if utf8.Valid(raw) && !strings.ContainsFunc(string(raw), func(r rune) bool { return r < 0x20 }) {
 		return strings.TrimSpace(string(raw))
 	}
-	return hex.EncodeToString(raw)
+	// Tagged, so the token recheck knows to match the raw bytes again.
+	return "hex:" + hex.EncodeToString(raw)
 }
 
 // userGroups reads the user's groups with the configured mode. The search

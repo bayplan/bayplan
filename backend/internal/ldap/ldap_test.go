@@ -95,7 +95,7 @@ func TestUIDValue(t *testing.T) {
 	if got := uidValue("entryUUID", []byte("4c7d2b1e-0000-1111-2222-333344445555")); got != "4c7d2b1e-0000-1111-2222-333344445555" {
 		t.Fatalf("entryUUID = %s", got)
 	}
-	if got := uidValue("ipaUniqueID", []byte{0x00, 0xff}); got != "00ff" {
+	if got := uidValue("ipaUniqueID", []byte{0x00, 0xff}); got != "hex:00ff" {
 		t.Fatalf("binary = %s", got)
 	}
 	if got := uidValue("entryUUID", nil); got != "" {
@@ -153,21 +153,21 @@ func TestTLSConfig(t *testing.T) {
 
 func TestSubjectQuery(t *testing.T) {
 	s := validSettings()
-	base, _, filter, err := subjectQuery(s, "ldap:4c7d2b1e-0000-1111-2222-333344445555", "bob")
-	if err != nil || base != s.UserBaseDN || filter != "(&(entryUUID=4c7d2b1e-0000-1111-2222-333344445555)(&(objectClass=person)(uid=bob)))" {
+	base, _, filter, err := subjectQuery(s, "ldap:4c7d2b1e-0000-1111-2222-333344445555")
+	if err != nil || base != s.UserBaseDN || filter != "(&(entryUUID=4c7d2b1e-0000-1111-2222-333344445555)(&(objectClass=person)(uid=*)))" {
 		t.Fatalf("entryUUID: %s %s %v", base, filter, err)
 	}
-	base, scope, filter, err := subjectQuery(s, "ldap:dn:uid=bob,ou=people,dc=example,dc=com", "bob")
-	if err != nil || base != "uid=bob,ou=people,dc=example,dc=com" || scope != goldap.ScopeBaseObject || filter != "(&(objectClass=person)(uid=bob))" {
+	base, scope, filter, err := subjectQuery(s, "ldap:dn:uid=bob,ou=people,dc=example,dc=com")
+	if err != nil || base != "uid=bob,ou=people,dc=example,dc=com" || scope != goldap.ScopeBaseObject || filter != "(&(objectClass=person)(uid=*))" {
 		t.Fatalf("dn: %s %v", base, err)
 	}
 	s.UIDAttr = "objectGUID"
 	raw := []byte{0x78, 0x56, 0x34, 0x12, 0x34, 0x12, 0x78, 0x56, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78}
-	_, _, filter, err = subjectQuery(s, "ldap:"+uidValue("objectGUID", raw), "bob")
-	if err != nil || filter != `(&(objectGUID=\78\56\34\12\34\12\78\56\9a\bc\de\f0\12\34\56\78)(&(objectClass=person)(uid=bob)))` {
+	_, _, filter, err = subjectQuery(s, "ldap:"+uidValue("objectGUID", raw))
+	if err != nil || filter != `(&(objectGUID=\78\56\34\12\34\12\78\56\9a\bc\de\f0\12\34\56\78)(&(objectClass=person)(uid=*)))` {
 		t.Fatalf("objectGUID round trip: %s %v", filter, err)
 	}
-	if _, _, _, err := subjectQuery(s, "oidc-sub", "bob"); err == nil {
+	if _, _, _, err := subjectQuery(s, "oidc-sub"); err == nil {
 		t.Fatal("non-directory subject accepted")
 	}
 }
@@ -181,5 +181,14 @@ func TestDisabledEntry(t *testing.T) {
 	}
 	if !disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"pwdAccountLockedTime": {"000001010000Z"}})) {
 		t.Fatal("OpenLDAP lock not detected")
+	}
+}
+
+func TestSubjectQueryBinaryID(t *testing.T) {
+	s := validSettings()
+	s.UIDAttr = "objectSid"
+	_, _, filter, err := subjectQuery(s, "ldap:"+uidValue("objectSid", []byte{0x01, 0x05, 0x00, 0xff}))
+	if err != nil || filter != `(&(objectSid=\01\05\00\ff)(&(objectClass=person)(uid=*)))` {
+		t.Fatalf("binary id: %s %v", filter, err)
 	}
 }

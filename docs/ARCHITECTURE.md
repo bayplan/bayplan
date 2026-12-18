@@ -484,14 +484,18 @@ would therefore outlive the user's removal from the directory or from their grou
 `users.identity_checked_at` (migration 0044, set at every accepted external sign-in):
 - **LDAP:**
   - Every 15 minutes the directory is asked again: service account, lookup by the stable id
-    (objectGUID matched on its raw bytes) ANDed with the login's user filter. Narrowing the
-    filter, to a group or to enabled accounts, cuts tokens off too.
+    ANDed with the login's user filter, with `{username}` as a presence match (`*`), so a
+    renamed user still matches. Binary ids (objectGUID, or any other, stored as `hex:`) are
+    matched on their raw bytes. Narrowing the filter, to a group or to enabled accounts, cuts
+    tokens off too.
   - An entry that is gone, AD-disabled (`userAccountControl` bit 2) or locked
     (`pwdAccountLockedTime`) refuses the token.
   - Otherwise the group roles are re-synced, so leaving a group also takes the role away from
     the token, which is refused once the user has no role left (like a sign-in).
   - If the directory cannot be reached, tokens keep working for 24 hours after the last good
-    check, then stop.
+    check, then stop. After a failed check that user's tokens are not rechecked for 15
+    minutes, so an outage does not add a connect timeout to every request. The check runs
+    detached from the request that started it.
   - Checks run one per user at a time (singleflight).
 - **OIDC:** the provider cannot be asked without the user, so a token only works within 30 days
   of their last interactive sign-in.
