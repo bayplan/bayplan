@@ -53,6 +53,8 @@ export interface LDAPSettings {
   displayNameAttr: string
   emailAttr: string
   uidAttr: string
+  /** Attribute with the user's photo ('' reads none). */
+  photoAttr: string
   groupMode: 'memberOf' | 'search'
   groupBaseDN: string
   groupFilter: string

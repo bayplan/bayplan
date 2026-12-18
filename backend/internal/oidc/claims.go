@@ -17,7 +17,9 @@ type IDClaims struct {
 	// Name is the display name ("Jane Doe"), which comes with the `profile`
 	// scope. It is stored in users.display_name so as not to show the username
 	// derived from the token, which is usually an email address.
-	Name     string
+	Name string
+	// Picture is the "picture" claim (a photo URL), if the provider sends it.
+	Picture  string
 	Username string
 	Groups   []string
 	// GroupsOverflowed is set when Entra ID cannot include the full list of
@@ -40,6 +42,7 @@ func ExtractClaims(raw map[string]json.RawMessage, subject, usernameClaim, group
 	}
 	c.Email = str(raw, "email")
 	c.Name = str(raw, "name")
+	c.Picture = str(raw, "picture")
 
 	if usernameClaim == "" {
 		usernameClaim = "preferred_username"

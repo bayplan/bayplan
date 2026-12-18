@@ -52,6 +52,8 @@ type Identity struct {
 	Email       string
 	// Groups are normalized DNs (NormalizeDN), sorted.
 	Groups []string
+	// Photo is the raw photo attribute, if configured and set.
+	Photo []byte `json:"-"`
 }
 
 // Authenticate runs the search-then-bind flow. An empty password is rejected
@@ -195,7 +197,7 @@ func serviceBind(conn *goldap.Conn, cfg Config) error {
 }
 
 func findUser(conn *goldap.Conn, s Settings, username string) (*goldap.Entry, error) {
-	attrs := []string{s.UsernameAttr, s.DisplayNameAttr, s.EmailAttr, s.UIDAttr}
+	attrs := []string{s.UsernameAttr, s.DisplayNameAttr, s.EmailAttr, s.UIDAttr, s.PhotoAttr}
 	if s.GroupMode == GroupModeMemberOf && !s.NestedGroups {
 		attrs = append(attrs, "memberOf")
 	}
@@ -229,6 +231,9 @@ func identityFromEntry(s Settings, e *goldap.Entry, typed string) Identity {
 		// The directory's spelling wins when it has one, so "Ana" and "ana"
 		// are the same Bayplan user; the typed name only fills a gap.
 		ident.Username = strings.TrimSpace(typed)
+	}
+	if s.PhotoAttr != "" {
+		ident.Photo = e.GetRawAttributeValue(s.PhotoAttr)
 	}
 	if uid := uidValue(s.UIDAttr, e.GetRawAttributeValue(s.UIDAttr)); uid != "" {
 		ident.Subject = "ldap:" + uid

@@ -672,7 +672,9 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "Restableix la verificació en dos passos",
-    "mfaResetConfirm": "Voleu treure la verificació en dos passos de {{username}} i tancar les seves sessions? Si és obligatòria, la tornarà a configurar en el proper inici de sessió."
+    "mfaResetConfirm": "Voleu treure la verificació en dos passos de {{username}} i tancar les seves sessions? Si és obligatòria, la tornarà a configurar en el proper inici de sessió.",
+    "removePhoto": "Treu la foto",
+    "removePhotoConfirm": "Voleu treure la foto que va pujar {{username}}?"
   },
   "groupMappings": {
     "navTitle": "Grups SSO",
@@ -863,7 +865,9 @@
       "testUser": "Usuari de prova (opcional)",
       "testUserHint": "«Prova la connexió» cerca aquest usuari i mostra els seus grups, sense la seva contrasenya.",
       "validating": "S'està comprovant el directori…",
-      "inactive": "L'accés amb directori està activat però no funciona: {{error}}"
+      "inactive": "L'accés amb directori està activat però no funciona: {{error}}",
+      "photoAttr": "Atribut de la foto",
+      "photoAttrHint": "thumbnailPhoto a Active Directory, jpegPhoto a OpenLDAP. Buit: sense foto. La foto que pugi l'usuari sempre té prioritat."
     },
     "mfa": {
       "title": "Verificació en dos passos",
@@ -1830,7 +1834,20 @@
     "recoveryHint": "Codis d'un sol ús per entrar si perdeu les passkeys i l'app d'autenticació.",
     "recoveryLow": "Us queden pocs codis de recuperació: genereu-ne de nous i deseu-los en un lloc segur.",
     "oidcManaged": "El vostre inici de sessió i el segon factor els gestiona {{provider}}.",
-    "ldapPassword": "La contrasenya és la del compte del directori: es canvia allà."
+    "ldapPassword": "La contrasenya és la del compte del directori: es canvia allà.",
+    "photoTitle": "Foto",
+    "photoUpload": "Puja una foto",
+    "photoChange": "Canvia la foto",
+    "photoRemove": "Treu",
+    "photoHint": "PNG, JPEG, WebP o GIF. Es retalla en quadrat.",
+    "photoFromDirectory": "Ve del vostre compte del directori. Pugeu-ne una per substituir-la.",
+    "photoFromIdp": "Ve del vostre proveïdor d'identitat. Pugeu-ne una per substituir-la.",
+    "photoTooLarge": "La foto és massa gran (5 MB com a màxim).",
+    "photoUnsupported": "Aquest fitxer no és una imatge PNG, JPEG, WebP o GIF.",
+    "photoCropTitle": "Enquadra la teva foto",
+    "photoCropHint": "Arrossega-la per moure-la; fes servir la barra o la roda del ratolí per apropar-la.",
+    "photoCropSave": "Desa la foto",
+    "photoZoom": "Zoom"
   },
   "access": {
     "title": "Usuaris i accés",

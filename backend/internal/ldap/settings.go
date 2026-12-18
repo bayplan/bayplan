@@ -55,6 +55,9 @@ type Settings struct {
 	// UIDAttr is the entry's stable identifier (entryUUID, objectGUID,
 	// ipaUniqueID): the user keeps their Bayplan account across renames.
 	UIDAttr string `json:"uidAttr"`
+	// PhotoAttr holds the user's photo (thumbnailPhoto in AD, jpegPhoto in
+	// OpenLDAP); empty reads none.
+	PhotoAttr string `json:"photoAttr"`
 
 	GroupMode   string `json:"groupMode"`
 	GroupBaseDN string `json:"groupBaseDN"`
@@ -88,7 +91,7 @@ func (s Settings) WithDefaults() Settings {
 // does not silently match nothing.
 func (s Settings) Normalize() Settings {
 	for _, f := range []*string{&s.DisplayName, &s.URL, &s.BindDN, &s.UserBaseDN, &s.UserFilter, &s.UsernameAttr,
-		&s.DisplayNameAttr, &s.EmailAttr, &s.UIDAttr, &s.GroupMode, &s.GroupBaseDN, &s.GroupFilter} {
+		&s.DisplayNameAttr, &s.EmailAttr, &s.UIDAttr, &s.PhotoAttr, &s.GroupMode, &s.GroupBaseDN, &s.GroupFilter} {
 		*f = strings.TrimSpace(*f)
 	}
 	s.URL = strings.TrimRight(s.URL, "/")

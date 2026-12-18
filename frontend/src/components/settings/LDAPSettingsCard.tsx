@@ -19,6 +19,7 @@ const PRESETS: Record<Exclude<Preset, 'custom'>, Partial<settingsApi.LDAPSetting
     displayNameAttr: 'displayName',
     emailAttr: 'mail',
     uidAttr: 'objectGUID',
+    photoAttr: 'thumbnailPhoto',
     groupMode: 'memberOf',
   },
   openldap: {
@@ -28,6 +29,7 @@ const PRESETS: Record<Exclude<Preset, 'custom'>, Partial<settingsApi.LDAPSetting
     displayNameAttr: 'cn',
     emailAttr: 'mail',
     uidAttr: 'entryUUID',
+    photoAttr: 'jpegPhoto',
     groupMode: 'memberOf',
     nestedGroups: false,
   },
@@ -38,6 +40,7 @@ const PRESETS: Record<Exclude<Preset, 'custom'>, Partial<settingsApi.LDAPSetting
     displayNameAttr: 'cn',
     emailAttr: 'mail',
     uidAttr: 'ipaUniqueID',
+    photoAttr: 'jpegPhoto',
     groupMode: 'memberOf',
     nestedGroups: false,
   },
@@ -176,6 +179,9 @@ export function LDAPSettingsCard({ initial, onSaved }: Props) {
             <Field label={t('settings.ldap.emailAttr')}>
               <Input mono value={form.emailAttr} onChange={(e) => set('emailAttr', e.target.value)} />
             </Field>
+            <Field label={t('settings.ldap.photoAttr')} hint={t('settings.ldap.photoAttrHint')}>
+              <Input mono value={form.photoAttr} onChange={(e) => set('photoAttr', e.target.value)} placeholder="thumbnailPhoto" />
+            </Field>
             <Field label={t('settings.ldap.groupMode')}>
               <Select value={form.groupMode} onChange={(e) => set('groupMode', e.target.value as settingsApi.LDAPSettings['groupMode'])}>
                 <option value="memberOf">{t('settings.ldap.groupModeMemberOf')}</option>
@@ -260,6 +266,7 @@ function toPayload(s: settingsApi.LDAPSettings): settingsApi.LDAPSettingsPayload
     displayNameAttr: s.displayNameAttr,
     emailAttr: s.emailAttr,
     uidAttr: s.uidAttr,
+    photoAttr: s.photoAttr ?? '',
     groupMode: s.groupMode,
     groupBaseDN: s.groupBaseDN,
     groupFilter: s.groupFilter,

@@ -24,7 +24,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { getSettings } from '../../api/settings'
-import { Badge, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Modal } from '../ui'
+import { Avatar, Badge, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Modal } from '../ui'
 
 /**
  * Session menu, always in the top bar. Besides the account (profile, API
@@ -70,12 +70,7 @@ export function UserMenu() {
             type="button"
             className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-topbar-text hover:bg-topbar-surface data-[state=open]:bg-topbar-surface"
           >
-            <span
-              aria-hidden="true"
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-topbar-surface text-xs font-semibold uppercase"
-            >
-              {user.username.slice(0, 1)}
-            </span>
+            <Avatar src={user.avatar} name={user.displayName || user.username} size="xs" className="bg-topbar-surface text-topbar-text" />
             <span className="hidden max-w-32 truncate sm:inline">{user.displayName || user.username}</span>
             <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </button>
@@ -89,12 +84,15 @@ export function UserMenu() {
             }
           }}
         >
-          <div className="px-3 pt-2 pb-1.5">
+          <div className="flex items-center gap-3 px-3 pt-2 pb-1.5">
+            <Avatar src={user.avatar} name={user.displayName || user.username} size="sm" />
+            <div className="min-w-0">
             <p className="truncate text-sm font-medium">{user.displayName || user.username}</p>
             <p className="mt-1 flex flex-wrap items-center gap-1.5">
               <Badge>{roleLabel}</Badge>
               <span className="text-xs text-fg-muted">{user.source === 'local' ? t('userMenu.sourceLocal') : user.source === 'ldap' ? t('userMenu.sourceLdap') : t('userMenu.sourceSso')}</span>
             </p>
+            </div>
           </div>
           <MenuSeparator />
 

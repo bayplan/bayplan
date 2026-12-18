@@ -8,6 +8,7 @@ All published versions are listed here. The format follows
 
 ### Upgrading
 
+- Migration `0043` adds profile photos (`user_avatars`, `users.avatar_url`).
 - Migrations `0040`, `0041` and `0042` run on start (`0042`: passkey credentials). Passkeys
   need **Settings → General → Public URL** set, over HTTPS.
 - Migrations `0040` and `0041` details: users gain the `ldap` source and group mappings a
@@ -26,6 +27,10 @@ All published versions are listed here. The format follows
 - Passkeys (WebAuthn) as the preferred second factor: after the password, a fingerprint, face,
   Windows Hello or security key instead of a code. Several per user, managed from the profile;
   phishing-resistant. When two-step verification is required, users choose a passkey or the app.
+
+- Profile photos: upload one from My account → Profile (cropped and re-encoded by the server),
+  or get it from the LDAP directory (`thumbnailPhoto`/`jpegPhoto`) or the OIDC `picture` claim.
+  Shown in the user menu, My account and Users and access; admins can take down an uploaded one.
 
 ### Changed
 

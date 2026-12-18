@@ -672,7 +672,9 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "Reset two-step verification",
-    "mfaResetConfirm": "Remove the two-step verification of {{username}} and close their sessions? If it is required, they will set it up again at their next sign-in."
+    "mfaResetConfirm": "Remove the two-step verification of {{username}} and close their sessions? If it is required, they will set it up again at their next sign-in.",
+    "removePhoto": "Remove photo",
+    "removePhotoConfirm": "Remove the photo {{username}} uploaded?"
   },
   "groupMappings": {
     "navTitle": "SSO groups",
@@ -863,7 +865,9 @@
       "testUser": "Test user (optional)",
       "testUserHint": "“Test connection” looks this user up and lists their groups, without their password.",
       "validating": "Checking the directory…",
-      "inactive": "Directory sign-in is enabled but not working: {{error}}"
+      "inactive": "Directory sign-in is enabled but not working: {{error}}",
+      "photoAttr": "Photo attribute",
+      "photoAttrHint": "thumbnailPhoto in Active Directory, jpegPhoto in OpenLDAP. Empty: no photo. A photo the user uploads always wins."
     },
     "mfa": {
       "title": "Two-step verification",
@@ -1830,7 +1834,20 @@
     "recoveryHint": "Single-use codes to sign in if you lose your passkeys and your authenticator app.",
     "recoveryLow": "You are running out of recovery codes: generate new ones and keep them somewhere safe.",
     "oidcManaged": "Your sign-in and its second factor are managed by {{provider}}.",
-    "ldapPassword": "Your password is the one of your directory account: change it there."
+    "ldapPassword": "Your password is the one of your directory account: change it there.",
+    "photoTitle": "Photo",
+    "photoUpload": "Upload photo",
+    "photoChange": "Change photo",
+    "photoRemove": "Remove",
+    "photoHint": "PNG, JPEG, WebP or GIF. It is cropped to a square.",
+    "photoFromDirectory": "From your directory account. Upload one to replace it.",
+    "photoFromIdp": "From your identity provider. Upload one to replace it.",
+    "photoTooLarge": "The photo is too large (5 MB at most).",
+    "photoUnsupported": "That file is not a PNG, JPEG, WebP or GIF image.",
+    "photoCropTitle": "Frame your photo",
+    "photoCropHint": "Drag to move it, use the slider or the wheel to zoom.",
+    "photoCropSave": "Save photo",
+    "photoZoom": "Zoom"
   },
   "access": {
     "title": "Users and access",

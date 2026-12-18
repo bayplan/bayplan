@@ -672,7 +672,9 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "Réinitialiser la validation en deux étapes",
-    "mfaResetConfirm": "Supprimer la validation en deux étapes de {{username}} et fermer ses sessions ? Si elle est obligatoire, il la configurera à nouveau à sa prochaine connexion."
+    "mfaResetConfirm": "Supprimer la validation en deux étapes de {{username}} et fermer ses sessions ? Si elle est obligatoire, il la configurera à nouveau à sa prochaine connexion.",
+    "removePhoto": "Retirer la photo",
+    "removePhotoConfirm": "Retirer la photo téléversée par {{username}} ?"
   },
   "groupMappings": {
     "navTitle": "Groupes SSO",
@@ -863,7 +865,9 @@
       "testUser": "Utilisateur de test (facultatif)",
       "testUserHint": "« Tester la connexion » recherche cet utilisateur et liste ses groupes, sans son mot de passe.",
       "validating": "Vérification de l'annuaire…",
-      "inactive": "La connexion par annuaire est activée mais ne fonctionne pas : {{error}}"
+      "inactive": "La connexion par annuaire est activée mais ne fonctionne pas : {{error}}",
+      "photoAttr": "Attribut de la photo",
+      "photoAttrHint": "thumbnailPhoto dans Active Directory, jpegPhoto dans OpenLDAP. Vide : pas de photo. La photo téléversée par l'utilisateur est toujours prioritaire."
     },
     "mfa": {
       "title": "Validation en deux étapes",
@@ -1830,7 +1834,20 @@
     "recoveryHint": "Codes à usage unique pour vous connecter si vous perdez vos passkeys et votre application d'authentification.",
     "recoveryLow": "Il vous reste peu de codes de récupération : générez-en de nouveaux et conservez-les en lieu sûr.",
     "oidcManaged": "Votre connexion et son second facteur sont gérés par {{provider}}.",
-    "ldapPassword": "Votre mot de passe est celui de votre compte d'annuaire : changez-le là-bas."
+    "ldapPassword": "Votre mot de passe est celui de votre compte d'annuaire : changez-le là-bas.",
+    "photoTitle": "Photo",
+    "photoUpload": "Téléverser une photo",
+    "photoChange": "Changer la photo",
+    "photoRemove": "Retirer",
+    "photoHint": "PNG, JPEG, WebP ou GIF. Elle est recadrée en carré.",
+    "photoFromDirectory": "Provient de votre compte d'annuaire. Téléversez-en une pour la remplacer.",
+    "photoFromIdp": "Provient de votre fournisseur d'identité. Téléversez-en une pour la remplacer.",
+    "photoTooLarge": "La photo est trop lourde (5 Mo maximum).",
+    "photoUnsupported": "Ce fichier n'est pas une image PNG, JPEG, WebP ou GIF.",
+    "photoCropTitle": "Cadrez votre photo",
+    "photoCropHint": "Faites-la glisser pour la déplacer ; utilisez le curseur ou la molette pour zoomer.",
+    "photoCropSave": "Enregistrer la photo",
+    "photoZoom": "Zoom"
   },
   "access": {
     "title": "Utilisateurs et accès",

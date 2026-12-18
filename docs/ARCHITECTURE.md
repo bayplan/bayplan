@@ -474,6 +474,34 @@ passwordless sign-in later, using the same passkeys.
   plant or remove a factor. Deleting the last factor is refused while the policy requires one.
   Renaming a passkey needs no proof.
 
+### Profile photos (`internal/avatar`)
+
+Users upload a photo from My account → Profile. A directory user also gets the photo from their
+LDAP entry (`photoAttr`: `thumbnailPhoto` in AD, `jpegPhoto` in OpenLDAP), and an OIDC user the
+`picture` claim. An upload always wins. Without any photo, the initial is shown.
+
+- **Re-encoded, never served as sent.** `avatar.Normalize` does the following:
+  - Reads the header first and refuses more than 40 Mpx (decompression bombs) and anything that
+    is not PNG, JPEG, GIF or WebP.
+  - Decodes the image, crops the centred square, scales it to 256 px and encodes it as a new PNG.
+  - As a result, EXIF data (often a GPS position) is dropped, and a file that is also valid
+    HTML/SVG/script cannot be served as such.
+  - The browser crops and shrinks the photo first (canvas, 512 px), so phone photos travel small.
+- **Storage and serving.** Images go in `user_avatars` (migration 0043), with source `upload` or
+  `directory` and a content hash. `GET /api/users/{id}/avatar` serves them:
+  - Any session may read them, because the panel shows who did what.
+  - Headers: `image/png`, `ETag` (with 304), `private` cache, `nosniff` and
+    `CSP: default-src 'none'; sandbox`.
+  - The URL handed to the UI carries `?v=<hash>`, so a change shows at once despite the cache.
+- **Directory photos** are refreshed at each LDAP sign-in and removed when the entry has none. A
+  broken directory photo never blocks a sign-in.
+- **OIDC photos** are an https URL (`users.avatar_url`, 2 KB at most, no userinfo) that the
+  **browser** loads with `referrerPolicy=no-referrer`. The server never fetches a URL taken from a
+  token, so there is no SSRF. Entra ID does not put `picture` in the token (only Graph has it), so
+  Entra users upload theirs.
+- **Admins** can take down an uploaded photo (`DELETE /api/users/{id}/avatar`, audited). A
+  directory photo has to be fixed in the directory.
+
 ### Connection strategy
 
 (1) The cluster where the server runs is the **local cluster**: when

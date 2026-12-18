@@ -3,9 +3,10 @@ import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { KeyRound, Lock, SlidersHorizontal, Ticket, User as UserIcon } from 'lucide-react'
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, SectionNav, Select, type SectionNavGroup } from '../components/ui'
+import { Alert, Avatar, Badge, Button, Card, Field, Input, PageHeader, SectionNav, Select, type SectionNavGroup } from '../components/ui'
 import { ApiTokensCard } from '../components/ApiTokensCard'
 import { ChangePasswordForm } from '../components/account/ChangePasswordForm'
+import { AvatarCropper } from '../components/account/AvatarCropper'
 import { AuthenticatorAppCard, PasskeysCard, RecoveryCodesCard, SecurityCard, TwoStepSummaryCard } from '../components/mfa/SecurityCards'
 import { useFactorActions } from '../components/mfa/useFactorActions'
 import { useAuth, type CurrentUser } from '../hooks/useAuth'
@@ -50,7 +51,12 @@ export function Account() {
       <PageHeader title={t('account.title')} breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('account.title') }, { label: t(`account.nav.${active}`) }]} />
       <IdentityHeader user={user} />
       <SectionNav groups={groups} active={active} label={t('account.title')}>
-        {active === 'profile' && <ProfileSection user={user} />}
+        {active === 'profile' && (
+          <div className="space-y-4">
+            <PhotoCard user={user} />
+            <ProfileSection user={user} />
+          </div>
+        )}
         {active === 'preferences' && <PreferencesSection />}
         {active === 'security' && <SecuritySection user={user} />}
         {active === 'tokens' && <ApiTokensCard />}
@@ -65,9 +71,7 @@ function IdentityHeader({ user }: { user: CurrentUser }) {
   const name = user.displayName || user.username
   return (
     <div className="mb-6 flex items-center gap-4">
-      <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary-soft text-lg font-semibold uppercase text-fg">
-        {name.slice(0, 1)}
-      </span>
+      <Avatar src={user.avatar} name={name} size="md" />
       <div className="min-w-0">
         <p className="truncate text-base font-semibold">{name}</p>
         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
@@ -78,6 +82,88 @@ function IdentityHeader({ user }: { user: CurrentUser }) {
         </p>
       </div>
     </div>
+  )
+}
+
+function PhotoCard({ user }: { user: CurrentUser }) {
+  const { t } = useTranslation()
+  const { setAvatar } = useAuth()
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  // The picked file waits in the cropper until the user frames it.
+  const [picked, setPicked] = useState<File | null>(null)
+  const name = user.displayName || user.username
+
+  async function run(image: Blob | null) {
+    setError(null)
+    setBusy(true)
+    try {
+      await setAvatar(image)
+    } catch (err) {
+      const reason = apiErrorText(err, '')
+      setError(reason === 'photo_too_large' ? t('account.photoTooLarge') : reason === 'photo_unsupported' ? t('account.photoUnsupported') : apiErrorText(err, t('common.error')))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function pick(file: File | undefined) {
+    if (!file) return
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      setError(t('account.photoUnsupported'))
+      return
+    }
+    setError(null)
+    setPicked(file)
+  }
+
+  return (
+    <Card className="p-5">
+      <h2 className="text-base font-semibold">{t('account.photoTitle')}</h2>
+      <div className="mt-4 flex flex-wrap items-center gap-5">
+        <Avatar src={user.avatar} name={name} size="lg" />
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <label className={`inline-flex h-8 cursor-pointer items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-contrast hover:bg-primary-hover ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+              {user.avatarSource === 'upload' ? t('account.photoChange') : t('account.photoUpload')}
+              {/* value reset so picking the same file again reopens the cropper */}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="sr-only"
+                onChange={(e) => {
+                  pick(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            {user.avatarSource === 'upload' && (
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(null)}>
+                {t('account.photoRemove')}
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-fg-muted">
+            {user.avatarSource === 'directory' ? t('account.photoFromDirectory') : user.avatarSource === 'idp' ? t('account.photoFromIdp') : t('account.photoHint')}
+          </p>
+        </div>
+      </div>
+      {error && (
+        <Alert tone="danger" className="mt-3">
+          {error}
+        </Alert>
+      )}
+      {picked && (
+        <AvatarCropper
+          file={picked}
+          busy={busy}
+          onCancel={() => setPicked(null)}
+          onDone={(image) => {
+            void run(image).then(() => setPicked(null))
+          }}
+        />
+      )}
+    </Card>
   )
 }
 

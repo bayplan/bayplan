@@ -52,6 +52,7 @@ type ldapFields struct {
 	DisplayNameAttr    string `json:"displayNameAttr"`
 	EmailAttr          string `json:"emailAttr"`
 	UIDAttr            string `json:"uidAttr"`
+	PhotoAttr          string `json:"photoAttr"`
 	GroupMode          string `json:"groupMode"`
 	GroupBaseDN        string `json:"groupBaseDN"`
 	GroupFilter        string `json:"groupFilter"`
@@ -71,7 +72,7 @@ func (f ldapFields) settings() ldap.Settings {
 		Enabled: f.Enabled, DisplayName: f.DisplayName, URL: f.URL, StartTLS: f.StartTLS, CACert: f.CACert,
 		InsecureSkipVerify: f.InsecureSkipVerify, AllowPlaintext: f.AllowPlaintext, BindDN: f.BindDN,
 		UserBaseDN: f.UserBaseDN, UserFilter: f.UserFilter, UsernameAttr: f.UsernameAttr,
-		DisplayNameAttr: f.DisplayNameAttr, EmailAttr: f.EmailAttr, UIDAttr: f.UIDAttr,
+		DisplayNameAttr: f.DisplayNameAttr, EmailAttr: f.EmailAttr, UIDAttr: f.UIDAttr, PhotoAttr: f.PhotoAttr,
 		GroupMode: f.GroupMode, GroupBaseDN: f.GroupBaseDN, GroupFilter: f.GroupFilter, NestedGroups: f.NestedGroups,
 	}.Normalize().WithDefaults()
 }
@@ -81,7 +82,7 @@ func fieldsOf(s ldap.Settings) ldapFields {
 		Enabled: s.Enabled, DisplayName: s.DisplayName, URL: s.URL, StartTLS: s.StartTLS, CACert: s.CACert,
 		InsecureSkipVerify: s.InsecureSkipVerify, AllowPlaintext: s.AllowPlaintext, BindDN: s.BindDN,
 		UserBaseDN: s.UserBaseDN, UserFilter: s.UserFilter, UsernameAttr: s.UsernameAttr,
-		DisplayNameAttr: s.DisplayNameAttr, EmailAttr: s.EmailAttr, UIDAttr: s.UIDAttr,
+		DisplayNameAttr: s.DisplayNameAttr, EmailAttr: s.EmailAttr, UIDAttr: s.UIDAttr, PhotoAttr: s.PhotoAttr,
 		GroupMode: s.GroupMode, GroupBaseDN: s.GroupBaseDN, GroupFilter: s.GroupFilter, NestedGroups: s.NestedGroups,
 	}
 }

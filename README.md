@@ -217,7 +217,8 @@ air-gapped installs, backups and upgrades:
   through database triggers, changes made **by direct SQL** on
   `users`/`role_assignments`/`group_role_mappings` (`db.*` actions). It is browsed from the UI
   (`/admin/audit`) with combinable filters, cursor pagination and CSV export.
-- **My account** (`/account`): profile (name and email), preferences (light/dark/**system**
+- **My account** (`/account`): profile (photo, name and email; the photo can also come from
+  LDAP or the OIDC provider), preferences (light/dark/**system**
   theme, language, table density, rows per page and home page, stored in the account so they
   follow the user on any machine), security (password, passkeys, authenticator app, recovery
   codes) and API tokens.

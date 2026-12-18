@@ -83,6 +83,10 @@ type userResponse struct {
 	// RecoveryCodesLeft: unused recovery codes, so the security page can warn
 	// before the user runs out.
 	RecoveryCodesLeft int `json:"recoveryCodesLeft"`
+	// Avatar is the photo URL ("" for the initial); AvatarSource says where
+	// it came from: upload, directory (LDAP) or idp (OIDC picture).
+	Avatar       string `json:"avatar"`
+	AvatarSource string `json:"avatarSource"`
 	// ViaToken: the request came with an API token (Role already reflects the
 	// read-only cap if it has one). Scripts use it to know what they are
 	// operating with; the frontend never sees it as true.
@@ -112,6 +116,9 @@ func (h *AuthHandler) currentUserResponse(r *http.Request, userID int64, usernam
 	}
 	resp.Preferences = preferences
 	resp.MFARequired = resp.Source != "oidc" && h.mfaRequired(r.Context())
+	if resp.Avatar, resp.AvatarSource, err = readAvatarInfo(r.Context(), h.DB, userID); err != nil {
+		return userResponse{}, err
+	}
 	resp.MFAMethods = []string{}
 	if h.MFA != nil {
 		f, err := h.MFA.Factors(r.Context(), userID)
@@ -321,6 +328,7 @@ func (h *AuthHandler) ldapLogin(w http.ResponseWriter, r *http.Request, cfg ldap
 	userID, lerr := completeExternalLogin(r.Context(), h.DB, h.Logger, ip, externalIdentity{
 		Source: "ldap", Subject: ident.Subject, Username: ident.Username,
 		Name: ident.DisplayName, Email: ident.Email, Groups: ident.Groups,
+		Photo: ident.Photo, SyncPhoto: cfg.PhotoAttr != "",
 	})
 	if lerr != nil {
 		if lerr.Err != nil {
