@@ -39,7 +39,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags="-
 # --- Stage 3: minimal final image ---
 # kubectl for the web shell (internal/kubectl). Pinned version and verified
 # checksum: the binary runs on the server with the user's identity.
-FROM --platform=$BUILDPLATFORM docker.io/alpine:3.25.0 AS kubectl-dl
+FROM --platform=$BUILDPLATFORM docker.io/alpine:3.25.1 AS kubectl-dl
 ARG TARGETARCH=amd64
 ARG KUBECTL_VERSION=v1.37.4
 RUN apk add --no-cache curl && \
@@ -49,7 +49,7 @@ RUN apk add --no-cache curl && \
 
 # Trivy for image scanning (internal/scan). Pinned version and checksum
 # verified against the release's checksums.txt.
-FROM --platform=$BUILDPLATFORM docker.io/alpine:3.25.0 AS trivy-dl
+FROM --platform=$BUILDPLATFORM docker.io/alpine:3.25.1 AS trivy-dl
 ARG TARGETARCH=amd64
 ARG TRIVY_VERSION=0.77.0
 RUN apk add --no-cache curl && \
@@ -59,9 +59,9 @@ RUN apk add --no-cache curl && \
     grep "trivy_${TRIVY_VERSION}_Linux-${TARCH}.tar.gz" /checksums.txt | sed 's#  .*#  /trivy.tgz#' | sha256sum -c - && \
     tar -xzf /trivy.tgz -C / trivy && chmod 0755 /trivy
 
-# Alpine 3.24 is supported until May 2028; bump it before then (3.20, the
-# previous base, went EOL in April 2026).
-FROM docker.io/alpine:3.25.0
+# Alpine 3.25 is supported until November 2028; bump it before then (3.20,
+# an earlier base, went EOL in April 2026).
+FROM docker.io/alpine:3.25.1
 LABEL org.opencontainers.image.title="Bayplan" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.source="https://github.com/bayplan/bayplan"

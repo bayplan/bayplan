@@ -55,11 +55,14 @@ export function explainKindFor(kind: string): string | undefined {
       Node: 'nodes',
       Job: 'jobs',
       CronJob: 'cronjobs',
+      Gateway: 'gateways',
+      HTTPRoute: 'httproutes',
+      GRPCRoute: 'grpcroutes',
     } as Record<string, string>
   )[kind]
 }
 
 /** Route kinds (plural) Explain accepts, the same list as the server's. */
 export function isExplainableKind(kind: string): boolean {
-  return ['pods', 'deployments', 'statefulsets', 'daemonsets', 'services', 'ingresses', 'persistentvolumeclaims', 'nodes', 'jobs', 'cronjobs'].includes(kind)
+  return ['pods', 'deployments', 'statefulsets', 'daemonsets', 'services', 'ingresses', 'persistentvolumeclaims', 'nodes', 'jobs', 'cronjobs', 'gateways', 'httproutes', 'grpcroutes'].includes(kind)
 }

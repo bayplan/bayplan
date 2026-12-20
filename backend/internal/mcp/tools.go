@@ -346,9 +346,12 @@ var listKinds = []string{
 	"jobs", "cronjobs", "configmaps", "secrets", "serviceaccounts", "persistentvolumeclaims",
 	"persistentvolumes", "storageclasses", "networkpolicies", "horizontalpodautoscalers",
 	"resourcequotas", "limitranges",
+	// Gateway API: only where the cluster serves it (elsewhere the API answers
+	// 503 saying so).
+	"gatewayclasses", "gateways", "httproutes", "grpcroutes",
 }
 
-var clusterScopedKinds = map[string]bool{"namespaces": true, "nodes": true, "persistentvolumes": true, "storageclasses": true}
+var clusterScopedKinds = map[string]bool{"namespaces": true, "nodes": true, "persistentvolumes": true, "storageclasses": true, "gatewayclasses": true}
 
 func (s *Server) toolset() []tool {
 	return []tool{
@@ -600,7 +603,7 @@ func (s *Server) toolset() []tool {
 		},
 		{
 			name: "get_topology", title: "Get topology", readOnly: true, idempotent: true,
-			description: "How objects relate in some namespaces: Ingress -> Service -> workload -> pods -> PVC, with each node's status. Configured relations only, not observed network traffic.",
+			description: "How objects relate in some namespaces: Ingress or Gateway -> HTTPRoute/GRPCRoute -> Service -> workload -> pods -> PVC, with each node's status (a route's reason says why traffic does not reach its Service). Configured relations only, not observed network traffic.",
 			schema:      object([]string{"cluster"}, map[string]any{"cluster": clusterProp, "namespace": namespaceProp}),
 			run: func(c *call, args map[string]any) (string, error) {
 				cl, err := c.cluster(args)

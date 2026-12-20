@@ -151,7 +151,11 @@
       "horizontalpodautoscalers": "HPAs",
       "resourcequotas": "Cuotas",
       "limitranges": "LimitRanges",
-      "costs": "Costes"
+      "costs": "Costes",
+      "gatewayclasses": "Clases de Gateway",
+      "gateways": "Gateways",
+      "httproutes": "Rutas HTTP",
+      "grpcroutes": "Rutas gRPC"
     },
     "events": {
       "allTypes": "Todos los tipos",
@@ -513,7 +517,10 @@
       "PIDPressure": "Presión de PIDs",
       "NetworkUnavailable": "Red no disponible",
       "FluxNotReady": "Objeto de Flux fallando",
-      "GitOpsSyncFailed": "Fallo de sincronización GitOps"
+      "GitOpsSyncFailed": "Fallo de sincronización GitOps",
+      "GatewayNotProgrammed": "Gateway sin programar",
+      "RouteNotAccepted": "Ruta no aceptada",
+      "RouteRefsNotResolved": "Referencias de la ruta sin resolver"
     },
     "usageTitle": "Consumo real",
     "usageHint": "metrics-server, actualizado cada 30 s",
@@ -991,7 +998,11 @@
       "created": "crear",
       "configured": "modificar",
       "pendingCrd": "pendiente del CRD"
-    }
+    },
+    "template": "Plantilla",
+    "templateReplace": "¿Sustituir el YAML por la plantilla?",
+    "templateReplaceHint": "Se perderán los cambios del editor.",
+    "templateReplaceConfirm": "Sustituir"
   },
   "table": {
     "range": "{{from}}–{{to}} de {{total}}",
@@ -1429,7 +1440,7 @@
   },
   "topology": {
     "title": "Topología",
-    "hint": "Cómo se relacionan los objetos: Ingress → Service → workload → pods → volúmenes. Relaciones configuradas, no tráfico observado.",
+    "hint": "Cómo se relacionan los objetos: Gateway → Ingress/HTTPRoute → Service → workload → pods → volúmenes. Relaciones configuradas, no tráfico observado.",
     "live": "En vivo · cada 5 s",
     "stale": "Sin actualizar",
     "error": "No se pudo cargar la topología",
@@ -1468,7 +1479,8 @@
       "EndpointsNotReady": "Algunos endpoints no listos",
       "BackendNotFound": "Service de destino inexistente",
       "ClaimPending": "Volumen pendiente",
-      "ClaimLost": "Volumen perdido"
+      "ClaimLost": "Volumen perdido",
+      "RefNotPermitted": "Backend en otro namespace sin ReferenceGrant"
     }
   },
   "explain": {
@@ -1745,6 +1757,80 @@
     "failed": "La conexión ha fallado",
     "smtpTo": "Enviar el correo de prueba a",
     "smtpToHint": "Vacío = tu propia dirección. Probar no guarda nada."
+  },
+  "gatewayapi": {
+    "accepted": "Aceptada",
+    "programmed": "Programado",
+    "resolvedRefs": "Referencias",
+    "noParent": "Sin Gateway",
+    "columns": {
+      "controller": "Controlador",
+      "description": "Descripción",
+      "listeners": "Listeners",
+      "routes": "Rutas",
+      "gateways": "Gateways",
+      "rules": "Reglas",
+      "hostnames": "Hosts"
+    }
+  },
+  "routeForm": {
+    "new": "Nueva HTTPRoute",
+    "edit": "Editar",
+    "createTitle": "Nueva HTTPRoute",
+    "editTitle": "Editar HTTPRoute {{name}}",
+    "create": "Crear",
+    "save": "Guardar",
+    "check": "Comprobar",
+    "checked": "El API server la acepta (dry run): todavía no se ha cambiado nada.",
+    "error": "No se pudo aplicar la ruta",
+    "namespace": "Namespace",
+    "name": "Nombre",
+    "gateways": "Gateways",
+    "gateway": "Gateway",
+    "listener": "Listener",
+    "allListeners": "Todos los listeners",
+    "addGateway": "Añadir Gateway",
+    "noGateways": "No hay ningún Gateway en este clúster: crea uno primero (o aplica su YAML).",
+    "keptParent": "no es un Gateway: se conserva tal cual",
+    "hostnames": "Hostnames",
+    "hostnamesHint": "Separados por comas. Los listeners elegidos aceptan: {{hosts}}",
+    "hostnamesEmpty": "Separados por comas; vacío = todos los hosts que acepte el Gateway.",
+    "rules": "Reglas",
+    "rule": "Regla {{n}}",
+    "addRule": "Añadir regla",
+    "removeRule": "Quitar regla",
+    "keptFields": "También tiene {{fields}}: se conservan tal cual (edítalos en el YAML).",
+    "matches": "Coincidencias (cualquiera de ellas)",
+    "matchAll": "Sin coincidencias: la regla recibe todas las peticiones.",
+    "addMatch": "Añadir coincidencia",
+    "method": "Método",
+    "anyMethod": "Cualquier método",
+    "pathType": "Tipo de ruta",
+    "path": "Ruta",
+    "header": "Cabecera",
+    "query": "Parámetro de query",
+    "conditionWhere": "Condición sobre",
+    "conditionName": "Nombre",
+    "conditionType": "Tipo de coincidencia",
+    "conditionValue": "Valor",
+    "equals": "igual a",
+    "regex": "cumple la regex",
+    "addCondition": "Añadir condición",
+    "backends": "Backends",
+    "service": "Service",
+    "port": "Puerto",
+    "weight": "Peso",
+    "weightHint": "Los pesos reparten el tráfico entre backends (p. ej. 90 y 10 para un canary); 0 deja un backend sin tráfico.",
+    "addBackend": "Añadir backend",
+    "keptBackend": "no es un Service: se conserva tal cual",
+    "filtersKept": "filtros conservados",
+    "filtersDropped": "Se quitarán los filtros",
+    "remove": "Quitar",
+    "pathTypes": {
+      "PathPrefix": "Prefijo",
+      "Exact": "Exacta",
+      "RegularExpression": "Regex"
+    }
   },
   "mfa": {
     "qrAlt": "Código QR para la app de autenticación",

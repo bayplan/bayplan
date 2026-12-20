@@ -204,8 +204,8 @@ namespace filter (nodes, capacity and versions mean nothing scoped to one).
 
 ### Topology (`k8s/topology.go`, `pages/ClusterTopology.tsx`)
 
-`GET /api/clusters/{id}/topology` returns the graph Ingress → Service → workload → pods → PVC of the
-selected namespaces, from the informer cache. `BuildTopology` is **pure** (clock as a parameter,
+`GET /api/clusters/{id}/topology` returns the graph Gateway → Ingress/HTTPRoute/GRPCRoute → Service →
+workload → pods → PVC of the selected namespaces, from the informer cache. `BuildTopology` is **pure** (clock as a parameter,
 `topology_test.go`): node statuses reuse `attention.go`, grace periods included, so the graph and the
 overview never disagree about what is broken. Edges are only what the API server knows (`owns` via
 ownerReferences, `selects` with the full Service selector against the pod template — the edge goes to
@@ -217,6 +217,74 @@ PVCs are optional informers: without them the graph is still served and `unavail
 UI asks for namespaces. The frontend uses React Flow (`@xyflow/react`: zoom, pan, minimap) with a
 deterministic column layout of its own (`lib/topologyLayout.ts`), not elkjs/dagre, so nodes do not jump
 on the 5-second refresh; the selection (`sel`) and pod folding (`pods`) live in the URL.
+
+Gateway API routes join the Ingress column (`k8s/gateway_topology.go`): a route gets an `attaches`
+edge from each Gateway it names (drawn the way traffic flows) and `routes` edges to its Services. The
+Gateways a route attaches to are added **whatever the namespace filter** (a shared Gateway lives in an
+infrastructure namespace nobody filters by), so a route never appears without its entry point. Its
+status is the controller's verdict (`RouteIssue`) plus what only the graph sees: a same-namespace
+Service that does not exist (`BackendNotFound`) and a cross-namespace one with no ReferenceGrant
+(`RefNotPermitted`, judged only when the grants could be read). A missing Service in another
+namespace is not flagged: it may simply be outside the filter.
+
+### Gateway API (`k8s/gatewayapi.go`, `k8s/crdwatch.go`)
+
+The Gateway API types are CRDs a cluster may not have, so they are read like Flux's: `crdwatch.go`
+runs discovery at connection and every 5 minutes, and starts dynamic informers only for what the
+cluster serves (no 404s piling up where it does not). Flux and Gateway API share that loop
+(`crdLoop`), each with its own state pointer on the connection. Only the standard channel's **v1**
+types are read (GatewayClass, Gateway, HTTPRoute, GRPCRoute): `yamlKinds`, delete and apply name v1,
+so CRDs older than v1.0 count as "not served" (`keepGatewayVersions`). ReferenceGrant is read in any
+version, only to judge cross-namespace backends, and has no tab. The experimental routes
+(TLS/TCP/UDP) are left out on purpose: their API still changes.
+
+There is **no dependency on the project's Go module**: `gatewayapi.go` decodes the few fields it reads
+into local structs (JSON, so HTTP and gRPC matches, which differ in shape, survive as raw messages).
+The types join the generic machinery through `yamlKinds` (YAML, delete, tags, Flux guard, origin,
+backups) and `getOptionalConn`, which resolves a Gateway API path segment against these informers;
+`OptionalKinds` lists them only where the cluster serves them, and `ClusterStatus.gatewayAPI` makes
+the UI show the tabs. "Needs attention" (`GatewayIssue`, `RouteIssue`) only counts an explicit
+`False` condition: `Unknown` means no controller processed the object yet, normal right after
+creating it, and a condition written for an older spec (`observedGeneration` below the route's
+generation) or for a parent the spec no longer names does not count either; an object whose
+problem is only pending that way raises no issue but keeps one it already had open
+(`GatewayPending`), so an edit that may not fix anything does not send "resolved". Like Flux,
+`GatewayReasonsUnknown` keeps the notification engine from resolving issues it cannot judge:
+all of them until the first discovery answered, then only those of a kind (Gateway, HTTPRoute,
+GRPCRoute) whose informer has not synced. A discovery answer missing a group version is waited
+out for 3 scheduled checks before it is believed.
+
+Gateway API installs differ in which types they serve (GRPCRoute only from v1.1): the cluster
+status lists the served ones in `gatewayKinds`, the sidebar shows a tab per served type, and the
+topology treats a type the cluster does not serve as absent, not unavailable.
+
+**The HTTPRoute form** (`k8s/gatewayforms.go`, `api/gatewayforms.go`, `components/HTTPRouteModal.tsx`)
+edits Gateways/listeners, hostnames, and rules (matches with path, method, headers and query
+parameters; Service backends with weights). The server builds the object, never the browser, and
+**rebuilds it on top of the current route**: `parentRefs`, `hostnames`, `rules` and `backendRefs` are
+atomic lists in the CRDs, so a server-side apply replaces each one whole and anything the form omitted
+would be deleted. Each rule carries `source`, the index of the rule it came from, and is rebuilt from
+it, keeping its filters, timeouts, retries, session persistence and name; a backend keeps its filters
+when it is still the same backend (kind, namespace, name, port); a parent or backend of another kind is
+passed through untouched. The form applies as the panel's field manager (`bayplan`, like the YAML
+editor) on top of the route read live, as the acting identity: labels, annotations and other spec
+fields that manager already owns are sent again as they are (read from `managedFields`, which the
+cache strips), and nothing owned by other managers is sent. So the form neither deletes what was set
+through the YAML editor nor takes over another manager's fields, and a later YAML apply can still
+remove anything. An update must carry the spec `generation` the form was opened on and match the
+live route (the generation, unlike the resourceVersion, does not move when the gateway controller
+writes status); a page from before the generation was sent falls back to its `resourceVersion`,
+and an update with neither gets a 400. It is applied with the live `resourceVersion`, so a change
+made by someone else meanwhile fails with a 409 instead of being overwritten or mixed into the
+rules. A create is a plain create (not a forced apply), so a route someone else created meanwhile
+fails with a 409; its managed fields are then recorded as the panel's Apply entry, so a later YAML
+apply can remove them. The write goes through the same
+path as "apply YAML" (Flux guard, impersonated server-side apply, dry run with "Check", audit as
+`httproute.create`/`update`).
+
+RBAC follows the roles the Gateway API itself defines: routes belong to the application team
+(editors may create and patch them, like an Ingress), Gateways and GatewayClasses are infrastructure
+(admins only). The agent's RBAC ceiling (`cmd/agent/rbac.go`) carries the same group.
 
 ### Encryption key rotation: `bayplan reencrypt` (`internal/rotate`)
 
@@ -1692,8 +1760,13 @@ There are **two sources** of entries, deliberately redundant:
 - **Create and edit forms open in a centered `Modal`** (`variant="center"`), from a primary
   "+ Add…" button in the `PageHeader` actions (or the tab's `Toolbar` when tabs share a header);
   the table keeps the full width. The form's error is shown inside the modal (a page-level alert
-  would be behind the overlay). Side drawers are for detail, logs and YAML, not for forms. A fixed
+  would be behind the overlay). Side drawers are for detail and logs, not for forms. A fixed
   form in a side column is not reintroduced: it took 40% of the width even when unused.
+- **The YAML editor ("New resource") is a centered `Modal` of size `editor`**: 85% of the height
+  and 1100px wide, or 70% of a wider screen, with a fullscreen toggle and Validate/Apply together
+  bottom right. In a side drawer manifests wrapped and the panel felt cramped. A template selector
+  (`lib/yamlTemplates.ts`) starts on the tab's kind (Deployment, HTTPRoute…; ConfigMap when the
+  tab has none), fills in the namespace in view, and asks before replacing edited text.
 - **The namespace filter is multi-valued and does NOT classify namespaces.** It travels as a
   comma-separated list (`?ns=a,b` in the UI, `?namespace=a,b` in the API; helpers in
   `lib/namespaces.ts`, `parseNamespaces` in `api/resources.go`). The comma is safe because a name
