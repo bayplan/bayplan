@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -26,6 +28,16 @@ type externalIdentity struct {
 	Name     string
 	Email    string
 	Groups   []string
+	// Picture is the OIDC picture URL; the server fetches it (syncIdPPicture).
+	Picture string
+	// Photo is the directory photo (LDAP); with SyncPhoto the stored
+	// directory photo follows it, removed when it is empty.
+	Photo     []byte
+	SyncPhoto bool
+	// DNSubject, for LDAP, is the "ldap:dn:" subject of the same entry: a
+	// user keyed on it (the entry lacked the ID attribute when they first
+	// signed in) is re-keyed to Subject instead of becoming a second user.
+	DNSubject string
 }
 
 // externalLoginError is a refused login: Reason is the code the UI maps to a
@@ -57,6 +69,15 @@ func completeExternalLogin(ctx context.Context, db *pgxpool.Pool, logger *slog.L
 		return 0, &externalLoginError{Reason: "invalid_username", Msg: "the username from the identity source is empty, too long or has control characters"}
 	}
 
+	if id.DNSubject != "" && id.DNSubject != id.Subject {
+		if _, err := db.Exec(ctx,
+			`UPDATE users SET sso_subject = $1, updated_at = now()
+			 WHERE source = 'ldap' AND sso_subject = $2
+			   AND NOT EXISTS (SELECT 1 FROM users WHERE sso_subject = $1)`,
+			id.Subject, id.DNSubject); err != nil {
+			return 0, &externalLoginError{Reason: "sso_failed", Msg: "failed re-keying the user", Err: err}
+		}
+	}
 	userID, disabled, err := upsertExternalUser(ctx, db, id)
 	if err != nil {
 		if errors.Is(err, errUsernameConflict) {
@@ -109,6 +130,28 @@ func completeExternalLogin(ctx context.Context, db *pgxpool.Pool, logger *slog.L
 		})
 		return 0, &externalLoginError{Reason: "no_role_mapped", Msg: "none of the user's groups maps to a role and there is no manual assignment"}
 	}
+	// The identity source just vouched for the user: their API tokens stay
+	// valid from here (identityguard.go).
+	// The app's clock, like the token guard's: it compares this time with
+	// refusals it timed itself (identityguard.go).
+	if _, err := db.Exec(ctx, `UPDATE users SET identity_checked_at = $2 WHERE id = $1`, userID, time.Now()); err != nil {
+		logger.Warn("login: failed to record the identity check", "error", err)
+	}
+	// Photos only once the sign-in is accepted: a refused account must not
+	// make the server fetch or store anything.
+	if id.SyncPhoto {
+		// A broken directory photo must not block the sign-in. With no
+		// photo attribute configured Photo is nil, which removes a
+		// directory photo stored while one was.
+		if err := syncDirectoryAvatar(ctx, db, userID, id.Photo, ""); err != nil {
+			logger.Warn("login: directory photo ignored", "user", id.Username, "error", err)
+		}
+	}
+	if id.Source == "oidc" {
+		// Fetched in the background: a slow photo host must not delay the
+		// sign-in, and the photo shows from the next page load.
+		go syncIdPPicture(context.WithoutCancel(ctx), db, logger, userID, id.Picture)
+	}
 	return userID, nil
 }
 
@@ -122,16 +165,46 @@ var errUsernameConflict = errors.New("username already in use by another user")
 // of truth for these users (which is why PATCH /api/auth/profile rejects
 // them). They are stored as NULL when the source does not carry them.
 func upsertExternalUser(ctx context.Context, pool *pgxpool.Pool, id externalIdentity) (userID int64, disabled bool, err error) {
-	err = pool.QueryRow(ctx,
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, false, fmt.Errorf("%s: user upsert failed: %w", id.Source, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The unique index is case-sensitive; names are not, to the people and
+	// directories using them: "Ana" from a directory must not become a
+	// second account next to another user "ana". The check and the insert
+	// run under a lock on the lower-cased name, so two creations racing
+	// cannot both pass it (lockUsername).
+	if err := lockUsername(ctx, tx, id.Username); err != nil {
+		return 0, false, fmt.Errorf("%s: user upsert failed: %w", id.Source, err)
+	}
+	var clash bool
+	if err := tx.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM users WHERE lower(username) = lower($1) AND sso_subject IS DISTINCT FROM $2)
+		    AND NOT EXISTS (SELECT 1 FROM users WHERE sso_subject = $2)`,
+		id.Username, id.Subject).Scan(&clash); err != nil {
+		return 0, false, fmt.Errorf("%s: user lookup failed: %w", id.Source, err)
+	}
+	if clash {
+		return 0, false, fmt.Errorf("%w: %s", errUsernameConflict, id.Username)
+	}
+	err = tx.QueryRow(ctx,
 		`INSERT INTO users (username, source, sso_subject, display_name, email)
 		 VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''))
 		 ON CONFLICT (sso_subject) DO UPDATE SET
 		     updated_at = now(),
 		     display_name = NULLIF($4, ''),
 		     email = NULLIF($5, '')
+		 WHERE users.source = EXCLUDED.source
 		 RETURNING id, disabled`,
 		id.Username, id.Source, id.Subject, id.Name, id.Email,
 	).Scan(&userID, &disabled)
+	// No row back: the subject belongs to a user of another source (an OIDC
+	// subject that happens to start with "ldap:", say). Never take that
+	// account over; report it like a username clash.
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, fmt.Errorf("%w: subject of a %s user taken by another source", errUsernameConflict, id.Source)
+	}
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
@@ -139,5 +212,16 @@ func upsertExternalUser(ctx context.Context, pool *pgxpool.Pool, id externalIden
 		}
 		return 0, false, fmt.Errorf("%s: user upsert failed: %w", id.Source, err)
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, false, fmt.Errorf("%s: user upsert failed: %w", id.Source, err)
+	}
 	return userID, disabled, nil
+}
+
+// lockUsername serializes, until the end of tx, the creations of users whose
+// names are equal ignoring case: the case-insensitive uniqueness check is a
+// read, and the index only enforces the exact spelling.
+func lockUsername(ctx context.Context, tx pgx.Tx, username string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('bayplan:username:' || lower($1), 0))`, username)
+	return err
 }

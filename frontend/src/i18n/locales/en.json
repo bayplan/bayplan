@@ -679,7 +679,10 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "Reset two-step verification",
-    "mfaResetConfirm": "Remove the two-step verification of {{username}} and close their sessions? If it is required, they will set it up again at their next sign-in."
+    "mfaResetConfirm": "Remove the two-step verification of {{username}} and close their sessions? If it is required, they will set it up again at their next sign-in.",
+    "removePhoto": "Remove photo",
+    "removePhotoConfirm": "Remove the photo of {{username}}? A photo from their directory or identity provider comes back at their next sign-in if it is still there.",
+    "confirmDeleteLdap": "Delete {{username}}? It is a directory user: if they still sign in with their directory password, the account is created again. To keep them out, disable them instead."
   },
   "groupMappings": {
     "navTitle": "SSO groups",
@@ -714,6 +717,7 @@
       "hint": "How this instance is reached from outside.",
       "publicURL": "Public URL",
       "publicURLHint": "Used to build the SSO redirect URI and absolute links. It must be the URL users open the application with, including the TLS proxy.",
+      "passkeysHostChange": "Changing the host makes the passkeys registered so far unusable: their users then sign in with the authenticator app or a recovery code, and add a new passkey from their account.",
       "agentImage": "Agent image",
       "agentImageHint": "Empty = the image of the same version as this server ({{version}}): {{image}}. Agents upgrade themselves to the version the server publishes (same repository, different tag). Change it only if you publish the image in your own registry.",
       "agentCACert": "Agent CA certificate",
@@ -870,7 +874,9 @@
       "testUser": "Test user (optional)",
       "testUserHint": "“Test connection” looks this user up and lists their groups, without their password.",
       "validating": "Checking the directory…",
-      "inactive": "Directory sign-in is enabled but not working: {{error}}"
+      "inactive": "Directory sign-in is enabled but not working: {{error}}",
+      "photoAttr": "Photo attribute",
+      "photoAttrHint": "thumbnailPhoto in Active Directory, jpegPhoto in OpenLDAP. Empty: no photo. A photo the user uploads always wins."
     },
     "mfa": {
       "title": "Two-step verification",
@@ -1852,6 +1858,8 @@
     "codesContinue": "Continue",
     "errorExpired": "The verification expired. Sign in again.",
     "errorTooMany": "Too many attempts. Wait a minute and try again.",
+    "errorServer": "Something went wrong on the server. Try again in a moment.",
+    "errorBusy": "Another attempt is still being checked. Wait a moment and try again.",
     "errorInvalid": "The code is not valid. Check the time on your phone and try again.",
     "errorRequired": "Your administrator requires two-step verification: it cannot be turned off.",
     "setupTitle": "Turn on two-step verification",
@@ -1868,6 +1876,12 @@
     "regenerate": "New recovery codes",
     "disable": "Turn off",
     "confirmWithCode": "Confirm with your passkey, a code from your app or a recovery code.",
+    "confirmWithPassword": "Confirm with your password before adding your first verification method.",
+    "currentPassword": "Current password",
+    "passwordInvalid": "Wrong password.",
+    "passwordRequired": "Your verification methods changed: confirm with your password instead.",
+    "recoveryNotForEnroll": "To add a verification method, confirm with your authenticator app's code or a passkey. Lost them? Turn the old method off with a recovery code, then add the new one with your password.",
+    "factorRequired": "Your verification methods changed: confirm with your code or passkey instead.",
     "passkeyHint": "Confirm with your passkey: fingerprint, face, PIN or security key.",
     "passkeyUse": "Use passkey",
     "useCodeInstead": "Use a code from the app or a recovery code",
@@ -1886,6 +1900,8 @@
     "passkeysHint": "Sign in with your fingerprint, face or a security key instead of typing a code. Add one on each device you use.",
     "passkeysUnsupported": "This browser does not support passkeys.",
     "passkeysUnavailable": "Passkeys need the server's public URL (Settings → General).",
+    "passkeysWrongAddress": "Passkeys only work at the server's public address ({{host}}). Open Bayplan there to add or use one.",
+    "passkeyUnavailableLogin": "Your passkey can't be used at this address (it depends on the server's public URL). Use your authenticator app or a recovery code; if you have neither, ask an administrator.",
     "passkeySynced": "Synced",
     "passkeyDates": "Added {{created}} · last used {{used}}",
     "passkeyRename": "Rename passkey",
@@ -1916,7 +1932,20 @@
     "recoveryHint": "Single-use codes to sign in if you lose your passkeys and your authenticator app.",
     "recoveryLow": "You are running out of recovery codes: generate new ones and keep them somewhere safe.",
     "oidcManaged": "Your sign-in and its second factor are managed by {{provider}}.",
-    "ldapPassword": "Your password is the one of your directory account: change it there."
+    "ldapPassword": "Your password is the one of your directory account: change it there.",
+    "photoTitle": "Photo",
+    "photoUpload": "Upload photo",
+    "photoChange": "Change photo",
+    "photoRemove": "Remove",
+    "photoHint": "PNG, JPEG, WebP or GIF. It is cropped to a square.",
+    "photoFromDirectory": "From your directory account. Upload one to replace it.",
+    "photoFromIdp": "From your identity provider. Upload one to replace it.",
+    "photoTooLarge": "The photo is too large (5 MB at most).",
+    "photoUnsupported": "That file is not a PNG, JPEG, WebP or GIF image.",
+    "photoCropTitle": "Frame your photo",
+    "photoCropHint": "Drag to move it, use the slider or the wheel to zoom.",
+    "photoCropSave": "Save photo",
+    "photoZoom": "Zoom"
   },
   "access": {
     "title": "Users and access",

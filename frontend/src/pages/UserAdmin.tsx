@@ -1,11 +1,11 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Eye, KeyRound, Plus, Power, ShieldOff, Trash2, X } from 'lucide-react'
+import { Eye, ImageOff, KeyRound, Plus, Power, ShieldOff, Trash2, X } from 'lucide-react'
 import * as usersApi from '../api/users'
 import * as clustersApi from '../api/clusters'
 import { useAuth } from '../hooks/useAuth'
-import { Alert, Badge, Button, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
+import { Alert, Avatar, Badge, Button, DataTable, Field, Input, MenuItem, Modal, PageHeader, RowActions, Select, Toolbar, useConfirm, type DataTableColumn } from '../components/ui'
 import { useTableState } from '../hooks/useTableState'
 import { roleTone } from '../lib/status'
 import { useUrlState } from '../hooks/useUrlState'
@@ -98,6 +98,15 @@ export function UserAdmin() {
     onError: (err) => setError(apiErrorText(err, t('userAdmin.actionError'))),
   })
 
+  const removeAvatarMutation = useMutation({
+    mutationFn: (userId: number) => usersApi.removeUserAvatar(userId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      setError(null)
+    },
+    onError: (err) => setError(apiErrorText(err, t('userAdmin.actionError'))),
+  })
+
   const resetMFAMutation = useMutation({
     mutationFn: (userId: number) => usersApi.resetUserMFA(userId),
     onSuccess: () => {
@@ -152,7 +161,8 @@ export function UserAdmin() {
       // about a user and cannot be deduced from the loose "Roles" assignments) is
       // opened from the row menu, like the rest of the actions.
       render: (u) => (
-        <>
+        <span className="inline-flex items-center gap-2">
+          <Avatar src={u.avatar} name={u.username} size="xs" />
           {u.username}
           {u.disabled && <span className="ml-1 text-xs font-normal text-danger">({t('userAdmin.disabled')})</span>}
           {u.mfaEnabled && (
@@ -161,7 +171,7 @@ export function UserAdmin() {
               {u.mfaMethods?.length ? ` · ${u.mfaMethods.map((m) => (m === 'passkey' ? t('mfa.methodPasskey') : t('mfa.methodApp'))).join(' + ')}` : ''}
             </Badge>
           )}
-        </>
+        </span>
       ),
     },
     {
@@ -282,7 +292,19 @@ export function UserAdmin() {
                     {u.disabled ? t('userAdmin.enable') : t('userAdmin.disable')}
                   </MenuItem>
                 )}
-                {u.mfaEnabled && (
+                {!!u.avatar && (
+                  <MenuItem
+                    disabled={removeAvatarMutation.isPending}
+                    onSelect={async () => {
+                      if (!(await confirm({ title: t('userAdmin.removePhoto'), description: t('userAdmin.removePhotoConfirm', { username: u.username }), danger: true, confirmLabel: t('userAdmin.removePhoto') }))) return
+                      removeAvatarMutation.mutate(u.id)
+                    }}
+                  >
+                    <ImageOff className="h-4 w-4" aria-hidden="true" />
+                    {t('userAdmin.removePhoto')}
+                  </MenuItem>
+                )}
+                {u.mfaEnabled && !esUnoMismo && (
                   <MenuItem
                     disabled={resetMFAMutation.isPending}
                     onSelect={async () => {
@@ -294,12 +316,14 @@ export function UserAdmin() {
                     {t('userAdmin.mfaReset')}
                   </MenuItem>
                 )}
-                {!esUnoMismo && u.source !== 'oidc' && (
+                {/* A disabled LDAP user is kept: deleting them would let their next
+                    directory sign-in create them again, enabled. */}
+                {!esUnoMismo && u.source !== 'oidc' && !(u.source === 'ldap' && u.disabled) && (
                   <MenuItem
                     danger
                     disabled={deleteMutation.isPending}
                     onSelect={async () => {
-                      if (!(await confirm({ title: t('userAdmin.delete'), description: t('userAdmin.confirmDelete', { username: u.username }), danger: true, confirmLabel: t('userAdmin.delete') }))) return
+                      if (!(await confirm({ title: t('userAdmin.delete'), description: u.source === 'ldap' ? t('userAdmin.confirmDeleteLdap', { username: u.username }) : t('userAdmin.confirmDelete', { username: u.username }), danger: true, confirmLabel: t('userAdmin.delete') }))) return
                       deleteMutation.mutate(u.id)
                     }}
                   >

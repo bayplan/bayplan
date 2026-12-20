@@ -679,7 +679,10 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "重置两步验证",
-    "mfaResetConfirm": "删除 {{username}} 的两步验证并结束其会话？如果为必需，用户将在下次登录时重新设置。"
+    "mfaResetConfirm": "删除 {{username}} 的两步验证并结束其会话？如果为必需，用户将在下次登录时重新设置。",
+    "removePhoto": "移除照片",
+    "removePhotoConfirm": "移除 {{username}} 的照片？如果照片来自其目录或身份提供商且仍然存在，将在其下次登录时恢复。",
+    "confirmDeleteLdap": "删除 {{username}}？这是目录用户：如果其再次使用目录密码登录，账户会被重新创建。要阻止其访问，请改为禁用。"
   },
   "groupMappings": {
     "navTitle": "SSO 组",
@@ -714,6 +717,7 @@
       "hint": "外部访问此实例的方式。",
       "publicURL": "公开 URL",
       "publicURLHint": "用于构建 SSO 重定向 URI 和绝对链接。必须是用户打开应用所用的 URL，包含 TLS 代理。",
+      "passkeysHostChange": "更改主机后，目前已注册的通行密钥将无法使用：用户需要使用身份验证器应用或恢复码登录，然后在账户中添加新的通行密钥。",
       "agentImage": "Agent 镜像",
       "agentImageHint": "留空 = 与本服务器相同版本的镜像（{{version}}）：{{image}}。Agent 会自行升级到服务器发布的版本（同一仓库，不同 tag）。仅在你将镜像发布到自有仓库时才需修改。",
       "agentCACert": "Agent 的 CA 证书",
@@ -870,7 +874,9 @@
       "testUser": "测试用户（可选）",
       "testUserHint": "“测试连接”会查找此用户并列出其组，无需其密码。",
       "validating": "正在检查目录…",
-      "inactive": "目录登录已启用但无法工作：{{error}}"
+      "inactive": "目录登录已启用但无法工作：{{error}}",
+      "photoAttr": "照片属性",
+      "photoAttrHint": "Active Directory 中为 thumbnailPhoto，OpenLDAP 中为 jpegPhoto。留空：不读取照片。用户上传的照片始终优先。"
     },
     "mfa": {
       "title": "两步验证",
@@ -1852,6 +1858,8 @@
     "codesContinue": "继续",
     "errorExpired": "验证已过期。请重新登录。",
     "errorTooMany": "尝试次数过多。请等待一分钟后重试。",
+    "errorServer": "服务器出错了，请稍后重试。",
+    "errorBusy": "另一次尝试仍在验证中，请稍候再试。",
     "errorInvalid": "验证码无效。请检查手机时间后重试。",
     "errorRequired": "管理员要求启用两步验证：无法关闭。",
     "setupTitle": "启用两步验证",
@@ -1868,6 +1876,12 @@
     "regenerate": "新的恢复码",
     "disable": "关闭",
     "confirmWithCode": "请使用通行密钥、应用验证码或恢复码确认。",
+    "confirmWithPassword": "添加第一个验证方式之前，请用密码确认。",
+    "currentPassword": "当前密码",
+    "passwordInvalid": "密码错误。",
+    "passwordRequired": "你的验证方式已更改：请改用密码确认。",
+    "recoveryNotForEnroll": "要添加验证方式，请使用身份验证器应用的验证码或通行密钥确认。丢失了？请先用恢复码停用旧方式，再用密码添加新方式。",
+    "factorRequired": "你的验证方式已更改：请改用验证码或通行密钥确认。",
     "passkeyHint": "使用通行密钥确认：指纹、面容、PIN 或安全密钥。",
     "passkeyUse": "使用通行密钥",
     "useCodeInstead": "使用应用验证码或恢复码",
@@ -1886,6 +1900,8 @@
     "passkeysHint": "使用指纹、面容或安全密钥登录，无需输入验证码。请在您使用的每台设备上添加一个。",
     "passkeysUnsupported": "此浏览器不支持通行密钥。",
     "passkeysUnavailable": "通行密钥需要服务器的公共 URL（设置 → 常规）。",
+    "passkeysWrongAddress": "通行密钥只能在服务器的公共地址（{{host}}）使用。请在该地址打开 Bayplan 来添加或使用通行密钥。",
+    "passkeyUnavailableLogin": "无法在此地址使用你的通行密钥（它取决于服务器的公共 URL）。请使用身份验证器应用或恢复码；如果两者都没有，请联系管理员。",
     "passkeySynced": "已同步",
     "passkeyDates": "添加于 {{created}} · 上次使用 {{used}}",
     "passkeyRename": "重命名通行密钥",
@@ -1916,7 +1932,20 @@
     "recoveryHint": "一次性代码，用于在同时丢失通行密钥和身份验证器应用时登录。",
     "recoveryLow": "恢复码所剩无几：请生成新的恢复码并妥善保存。",
     "oidcManaged": "您的登录及其第二因素由 {{provider}} 管理。",
-    "ldapPassword": "您的密码是目录账户的密码：请在目录中修改。"
+    "ldapPassword": "您的密码是目录账户的密码：请在目录中修改。",
+    "photoTitle": "照片",
+    "photoUpload": "上传照片",
+    "photoChange": "更换照片",
+    "photoRemove": "移除",
+    "photoHint": "PNG、JPEG、WebP 或 GIF。会裁剪为正方形。",
+    "photoFromDirectory": "来自您的目录账户。上传一张即可替换。",
+    "photoFromIdp": "来自您的身份提供商。上传一张即可替换。",
+    "photoTooLarge": "照片太大（最大 5 MB）。",
+    "photoUnsupported": "该文件不是 PNG、JPEG、WebP 或 GIF 图片。",
+    "photoCropTitle": "调整照片",
+    "photoCropHint": "拖动以移动，使用滑块或滚轮缩放。",
+    "photoCropSave": "保存照片",
+    "photoZoom": "缩放"
   },
   "access": {
     "title": "用户和访问",

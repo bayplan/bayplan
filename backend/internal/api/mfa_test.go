@@ -67,3 +67,22 @@ func TestMFAChallengeRejectsTamperingAndOtherCiphertexts(t *testing.T) {
 		t.Fatal("device cookie accepted as a challenge")
 	}
 }
+
+func TestChallengeSingleUse(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	c := mfaChallenge{Nonce: "n-single-use", Exp: now.Add(mfaLoginTTL).Unix()}
+	if !spendChallenge(c, now) {
+		t.Fatal("first use refused")
+	}
+	if spendChallenge(c, now) {
+		t.Fatal("second use accepted")
+	}
+	// Expired entries are dropped, so the set does not grow forever.
+	spendChallenge(mfaChallenge{Nonce: "n-other", Exp: now.Add(time.Hour).Unix()}, now.Add(mfaLoginTTL+time.Second))
+	usedChallenges.Lock()
+	_, kept := usedChallenges.m[c.Nonce]
+	usedChallenges.Unlock()
+	if kept {
+		t.Fatal("expired nonce kept")
+	}
+}

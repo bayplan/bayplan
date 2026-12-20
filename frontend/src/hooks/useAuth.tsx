@@ -19,8 +19,16 @@ export interface CurrentUser {
   mfaMethods?: authApi.MFAMethod[]
   /** The server can bind passkeys to a domain (public URL set, or localhost). */
   passkeysAvailable?: boolean
+  /** The host passkeys are bound to; another address cannot use them. */
+  passkeyRpId?: string
+  /** The address (scheme, host, port) passkeys work at. */
+  passkeyOrigin?: string
   /** Unused recovery codes (0 without two-step verification). */
   recoveryCodesLeft?: number
+  /** Photo URL ('' shows the initial) and where it came from. */
+  avatar?: string
+  /** 'directory' is the identity source's photo: LDAP, or the OIDC picture the server fetched. */
+  avatarSource?: '' | 'upload' | 'directory'
   /** Uninterpreted preferences document; usePreferences normalizes it. */
   preferences?: Record<string, unknown>
 }
@@ -40,6 +48,8 @@ interface AuthContextValue {
   setup: (token: string, newPassword: string) => Promise<void>
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>
   updateProfile: (payload: { displayName?: string; email?: string }) => Promise<void>
+  /** Uploads a profile photo (a File or a cropped Blob), or removes it with null. */
+  setAvatar: (image: Blob | null) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -122,8 +132,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await authApi.updateProfile(payload))
   }
 
+  async function setAvatar(image: Blob | null) {
+    setUser(image ? await authApi.uploadAvatar(image) : await authApi.removeAvatar())
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, verifyMFA, verifyPasskey, refresh, logout, setup, changePassword, updateProfile }}>
+    <AuthContext.Provider value={{ user, loading, login, verifyMFA, verifyPasskey, refresh, logout, setup, changePassword, updateProfile, setAvatar }}>
       {children}
     </AuthContext.Provider>
   )

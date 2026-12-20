@@ -20,6 +20,9 @@ export interface UserWithRoles {
   /** Two-step verification is on (an admin can reset it). */
   mfaEnabled?: boolean
   mfaMethods?: ('passkey' | 'totp')[]
+  /** Photo URL, '' without one; avatarUploaded: an admin can take it down. */
+  avatar?: string
+  avatarUploaded?: boolean
   roles: RoleAssignment[]
 }
 
@@ -76,6 +79,11 @@ export function revokeRole(userId: number, assignmentId: number) {
 // Entra ones: they are recreated on their next SSO login).
 export function deleteUser(id: number) {
   return api.delete(`/users/${id}`)
+}
+
+/** Takes down a photo the user uploaded. */
+export function removeUserAvatar(id: number) {
+  return api.delete(`/users/${id}/avatar`)
 }
 
 /** Removes a user's two-step verification and closes their sessions. */

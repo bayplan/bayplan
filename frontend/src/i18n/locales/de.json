@@ -679,7 +679,10 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "Zwei-Faktor-Authentifizierung zurücksetzen",
-    "mfaResetConfirm": "Die Zwei-Faktor-Authentifizierung von {{username}} entfernen und alle Sitzungen beenden? Ist sie Pflicht, wird sie bei der nächsten Anmeldung erneut eingerichtet."
+    "mfaResetConfirm": "Die Zwei-Faktor-Authentifizierung von {{username}} entfernen und alle Sitzungen beenden? Ist sie Pflicht, wird sie bei der nächsten Anmeldung erneut eingerichtet.",
+    "removePhoto": "Foto entfernen",
+    "removePhotoConfirm": "Foto von {{username}} entfernen? Ein Foto aus dem Verzeichnis oder vom Identitätsanbieter kommt bei der nächsten Anmeldung zurück, wenn es dort noch vorhanden ist.",
+    "confirmDeleteLdap": "{{username}} löschen? Es ist ein Verzeichnisbenutzer: Meldet er sich wieder mit seinem Verzeichnispasswort an, wird das Konto neu angelegt. Um ihn auszusperren, deaktivieren Sie ihn stattdessen."
   },
   "groupMappings": {
     "navTitle": "SSO-Gruppen",
@@ -714,6 +717,7 @@
       "hint": "Wie diese Instanz von außen erreicht wird.",
       "publicURL": "Öffentliche URL",
       "publicURLHint": "Wird für die SSO-Redirect-URI und absolute Links verwendet. Es muss die URL sein, mit der Benutzer die Anwendung öffnen, einschließlich des TLS-Proxys.",
+      "passkeysHostChange": "Wenn Sie den Host ändern, werden die bisher registrierten Passkeys unbrauchbar: Ihre Benutzer melden sich dann mit der Authenticator-App oder einem Wiederherstellungscode an und fügen in ihrem Konto einen neuen Passkey hinzu.",
       "agentImage": "Agent-Image",
       "agentImageHint": "Leer = das Image derselben Version wie dieser Server ({{version}}): {{image}}. Die Agenten aktualisieren sich selbst auf die vom Server veröffentlichte Version (gleiches Repository, anderer Tag). Nur ändern, wenn du das Image in einer eigenen Registry veröffentlichst.",
       "agentCACert": "CA-Zertifikat für Agenten",
@@ -870,7 +874,9 @@
       "testUser": "Testbenutzer (optional)",
       "testUserHint": "„Verbindung testen“ sucht diesen Benutzer und listet seine Gruppen, ohne sein Passwort.",
       "validating": "Verzeichnis wird geprüft…",
-      "inactive": "Die Verzeichnis-Anmeldung ist aktiviert, funktioniert aber nicht: {{error}}"
+      "inactive": "Die Verzeichnis-Anmeldung ist aktiviert, funktioniert aber nicht: {{error}}",
+      "photoAttr": "Foto-Attribut",
+      "photoAttrHint": "thumbnailPhoto in Active Directory, jpegPhoto in OpenLDAP. Leer: kein Foto. Ein vom Benutzer hochgeladenes Foto hat immer Vorrang."
     },
     "mfa": {
       "title": "Zwei-Faktor-Authentifizierung",
@@ -1852,6 +1858,8 @@
     "codesContinue": "Weiter",
     "errorExpired": "Die Bestätigung ist abgelaufen. Melden Sie sich erneut an.",
     "errorTooMany": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut.",
+    "errorServer": "Auf dem Server ist ein Fehler aufgetreten. Versuchen Sie es gleich noch einmal.",
+    "errorBusy": "Ein anderer Versuch wird noch geprüft. Warten Sie einen Moment und versuchen Sie es erneut.",
     "errorInvalid": "Der Code ist ungültig. Prüfen Sie die Uhrzeit Ihres Handys und versuchen Sie es erneut.",
     "errorRequired": "Ihr Administrator verlangt die Zwei-Faktor-Authentifizierung: Sie kann nicht deaktiviert werden.",
     "setupTitle": "Zwei-Faktor-Authentifizierung aktivieren",
@@ -1868,6 +1876,12 @@
     "regenerate": "Neue Wiederherstellungscodes",
     "disable": "Deaktivieren",
     "confirmWithCode": "Bestätigen Sie mit Ihrem Passkey, einem Code aus Ihrer App oder einem Wiederherstellungscode.",
+    "confirmWithPassword": "Bestätigen Sie mit Ihrem Passwort, bevor Sie Ihre erste Bestätigungsmethode hinzufügen.",
+    "currentPassword": "Aktuelles Passwort",
+    "passwordInvalid": "Falsches Passwort.",
+    "passwordRequired": "Ihre Bestätigungsmethoden haben sich geändert: Bestätigen Sie stattdessen mit Ihrem Passwort.",
+    "recoveryNotForEnroll": "Um eine Bestätigungsmethode hinzuzufügen, bestätigen Sie mit dem Code Ihrer Authenticator-App oder einem Passkey. Verloren? Deaktivieren Sie die alte Methode mit einem Wiederherstellungscode und fügen Sie die neue mit Ihrem Passwort hinzu.",
+    "factorRequired": "Ihre Bestätigungsmethoden haben sich geändert: Bestätigen Sie stattdessen mit Ihrem Code oder Passkey.",
     "passkeyHint": "Bestätigen Sie mit Ihrem Passkey: Fingerabdruck, Gesicht, PIN oder Sicherheitsschlüssel.",
     "passkeyUse": "Passkey verwenden",
     "useCodeInstead": "Code aus der App oder Wiederherstellungscode verwenden",
@@ -1886,6 +1900,8 @@
     "passkeysHint": "Melden Sie sich mit Fingerabdruck, Gesicht oder Sicherheitsschlüssel an, statt einen Code einzugeben. Fügen Sie auf jedem Gerät einen hinzu.",
     "passkeysUnsupported": "Dieser Browser unterstützt keine Passkeys.",
     "passkeysUnavailable": "Passkeys benötigen die öffentliche URL des Servers (Einstellungen → Allgemein).",
+    "passkeysWrongAddress": "Passkeys funktionieren nur unter der öffentlichen Adresse des Servers ({{host}}). Öffnen Sie Bayplan dort, um einen hinzuzufügen oder zu verwenden.",
+    "passkeyUnavailableLogin": "Ihr Passkey kann unter dieser Adresse nicht verwendet werden (er hängt von der öffentlichen URL des Servers ab). Verwenden Sie Ihre Authenticator-App oder einen Wiederherstellungscode; wenn Sie keines von beiden haben, wenden Sie sich an einen Administrator.",
     "passkeySynced": "Synchronisiert",
     "passkeyDates": "Hinzugefügt am {{created}} · zuletzt verwendet {{used}}",
     "passkeyRename": "Passkey umbenennen",
@@ -1916,7 +1932,20 @@
     "recoveryHint": "Einmalcodes zur Anmeldung, falls Sie Ihre Passkeys und Ihre Authenticator-App verlieren.",
     "recoveryLow": "Sie haben nur noch wenige Wiederherstellungscodes: Erzeugen Sie neue und bewahren Sie sie sicher auf.",
     "oidcManaged": "Ihre Anmeldung und deren zweiter Faktor werden von {{provider}} verwaltet.",
-    "ldapPassword": "Ihr Passwort ist das Ihres Verzeichniskontos: Ändern Sie es dort."
+    "ldapPassword": "Ihr Passwort ist das Ihres Verzeichniskontos: Ändern Sie es dort.",
+    "photoTitle": "Foto",
+    "photoUpload": "Foto hochladen",
+    "photoChange": "Foto ändern",
+    "photoRemove": "Entfernen",
+    "photoHint": "PNG, JPEG, WebP oder GIF. Es wird quadratisch zugeschnitten.",
+    "photoFromDirectory": "Stammt aus Ihrem Verzeichniskonto. Laden Sie eines hoch, um es zu ersetzen.",
+    "photoFromIdp": "Stammt von Ihrem Identitätsanbieter. Laden Sie eines hoch, um es zu ersetzen.",
+    "photoTooLarge": "Das Foto ist zu groß (höchstens 5 MB).",
+    "photoUnsupported": "Diese Datei ist kein PNG-, JPEG-, WebP- oder GIF-Bild.",
+    "photoCropTitle": "Foto zuschneiden",
+    "photoCropHint": "Zum Verschieben ziehen; mit dem Regler oder dem Mausrad zoomen.",
+    "photoCropSave": "Foto speichern",
+    "photoZoom": "Zoom"
   },
   "access": {
     "title": "Benutzer und Zugriff",

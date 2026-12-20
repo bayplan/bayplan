@@ -29,29 +29,33 @@ type Deps struct {
 	Sessions       *session.Manager
 	LoginLimiter   *middleware.IPRateLimiter
 	AccountLimiter *middleware.AccountLimiter
-	Health         *HealthHandler
-	Keyring        *crypto.Keyring
-	K8sManager     *k8s.Manager
-	OIDC           *OIDCHandler    // SSO login; its routes respond 404 while SSO is disabled
-	LDAP           *LDAPHandler    // LDAP directory login settings; nil disables LDAP
-	LogsHandler    *ws.LogsHandler // built in main.go so that metrics.New can read its active streams counter
-	ExecHandler    *ws.ExecHandler // same, for the active terminal sessions gauge
-	Metrics        *metrics.Metrics
-	Settings       *settings.Store
-	Helm           *HelmHandler          // nil disables the catalog and the Helm releases
-	GitOps         *GitOpsHandler        // nil disables the GitOps sources
-	AgentHub       http.Handler          // WebSocket of the agents (internal/agent.Hub)
-	AgentAuth      AgentAuthenticator    // the same Hub, for the agent's HTTP routes (RBAC)
-	Docker         *DockerHandler        // Docker/Podman environments via agent
-	Cloud          *CloudHandler         // cloud provider credentials (EKS/AKS/GKE); nil disables the connector
-	Notify         *NotificationsHandler // notification channels and rules; nil disables
-	Registries     *RegistriesHandler    // image registries and pull secrets per namespace; nil disables
-	Backups        *BackupHandler        // configuration backups to S3; nil disables
-	Images         *ImagesHandler        // image inventory and Trivy scanning
-	Extensions     *ExtensionsHandler    // links to external tools per cluster
-	DockerWS       *ws.DockerHandler     // logs and terminal of Docker containers
-	KubectlWS      *ws.KubectlHandler    // kubectl web shell (admin over the cluster)
-	Web            http.Handler          // embedded frontend, serves everything not registered explicitly
+	// PasswordCheckLimiter: see AuthHandler.PasswordCheckLimiter.
+	PasswordCheckLimiter *middleware.AccountLimiter
+	// CodeLimiter: see AuthHandler.CodeLimiter.
+	CodeLimiter *middleware.AccountLimiter
+	Health      *HealthHandler
+	Keyring     *crypto.Keyring
+	K8sManager  *k8s.Manager
+	OIDC        *OIDCHandler    // SSO login; its routes respond 404 while SSO is disabled
+	LDAP        *LDAPHandler    // LDAP directory login settings; nil disables LDAP
+	LogsHandler *ws.LogsHandler // built in main.go so that metrics.New can read its active streams counter
+	ExecHandler *ws.ExecHandler // same, for the active terminal sessions gauge
+	Metrics     *metrics.Metrics
+	Settings    *settings.Store
+	Helm        *HelmHandler          // nil disables the catalog and the Helm releases
+	GitOps      *GitOpsHandler        // nil disables the GitOps sources
+	AgentHub    http.Handler          // WebSocket of the agents (internal/agent.Hub)
+	AgentAuth   AgentAuthenticator    // the same Hub, for the agent's HTTP routes (RBAC)
+	Docker      *DockerHandler        // Docker/Podman environments via agent
+	Cloud       *CloudHandler         // cloud provider credentials (EKS/AKS/GKE); nil disables the connector
+	Notify      *NotificationsHandler // notification channels and rules; nil disables
+	Registries  *RegistriesHandler    // image registries and pull secrets per namespace; nil disables
+	Backups     *BackupHandler        // configuration backups to S3; nil disables
+	Images      *ImagesHandler        // image inventory and Trivy scanning
+	Extensions  *ExtensionsHandler    // links to external tools per cluster
+	DockerWS    *ws.DockerHandler     // logs and terminal of Docker containers
+	KubectlWS   *ws.KubectlHandler    // kubectl web shell (admin over the cluster)
+	Web         http.Handler          // embedded frontend, serves everything not registered explicitly
 	// AgentCA returns the CA of the server's own HTTPS (self-signed mode), or
 	// nil. It goes into the agent manifests; see ClusterHandler.agentCACert.
 	AgentCA func() []byte
@@ -153,7 +157,7 @@ func NewRouter(d Deps) http.Handler {
 
 	// --- Auth ---
 	authHandler := &AuthHandler{
-		DB: d.DB, Sessions: d.Sessions, Logger: d.Logger, LoginLimiter: d.LoginLimiter, AccountLimiter: d.AccountLimiter, Keyring: d.Keyring,
+		DB: d.DB, Sessions: d.Sessions, Logger: d.Logger, LoginLimiter: d.LoginLimiter, AccountLimiter: d.AccountLimiter, PasswordCheckLimiter: d.PasswordCheckLimiter, CodeLimiter: d.CodeLimiter, Keyring: d.Keyring,
 		SSO: d.OIDC.Manager, Metrics: d.Metrics,
 	}
 	if d.LDAP != nil {
@@ -189,6 +193,9 @@ func NewRouter(d Deps) http.Handler {
 	// Profile and preferences of the session's user: no permissions needed
 	// beyond having a session, because only one's own can be modified (the id
 	// comes from the session, never from the request body).
+	mux.Handle("PUT /api/auth/avatar", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.PutAvatar))))
+	mux.Handle("DELETE /api/auth/avatar", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.DeleteAvatar))))
+	mux.Handle("GET /api/users/{id}/avatar", requireSession(GetAvatar(d.DB)))
 	mux.Handle("PATCH /api/auth/profile", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.UpdateProfile))))
 	mux.Handle("PATCH /api/auth/preferences", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.UpdatePreferences))))
 	// Personal API tokens: only from the cookie session (the handler checks
@@ -372,6 +379,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("PATCH /api/users/{id}", requireAdminMutation(usersHandler.SetDisabled))
 	mux.Handle("DELETE /api/users/{id}", requireAdminMutation(usersHandler.Delete))
 	mux.Handle("POST /api/users/{id}/mfa/reset", requireAdminMutation(usersHandler.ResetMFA))
+	mux.Handle("DELETE /api/users/{id}/avatar", requireAdminMutation(usersHandler.RemoveAvatar))
 	mux.Handle("GET /api/users/{id}/access", requireAdmin(usersHandler.Access))
 	mux.Handle("POST /api/users/{id}/roles", requireAdminMutation(usersHandler.GrantRole))
 	mux.Handle("DELETE /api/users/{id}/roles/{assignmentId}", requireAdminMutation(usersHandler.RevokeRole))

@@ -24,7 +24,7 @@ func TestRelyingParty(t *testing.T) {
 		{"http://10.0.0.5:8080", "10.0.0.5:8080", "", "", ErrPasskeysUnavailable},
 	}
 	for _, c := range cases {
-		rp, err := RelyingParty(c.publicURL, c.host)
+		rp, err := RelyingParty(c.publicURL, c.host, false)
 		if c.err != nil {
 			if !errors.Is(err, c.err) {
 				t.Errorf("%q/%q: err = %v, want %v", c.publicURL, c.host, err, c.err)
@@ -55,5 +55,26 @@ func TestFactors(t *testing.T) {
 func TestCleanName(t *testing.T) {
 	if cleanName("  ") != "Passkey" || cleanName("Mac\x00 de Ana\n") != "Mac de Ana" || len([]rune(cleanName(strings.Repeat("ñ", 80)))) != 60 {
 		t.Fatal("cleanName")
+	}
+}
+
+func TestOriginDropsDefaultPort(t *testing.T) {
+	for in, want := range map[[2]string]string{
+		{"https", "Bayplan.Example.com:443"}: "https://bayplan.example.com",
+		{"http", "x:80"}:                     "http://x",
+		{"https", "x:8443"}:                  "https://x:8443",
+		{"http", "localhost:8080"}:           "http://localhost:8080",
+		{"https", "[2001:db8::1]:443"}:       "https://[2001:db8::1]",
+	} {
+		if got := Origin(in[0], in[1]); got != want {
+			t.Errorf("%v: %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestRelyingPartyLocalhostHTTPS(t *testing.T) {
+	rp, err := RelyingParty("", "localhost:8443", true)
+	if err != nil || rp.Config.RPOrigins[0] != "https://localhost:8443" {
+		t.Fatalf("localhost over TLS: %v %v", rp, err)
 	}
 }

@@ -36,10 +36,12 @@ var ErrPasskeyClone = errors.New("mfa: passkey counter went backwards")
 // to it and stop working if the panel moves to another domain. Without a
 // public URL, only a browser on localhost gets one (development); any other
 // host would let whoever controls the Host header pick the domain.
-func RelyingParty(publicURL, requestHost string) (*webauthn.WebAuthn, error) {
+func RelyingParty(publicURL, requestHost string, requestTLS bool) (*webauthn.WebAuthn, error) {
 	var rpID, origin string
 	if u, err := url.Parse(strings.TrimSpace(publicURL)); err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http") {
-		rpID, origin = u.Hostname(), u.Scheme+"://"+u.Host
+		// Lower case and without the scheme's default port, like browsers
+		// write an origin (https://x:443 is sent as https://x).
+		rpID, origin = strings.ToLower(u.Hostname()), Origin(u.Scheme, u.Host)
 	} else {
 		host := requestHost
 		if h, _, err := net.SplitHostPort(requestHost); err == nil {
@@ -50,7 +52,13 @@ func RelyingParty(publicURL, requestHost string) (*webauthn.WebAuthn, error) {
 		if host != "localhost" {
 			return nil, ErrPasskeysUnavailable
 		}
-		rpID, origin = host, "http://"+requestHost
+		// The scheme the browser used: the server's default is HTTPS with a
+		// self-signed certificate (https://localhost:8443).
+		scheme := "http"
+		if requestTLS {
+			scheme = "https"
+		}
+		rpID, origin = host, Origin(scheme, requestHost)
 	}
 	rp, err := webauthn.New(&webauthn.Config{
 		RPID:          rpID,
@@ -65,7 +73,9 @@ func RelyingParty(publicURL, requestHost string) (*webauthn.WebAuthn, error) {
 		},
 		AttestationPreference: protocol.PreferNoAttestation,
 		Timeouts: webauthn.TimeoutsConfig{
-			Login:        webauthn.TimeoutConfig{Enforce: true, Timeout: 2 * time.Minute},
+			// Same life as the challenge cookie that carries the ceremony
+			// (5 minutes), so an open dialog does not expire as "invalid".
+			Login:        webauthn.TimeoutConfig{Enforce: true, Timeout: 5 * time.Minute},
 			Registration: webauthn.TimeoutConfig{Enforce: true, Timeout: 5 * time.Minute},
 		},
 	})
@@ -229,18 +239,24 @@ func (s *Store) RenamePasskey(ctx context.Context, userID, id int64, name string
 
 // DeletePasskey removes one passkey. The recovery codes go too if it was the
 // user's last factor.
-func (s *Store) DeletePasskey(ctx context.Context, userID, id int64) error {
+func (s *Store) DeletePasskey(ctx context.Context, userID, id int64, keepOne bool) error {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockForEnrollment(ctx, tx, userID, false); err != nil {
+		return err
+	}
 	tag, err := tx.Exec(ctx, `DELETE FROM webauthn_credentials WHERE id = $2 AND user_id = $1`, userID, id)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() != 1 {
 		return ErrPasskeyNotFound
+	}
+	if err := checkKeepOne(ctx, tx, userID, keepOne); err != nil {
+		return err
 	}
 	if err := dropCodesIfNoFactor(ctx, tx, userID); err != nil {
 		return err
@@ -272,4 +288,18 @@ func cleanName(name string) string {
 		name = string(r[:60])
 	}
 	return name
+}
+
+// Origin renders scheme://host[:port] the way a browser sends it: lower
+// case, the scheme's default port left out.
+func Origin(scheme, host string) string {
+	scheme, host = strings.ToLower(scheme), strings.ToLower(host)
+	if h, port, err := net.SplitHostPort(host); err == nil && ((scheme == "https" && port == "443") || (scheme == "http" && port == "80")) {
+		host = h
+		// An IPv6 literal keeps its brackets, as browsers write it.
+		if strings.Contains(host, ":") {
+			host = "[" + host + "]"
+		}
+	}
+	return scheme + "://" + host
 }

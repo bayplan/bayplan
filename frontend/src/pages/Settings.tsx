@@ -159,6 +159,7 @@ function GeneralCard({ initial, onSaved }: { initial: settingsApi.ServerSettings
         <Field label={t('settings.server.publicURL')} hint={t('settings.server.publicURLHint')}>
           <Input mono type="url" value={publicURL} onChange={(e) => setPublicURL(e.target.value)} placeholder={window.location.origin} />
         </Field>
+        {hostOf(initial.publicURL) !== '' && hostOf(publicURL) !== hostOf(initial.publicURL) && <Alert tone="warning">{t('settings.server.passkeysHostChange')}</Alert>}
         {error && <Alert tone="danger">{error}</Alert>}
         {saved && <Alert tone="success">{t('settings.saved')}</Alert>}
         <Button type="submit" variant="primary" disabled={mutation.isPending}>
@@ -335,4 +336,13 @@ function CostsCard({ initial, onSaved }: { initial: settingsApi.CostSettings; on
       </form>
     </Card>
   )
+}
+
+/** The host of a URL, "" when it is not one: passkeys are bound to it. */
+function hostOf(u: string): string {
+  try {
+    return new URL(u.trim()).hostname
+  } catch {
+    return ''
+  }
 }

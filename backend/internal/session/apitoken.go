@@ -69,11 +69,12 @@ func (m *Manager) validateAPIToken(ctx context.Context, raw string) (*Session, e
 		expiresAt *time.Time
 		revokedAt *time.Time
 		disabled  bool
+		source    string
 	)
 	err := m.Pool.QueryRow(ctx,
-		`SELECT t.id, t.user_id, u.username, t.read_only, t.expires_at, t.revoked_at, u.disabled
+		`SELECT t.id, t.user_id, u.username, t.read_only, t.expires_at, t.revoked_at, u.disabled, u.source
 		 FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = $1`, hash,
-	).Scan(&id, &s.UserID, &s.Username, &s.ReadOnly, &expiresAt, &revokedAt, &disabled)
+	).Scan(&id, &s.UserID, &s.Username, &s.ReadOnly, &expiresAt, &revokedAt, &disabled, &source)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrTokenNotFound
 	}
@@ -82,6 +83,13 @@ func (m *Manager) validateAPIToken(ctx context.Context, raw string) (*Session, e
 	}
 	if revokedAt != nil || disabled || (expiresAt != nil && time.Now().After(*expiresAt)) {
 		return nil, ErrTokenNotFound
+	}
+	if m.TokenGuard != nil && source != "local" {
+		if err := m.TokenGuard(ctx, s.UserID); errors.Is(err, ErrTokenNotFound) {
+			return nil, ErrTokenNotFound
+		} else if err != nil {
+			return nil, fmt.Errorf("session: failed to check the token's user: %w", err)
+		}
 	}
 	s.ViaToken = true
 	// last_used_at with minute granularity: a script making a hundred

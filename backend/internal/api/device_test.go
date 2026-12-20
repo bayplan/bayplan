@@ -71,8 +71,17 @@ func TestDeviceCookie(t *testing.T) {
 		t.Fatal("a ciphertext without the device context must not count")
 	}
 
+	// One character inside the ciphertext, always changed (the last ones
+	// may already read "AA", or carry only padding bits).
+	v := []byte(cookies[0].Value)
+	i := len(v) - 10
+	if v[i] == 'A' {
+		v[i] = 'B'
+	} else {
+		v[i] = 'A'
+	}
 	forged := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
-	forged.AddCookie(&http.Cookie{Name: deviceCookieName, Value: cookies[0].Value[:len(cookies[0].Value)-2] + "AA"})
+	forged.AddCookie(&http.Cookie{Name: deviceCookieName, Value: string(v)})
 	if knownDevice(forged, k, "admin", "epoch1", now) != "" {
 		t.Fatal("a tampered cookie must not count")
 	}

@@ -53,6 +53,8 @@ export interface LDAPSettings {
   displayNameAttr: string
   emailAttr: string
   uidAttr: string
+  /** Attribute with the user's photo ('' reads none). */
+  photoAttr: string
   groupMode: 'memberOf' | 'search'
   groupBaseDN: string
   groupFilter: string
@@ -152,7 +154,9 @@ export function updateMFAPolicy(payload: MFAPolicy) {
 }
 
 export function updateLDAP(payload: LDAPSettingsPayload) {
-  return api.put<LDAPSettings>('/settings/auth.ldap', payload, { timeout: 25_000 }).then((r) => r.data)
+  // Up to the server's worst case: the connection check (15 s) plus, when
+  // the unique ID attribute changes, re-keying the directory users (60 s).
+  return api.put<LDAPSettings>('/settings/auth.ldap', payload, { timeout: 90_000 }).then((r) => r.data)
 }
 
 /** Service account bind and, with testUser, that user's DN and groups (nothing is saved). */

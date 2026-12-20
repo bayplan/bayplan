@@ -419,9 +419,12 @@ settings (`settings.MigrateLegacyEntra`); `/api/auth/entra/*` are aliases of the
 Directory users (Active Directory, OpenLDAP, FreeIPA) sign in through the **same form and the
 same `POST /api/auth/login`** as local users, with the same IP and account limiters. A **local
 account always wins**: `AuthHandler.ldapFor` sends a name to the directory only when LDAP is
-active and no `source='local'` user has it, so the bootstrap admin keeps working while the
-directory is down and a directory entry cannot take over a local name. The flow is
-search-then-bind:
+active and no `source='local'` user has it (compared case-insensitively, like directories
+compare names), so the bootstrap admin keeps working while the directory is down and a
+directory entry cannot take over a local name, nor sit next to it as "Ana" beside "ana" (an
+external sign-in whose name differs from another user's only in case is refused too). Besides the
+per-name bucket, every password guess is also charged to a bucket per directory entry, so the
+aliases a user filter accepts (uid, mail) share one budget. The flow is search-then-bind:
 1. The service account (`bindDN`, password encrypted in `settings.auth.ldap`) searches
    `userBaseDN` with `userFilter`. `{username}` goes through `EscapeFilter`, so `*)(uid=*` is not
    LDAP injection. The search must return **exactly one** entry.
@@ -444,7 +447,13 @@ From there the login ends exactly like OIDC, in `completeExternalLogin`
 the disabled flag, sync roles from `group_role_mappings` and apply the last-admin guard, then
 `HasAnyAssignment`. The subject is `ldap:` plus the `uidAttr` value (`entryUUID`, `objectGUID`
 rendered in AD's GUID form, `ipaUniqueID`), so a renamed user keeps their account and it cannot
-collide with an OIDC subject. Without that attribute the DN stands in. `group_role_mappings`
+collide with an OIDC subject. Without that attribute the DN stands in (`ldap:dn:`), and such a
+user is re-keyed to the attribute at their next sign-in once the entry has it, matched by the DN
+of the entry that just authenticated. Changing `uidAttr` re-keys every user keyed on the old
+attribute, disabled ones included, by asking the directory for each entry's new value
+(`ldap.RekeySubjects`), in the same go as the settings are saved; it is refused when the directory
+cannot be asked. Otherwise they would come back as a different person. Usernames are unique ignoring case; the check and the insert run under an advisory lock
+on the lower-cased name, since the unique index only covers the exact spelling. `group_role_mappings`
 carries a `provider` (`oidc` | `ldap`, migration 0040, part of the unique keys): an OIDC group
 called `admins` does not grant anything to an LDAP group with the same name.
 
@@ -458,6 +467,8 @@ Answers:
 LDAP users have no Bayplan password and their profile is the directory's. Unlike OIDC users
 they **can be deleted**: a restored or rebuilt directory hands out new `entryUUID`s, the stale row
 holds the name (`username_conflict`), and deleting it lets the next login create the user again.
+A **disabled** LDAP user cannot be deleted: the flag is what keeps them out, and without the row
+their next directory sign-in would create them again, enabled.
 "Test connection" binds, finds a test user and lists their group DNs, which are the values to
 paste into group mappings. A stored bind password is only reused against the saved URL and bind
 DN (`sameDirectory`).
@@ -476,7 +487,9 @@ server-side (`rsc.io/qr`) as a PNG data URL, so the key never goes through a bro
   cookie carries the user, the source and, when enrolling, the key being set up.
   `POST /api/auth/mfa/verify` is the only thing that accepts it. No session exists until the code
   is checked, so no route needs a "password OK but no code yet" exception. A pending key is
-  stored only once a code proves the app holds it.
+  stored only once a code proves the app holds it. Every challenge (sign-in, setup, step-up, passkey setup) works
+  once: its nonce is recorded as spent until it expires, in memory and in
+  `mfa_spent_challenges` (migration `0046`), since the sealed cookie outlives a restart.
 - **Single use.** `users.totp_last_step` records the step of the last accepted code. A code for
   that step or an earlier one is refused, so a code read over a shoulder or phished cannot be
   replayed inside its 90 s window. `mfa.Store.Check` reads the row `FOR UPDATE` and advances it
@@ -539,8 +552,79 @@ passwordless sign-in later, using the same passkeys.
 - **Step-up.** Adding a factor (passkey or app) when the user already has one, deleting a passkey,
   turning off the app and regenerating the recovery codes all need a fresh proof: a code, or a
   passkey assertion answering `POST /api/auth/mfa/stepup`. A stolen session therefore cannot
-  plant or remove a factor. Deleting the last factor is refused while the policy requires one.
-  Renaming a passkey needs no proof.
+  plant or remove a factor. Adding the FIRST factor needs the account password instead (the local
+  hash, or a bind against the directory for an LDAP user, whose entry must still be the account's
+  own), so a stolen session cannot enroll a factor that locks the owner out either. Deleting the
+  last factor is refused while the policy requires one. Renaming a passkey needs no proof. An
+  admin cannot reset their own 2FA from Users (409): that path would skip the proof.
+
+### API tokens of directory and SSO users (`api/identityguard.go`)
+
+An interactive sign-in asks the identity source every time; an API token never does. A token
+would therefore outlive the user's removal from the directory or from their groups.
+`session.Manager.TokenGuard` asks `IdentityGuard` about every token of a non-local user, using
+`users.identity_checked_at` (migration 0044, set at every accepted external sign-in):
+- **LDAP:**
+  - Every 15 minutes the directory is asked again: service account, lookup by the stable id
+    ANDed with the login's user filter, with `{username}` as a presence match (`*`), so a
+    renamed user still matches. Binary ids (objectGUID, or any other, stored as `hex:`) are
+    matched on their raw bytes. Narrowing the filter, to a group or to enabled accounts, cuts
+    tokens off too.
+  - An entry that is gone, AD-disabled (`userAccountControl` bit 2) or locked refuses the
+    token. An OpenLDAP lock (`pwdAccountLockedTime`) counts while it is in effect: permanent,
+    or by the entry's policy `pwdLockoutDuration` (0 or unset = until an admin unlocks it). An
+    expired temporary lockout, which anyone can cause by typing wrong passwords and which leaves its
+    time on the entry, does not. When the policy cannot be read, every lock counts.
+  - Otherwise the group roles are re-synced, so leaving a group also takes the role away from
+    the token, which is refused once the user has no role left (like a sign-in).
+  - If the directory cannot be reached, tokens keep working for 24 hours after the last good
+    check, then stop. After a failed check that user's tokens are not rechecked for 15
+    minutes, so an outage does not add a connect timeout to every request. The check runs
+    detached from the request that started it.
+  - Checks run one per user at a time (singleflight).
+- **OIDC:** the provider cannot be asked without the user, so a token only works within 30 days
+  of their last interactive sign-in.
+
+Refusals are audited as `token.refused`, at most once every 10 minutes per user.
+
+### Profile photos (`internal/avatar`)
+
+Users upload a photo from My account → Profile. A directory user also gets the photo from their
+LDAP entry (`photoAttr`: `thumbnailPhoto` in AD, `jpegPhoto` in OpenLDAP), and an OIDC user the
+`picture` claim. An upload always wins. Without any photo, the initial is shown.
+
+- **Re-encoded, never served as sent.** `avatar.Normalize` does the following:
+  - Reads the header first and refuses more than 40 Mpx (decompression bombs) and anything that
+    is not PNG, JPEG, GIF or WebP.
+  - Decodes the image, crops the centred square, scales it to 256 px and encodes it as a new PNG.
+  - As a result, EXIF data (often a GPS position) is dropped, and a file that is also valid
+    HTML/SVG/script cannot be served as such.
+  - The browser crops and shrinks the photo first (canvas, 512 px), so phone photos travel small.
+- **Storage and serving.** Images go in `user_avatars` (migration 0043), with source `upload` or
+  `directory` and a content hash. `GET /api/users/{id}/avatar` serves them:
+  - Any session may read them, because the panel shows who did what.
+  - Headers: `image/png`, `ETag` (with 304), `private` cache, `nosniff` and
+    `CSP: default-src 'none'; sandbox`.
+  - The URL handed to the UI carries `?v=<hash>`, so a change shows at once despite the cache.
+- **Directory photos** are refreshed at each LDAP sign-in and removed when the entry has none. A
+  broken directory photo never blocks a sign-in.
+- **OIDC photos** are fetched by the **server** in the background after sign-in, once per URL
+  (`user_avatars.origin`), and stored like a directory photo. They are never handed to browsers as
+  a URL, because then whoever controls their picture at the provider could make every admin's
+  browser load a resource of theirs and track who opens the users page. The fetch is locked down
+  against SSRF:
+  - https only, 2 KB URL at most and no userinfo.
+  - Only public unicast IPs, checked on the resolved address at connect time. Loopback, private,
+    link-local/metadata and CGNAT ranges are refused.
+  - No proxy, at most 3 https redirects, a 10 s timeout and 5 MB at most.
+
+  Entra ID does not put `picture` in the token (only Graph has it), so Entra users upload theirs.
+- **Admins** can take down any photo (`DELETE /api/users/{id}/avatar`, audited). One from the
+  directory or the provider comes back at the next sign-in if it is still there. Turning the LDAP
+  photo attribute off removes the directory photos at each user's next sign-in. Photos are only
+  synced once a sign-in is accepted.
+- **Limits:** 16 Mpx at most and two images decoded at a time, so parallel uploads cannot exhaust
+  the memory.
 
 ### Connection strategy
 
@@ -1599,7 +1683,12 @@ preferences in that table that would be one entry per keystroke. Migration `0007
 trigger in two and the UPDATE one carries a **column list** (`AFTER UPDATE OF username,
 password_hash, …`), which only fires if the statement mentions one of them in its `SET`.
 `updated_at` is left out of the list on purpose: if it were there, any update would mention it
-and the exclusion would be useless.
+and the exclusion would be useless. Migration `0045` makes the function strip the sealed TOTP
+seed, its key id and the WebAuthn handle from the row (like `password_hash`): an immutable,
+exportable log would otherwise keep the seed past any key rotation, every time an LDAP or OIDC
+sign-in refreshes the name of a user with TOTP. Migration `0048` adds the second-factor columns to the users
+UPDATE list and audits `webauthn_credentials` (not its per-sign-in counters) and
+`totp_recovery_codes`, with the recovery code hashes stripped too.
 
 ### The fleet view and permission filtering without scope middleware
 

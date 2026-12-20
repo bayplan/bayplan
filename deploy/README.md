@@ -508,6 +508,10 @@ directory is down.
 The server needs network access to the directory. Behind an egress proxy LDAP is not proxied
 (it is not HTTP); allow the directory port directly.
 
+**API tokens of directory users** are checked against the directory every 15 minutes: removing
+or disabling the account stops them, and leaving a group removes its role. Tokens of OIDC users
+need the user to sign in interactively at least every 30 days.
+
 ## Two-step verification (2FA)
 
 Users who sign in with a password (local and LDAP) can turn on a code from an authenticator app

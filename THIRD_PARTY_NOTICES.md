@@ -14,9 +14,9 @@ requires to be kept are reproduced at the end. This file is regenerated with `ma
 | Alpine Linux base image | MIT (apk-tools) and the license of each package | https://alpinelinux.org |
 | Inter font (`@fontsource-variable/inter`) | SIL Open Font License 1.1 | https://github.com/rsms/inter |
 
-## Go modules (168, linked into `bayplan` and `bayplan-agent`)
+## Go modules (169, linked into `bayplan` and `bayplan-agent`)
 
-Summary: Apache-2.0: 78, BSD-2-Clause: 6, BSD-3-Clause: 24, BSD-3-Clause OR MPL-2.0: 1, ISC: 2, MIT: 55, MPL-2.0: 2.
+Summary: Apache-2.0: 78, BSD-2-Clause: 6, BSD-3-Clause: 25, BSD-3-Clause OR MPL-2.0: 1, ISC: 2, MIT: 55, MPL-2.0: 2.
 
 | Module | Version | License |
 |---|---|---|
@@ -155,6 +155,7 @@ Summary: Apache-2.0: 78, BSD-2-Clause: 6, BSD-3-Clause: 24, BSD-3-Clause OR MPL-
 | go.yaml.in/yaml/v2 | v2.4.4 | Apache-2.0 |
 | go.yaml.in/yaml/v3 | v3.0.6 | Apache-2.0 |
 | golang.org/x/crypto | v0.62.0 | BSD-3-Clause |
+| golang.org/x/image | v0.49.0 | BSD-3-Clause |
 | golang.org/x/net | v0.65.0 | BSD-3-Clause |
 | golang.org/x/oauth2 | v0.38.0 | BSD-3-Clause |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause |

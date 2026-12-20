@@ -166,21 +166,47 @@ func firstFactorCodes(ctx context.Context, tx pgx.Tx, userID int64, codes []stri
 
 // DisableTOTP removes the TOTP key. The recovery codes go too only when no
 // passkey remains: they belong to the user's second factor as a whole.
-func (s *Store) DisableTOTP(ctx context.Context, userID int64) error {
+func (s *Store) DisableTOTP(ctx context.Context, userID int64, keepOne bool) error {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockForEnrollment(ctx, tx, userID, false); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE users SET totp_secret_encrypted = NULL, totp_key_id = NULL, totp_enabled_at = NULL, totp_last_step = 0, updated_at = now() WHERE id = $1`,
 		userID); err != nil {
 		return fmt.Errorf("mfa: disable: %w", err)
 	}
+	if err := checkKeepOne(ctx, tx, userID, keepOne); err != nil {
+		return err
+	}
 	if err := dropCodesIfNoFactor(ctx, tx, userID); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// ErrLastFactor: the change would leave no factor while the policy requires one.
+var ErrLastFactor = errors.New("mfa: the last factor cannot be removed while two-step verification is required")
+
+// checkKeepOne, inside a transaction that locked the user row, refuses a
+// removal that left no factor: two removals racing each other both pass the
+// handler's earlier check, but not this one.
+func checkKeepOne(ctx context.Context, tx pgx.Tx, userID int64, keepOne bool) error {
+	if !keepOne {
+		return nil
+	}
+	var f Factors
+	if err := tx.QueryRow(ctx, factorsQuery, userID).Scan(&f.TOTP, &f.Passkeys); err != nil {
+		return err
+	}
+	if !f.Any() {
+		return ErrLastFactor
+	}
+	return nil
 }
 
 func dropCodesIfNoFactor(ctx context.Context, tx pgx.Tx, userID int64) error {

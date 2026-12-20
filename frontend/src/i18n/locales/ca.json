@@ -679,7 +679,10 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "Restableix la verificació en dos passos",
-    "mfaResetConfirm": "Voleu treure la verificació en dos passos de {{username}} i tancar les seves sessions? Si és obligatòria, la tornarà a configurar en el proper inici de sessió."
+    "mfaResetConfirm": "Voleu treure la verificació en dos passos de {{username}} i tancar les seves sessions? Si és obligatòria, la tornarà a configurar en el proper inici de sessió.",
+    "removePhoto": "Treu la foto",
+    "removePhotoConfirm": "Voleu treure la foto de {{username}}? Si ve del directori o del proveïdor d'identitat, tornarà en el proper inici de sessió si encara hi és.",
+    "confirmDeleteLdap": "Voleu esborrar {{username}}? És un usuari del directori: si torna a entrar amb la contrasenya del directori, el compte es torna a crear. Per deixar-lo fora, desactiveu-lo."
   },
   "groupMappings": {
     "navTitle": "Grups SSO",
@@ -714,6 +717,7 @@
       "hint": "Com s'accedeix a aquesta instància des de fora.",
       "publicURL": "URL pública",
       "publicURLHint": "S'usa per construir la redirect URI d'SSO i els enllaços absoluts. Ha de ser l'URL amb què els usuaris obren l'aplicació, inclòs el proxy TLS.",
+      "passkeysHostChange": "Canviar el host deixa inservibles les passkeys registrades fins ara: els seus usuaris hauran d'entrar amb l'app d'autenticació o un codi de recuperació i afegir una passkey nova des del seu compte.",
       "agentImage": "Imatge de l'agent",
       "agentImageHint": "Buit = la imatge de la mateixa versió que aquest servidor ({{version}}): {{image}}. Els agents s'actualitzen sols a la versió que publiqui el servidor (mateix repositori, altre tag). Canvia-la només si publiques la imatge al teu propi registre.",
       "agentCACert": "Certificat de la CA per als agents",
@@ -870,7 +874,9 @@
       "testUser": "Usuari de prova (opcional)",
       "testUserHint": "«Prova la connexió» cerca aquest usuari i mostra els seus grups, sense la seva contrasenya.",
       "validating": "S'està comprovant el directori…",
-      "inactive": "L'accés amb directori està activat però no funciona: {{error}}"
+      "inactive": "L'accés amb directori està activat però no funciona: {{error}}",
+      "photoAttr": "Atribut de la foto",
+      "photoAttrHint": "thumbnailPhoto a Active Directory, jpegPhoto a OpenLDAP. Buit: sense foto. La foto que pugi l'usuari sempre té prioritat."
     },
     "mfa": {
       "title": "Verificació en dos passos",
@@ -1852,6 +1858,8 @@
     "codesContinue": "Continua",
     "errorExpired": "La verificació ha caducat. Torneu a iniciar la sessió.",
     "errorTooMany": "Massa intents. Espereu un minut i torneu-ho a provar.",
+    "errorServer": "Alguna cosa ha fallat al servidor. Torna-ho a provar d'aquí a un moment.",
+    "errorBusy": "Encara s'està comprovant un altre intent. Espera un moment i torna-ho a provar.",
     "errorInvalid": "El codi no és vàlid. Comproveu l'hora del mòbil i torneu-ho a provar.",
     "errorRequired": "El vostre administrador exigeix la verificació en dos passos: no es pot desactivar.",
     "setupTitle": "Activa la verificació en dos passos",
@@ -1868,6 +1876,12 @@
     "regenerate": "Codis de recuperació nous",
     "disable": "Desactiva",
     "confirmWithCode": "Confirmeu amb la passkey, un codi de l'app o un codi de recuperació.",
+    "confirmWithPassword": "Confirma amb la teva contrasenya abans d'afegir el teu primer mètode de verificació.",
+    "currentPassword": "Contrasenya actual",
+    "passwordInvalid": "Contrasenya incorrecta.",
+    "passwordRequired": "Els teus mètodes de verificació han canviat: confirma amb la teva contrasenya.",
+    "recoveryNotForEnroll": "Per afegir un mètode de verificació, confirma amb el codi de la teva app d'autenticació o una passkey. Els has perdut? Desactiva el mètode antic amb un codi de recuperació i afegeix el nou amb la teva contrasenya.",
+    "factorRequired": "Els teus mètodes de verificació han canviat: confirma amb el teu codi o la teva passkey.",
     "passkeyHint": "Confirmeu amb la vostra passkey: empremta, cara, PIN o clau de seguretat.",
     "passkeyUse": "Utilitza la passkey",
     "useCodeInstead": "Utilitza un codi de l'app o de recuperació",
@@ -1886,6 +1900,8 @@
     "passkeysHint": "Entreu amb l'empremta, la cara o una clau de seguretat en lloc d'escriure un codi. Afegiu-ne una a cada dispositiu que feu servir.",
     "passkeysUnsupported": "Aquest navegador no admet passkeys.",
     "passkeysUnavailable": "Les passkeys necessiten la URL pública del servidor (Configuració → General).",
+    "passkeysWrongAddress": "Les passkeys només funcionen a l'adreça pública del servidor ({{host}}). Obre Bayplan allà per afegir-ne o fer-ne servir una.",
+    "passkeyUnavailableLogin": "La teva passkey no es pot fer servir en aquesta adreça (depèn de l'URL pública del servidor). Fes servir la teva app d'autenticació o un codi de recuperació; si no en tens cap, demana ajuda a un administrador.",
     "passkeySynced": "Sincronitzada",
     "passkeyDates": "Afegida el {{created}} · últim ús {{used}}",
     "passkeyRename": "Canvia el nom de la passkey",
@@ -1916,7 +1932,20 @@
     "recoveryHint": "Codis d'un sol ús per entrar si perdeu les passkeys i l'app d'autenticació.",
     "recoveryLow": "Us queden pocs codis de recuperació: genereu-ne de nous i deseu-los en un lloc segur.",
     "oidcManaged": "El vostre inici de sessió i el segon factor els gestiona {{provider}}.",
-    "ldapPassword": "La contrasenya és la del compte del directori: es canvia allà."
+    "ldapPassword": "La contrasenya és la del compte del directori: es canvia allà.",
+    "photoTitle": "Foto",
+    "photoUpload": "Puja una foto",
+    "photoChange": "Canvia la foto",
+    "photoRemove": "Treu",
+    "photoHint": "PNG, JPEG, WebP o GIF. Es retalla en quadrat.",
+    "photoFromDirectory": "Ve del vostre compte del directori. Pugeu-ne una per substituir-la.",
+    "photoFromIdp": "Ve del vostre proveïdor d'identitat. Pugeu-ne una per substituir-la.",
+    "photoTooLarge": "La foto és massa gran (5 MB com a màxim).",
+    "photoUnsupported": "Aquest fitxer no és una imatge PNG, JPEG, WebP o GIF.",
+    "photoCropTitle": "Enquadra la teva foto",
+    "photoCropHint": "Arrossega-la per moure-la; fes servir la barra o la roda del ratolí per apropar-la.",
+    "photoCropSave": "Desa la foto",
+    "photoZoom": "Zoom"
   },
   "access": {
     "title": "Usuaris i accés",

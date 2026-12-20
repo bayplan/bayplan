@@ -679,7 +679,10 @@
     },
     "mfaBadge": "2FA",
     "mfaReset": "Réinitialiser la validation en deux étapes",
-    "mfaResetConfirm": "Supprimer la validation en deux étapes de {{username}} et fermer ses sessions ? Si elle est obligatoire, il la configurera à nouveau à sa prochaine connexion."
+    "mfaResetConfirm": "Supprimer la validation en deux étapes de {{username}} et fermer ses sessions ? Si elle est obligatoire, il la configurera à nouveau à sa prochaine connexion.",
+    "removePhoto": "Retirer la photo",
+    "removePhotoConfirm": "Retirer la photo de {{username}} ? Si elle provient de son annuaire ou de son fournisseur d'identité, elle reviendra à sa prochaine connexion si elle y est toujours.",
+    "confirmDeleteLdap": "Supprimer {{username}} ? C'est un utilisateur de l'annuaire : s'il se reconnecte avec son mot de passe d'annuaire, le compte est recréé. Pour le tenir à l'écart, désactivez-le plutôt."
   },
   "groupMappings": {
     "navTitle": "Groupes SSO",
@@ -714,6 +717,7 @@
       "hint": "Comment cette instance est jointe depuis l'extérieur.",
       "publicURL": "URL publique",
       "publicURLHint": "Utilisée pour construire l'URI de redirection SSO et les liens absolus. Ce doit être l'URL avec laquelle les utilisateurs ouvrent l'application, proxy TLS compris.",
+      "passkeysHostChange": "Changer l'hôte rend inutilisables les passkeys enregistrées jusqu'ici : leurs utilisateurs devront se connecter avec l'application d'authentification ou un code de récupération, puis ajouter une nouvelle passkey depuis leur compte.",
       "agentImage": "Image de l'agent",
       "agentImageHint": "Vide = l'image de la même version que ce serveur ({{version}}) : {{image}}. Les agents se mettent à niveau eux-mêmes vers la version que le serveur publie (même dépôt, tag différent). Ne la changez que si vous publiez l'image dans votre propre registre.",
       "agentCACert": "Certificat CA pour les agents",
@@ -870,7 +874,9 @@
       "testUser": "Utilisateur de test (facultatif)",
       "testUserHint": "« Tester la connexion » recherche cet utilisateur et liste ses groupes, sans son mot de passe.",
       "validating": "Vérification de l'annuaire…",
-      "inactive": "La connexion par annuaire est activée mais ne fonctionne pas : {{error}}"
+      "inactive": "La connexion par annuaire est activée mais ne fonctionne pas : {{error}}",
+      "photoAttr": "Attribut de la photo",
+      "photoAttrHint": "thumbnailPhoto dans Active Directory, jpegPhoto dans OpenLDAP. Vide : pas de photo. La photo téléversée par l'utilisateur est toujours prioritaire."
     },
     "mfa": {
       "title": "Validation en deux étapes",
@@ -1852,6 +1858,8 @@
     "codesContinue": "Continuer",
     "errorExpired": "La vérification a expiré. Reconnectez-vous.",
     "errorTooMany": "Trop de tentatives. Attendez une minute et réessayez.",
+    "errorServer": "Une erreur est survenue sur le serveur. Réessayez dans un instant.",
+    "errorBusy": "Une autre tentative est encore en cours de vérification. Patientez un instant et réessayez.",
     "errorInvalid": "Le code n'est pas valide. Vérifiez l'heure de votre téléphone et réessayez.",
     "errorRequired": "Votre administrateur exige la validation en deux étapes : elle ne peut pas être désactivée.",
     "setupTitle": "Activer la validation en deux étapes",
@@ -1868,6 +1876,12 @@
     "regenerate": "Nouveaux codes de récupération",
     "disable": "Désactiver",
     "confirmWithCode": "Confirmez avec votre passkey, un code de l'application ou un code de récupération.",
+    "confirmWithPassword": "Confirmez avec votre mot de passe avant d'ajouter votre première méthode de vérification.",
+    "currentPassword": "Mot de passe actuel",
+    "passwordInvalid": "Mot de passe incorrect.",
+    "passwordRequired": "Vos méthodes de vérification ont changé : confirmez avec votre mot de passe.",
+    "recoveryNotForEnroll": "Pour ajouter une méthode de vérification, confirmez avec le code de votre application d'authentification ou une passkey. Vous les avez perdus ? Désactivez l'ancienne méthode avec un code de récupération, puis ajoutez la nouvelle avec votre mot de passe.",
+    "factorRequired": "Vos méthodes de vérification ont changé : confirmez avec votre code ou votre passkey.",
     "passkeyHint": "Confirmez avec votre passkey : empreinte, visage, code PIN ou clé de sécurité.",
     "passkeyUse": "Utiliser la passkey",
     "useCodeInstead": "Utiliser un code de l'application ou de récupération",
@@ -1886,6 +1900,8 @@
     "passkeysHint": "Connectez-vous avec votre empreinte, votre visage ou une clé de sécurité au lieu de saisir un code. Ajoutez-en une sur chaque appareil.",
     "passkeysUnsupported": "Ce navigateur ne prend pas en charge les passkeys.",
     "passkeysUnavailable": "Les passkeys nécessitent l'URL publique du serveur (Paramètres → Général).",
+    "passkeysWrongAddress": "Les passkeys ne fonctionnent qu'à l'adresse publique du serveur ({{host}}). Ouvrez Bayplan à cette adresse pour en ajouter ou en utiliser une.",
+    "passkeyUnavailableLogin": "Votre passkey ne peut pas être utilisée à cette adresse (elle dépend de l'URL publique du serveur). Utilisez votre application d'authentification ou un code de récupération ; si vous n'avez ni l'un ni l'autre, contactez un administrateur.",
     "passkeySynced": "Synchronisée",
     "passkeyDates": "Ajoutée le {{created}} · dernière utilisation {{used}}",
     "passkeyRename": "Renommer la passkey",
@@ -1916,7 +1932,20 @@
     "recoveryHint": "Codes à usage unique pour vous connecter si vous perdez vos passkeys et votre application d'authentification.",
     "recoveryLow": "Il vous reste peu de codes de récupération : générez-en de nouveaux et conservez-les en lieu sûr.",
     "oidcManaged": "Votre connexion et son second facteur sont gérés par {{provider}}.",
-    "ldapPassword": "Votre mot de passe est celui de votre compte d'annuaire : changez-le là-bas."
+    "ldapPassword": "Votre mot de passe est celui de votre compte d'annuaire : changez-le là-bas.",
+    "photoTitle": "Photo",
+    "photoUpload": "Téléverser une photo",
+    "photoChange": "Changer la photo",
+    "photoRemove": "Retirer",
+    "photoHint": "PNG, JPEG, WebP ou GIF. Elle est recadrée en carré.",
+    "photoFromDirectory": "Provient de votre compte d'annuaire. Téléversez-en une pour la remplacer.",
+    "photoFromIdp": "Provient de votre fournisseur d'identité. Téléversez-en une pour la remplacer.",
+    "photoTooLarge": "La photo est trop lourde (5 Mo maximum).",
+    "photoUnsupported": "Ce fichier n'est pas une image PNG, JPEG, WebP ou GIF.",
+    "photoCropTitle": "Cadrez votre photo",
+    "photoCropHint": "Faites-la glisser pour la déplacer ; utilisez le curseur ou la molette pour zoomer.",
+    "photoCropSave": "Enregistrer la photo",
+    "photoZoom": "Zoom"
   },
   "access": {
     "title": "Utilisateurs et accès",
