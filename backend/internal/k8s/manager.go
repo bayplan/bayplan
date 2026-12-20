@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -419,11 +420,7 @@ func describeAPIError(err error) string {
 	case apierrors.IsForbidden(err):
 		return "permission denied (403): re-apply the ServiceAccount RBAC in the cluster — " + err.Error()
 	default:
-		msg := err.Error()
-		if len(msg) > 300 {
-			msg = msg[:300] + "…"
-		}
-		return msg
+		return clipText(err.Error(), 300)
 	}
 }
 
@@ -533,6 +530,17 @@ func (m *Manager) ClusterStatus(id int64) ClusterStatus {
 		LastError:     conn.lastError,
 		Flux:          conn.flux.Load() != nil,
 		GatewayAPI:    conn.gateway.Load() != nil,
+	}
+	if gs := conn.gateway.Load(); gs != nil {
+		// Never nil here: an absent list means an older server to the UI.
+		st.GatewayKinds = []string{}
+		for res := range gs.informers {
+			if k, ok := gatewayKindFor(res); ok && k.Internal {
+				continue // ReferenceGrant: no tab of its own
+			}
+			st.GatewayKinds = append(st.GatewayKinds, res)
+		}
+		sort.Strings(st.GatewayKinds)
 	}
 	if !conn.lastCheckedAt.IsZero() {
 		t := conn.lastCheckedAt

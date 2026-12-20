@@ -1,6 +1,8 @@
 package k8s
 
 import (
+	"context"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -51,8 +53,14 @@ func (s *crdState) kindError(resource string) string {
 }
 
 // synced says whether every informer of the family has synced.
-func (s *crdState) synced() bool {
-	for _, inf := range s.informers {
+func (s *crdState) synced() bool { return s.syncedExcept(nil) }
+
+// syncedExcept is synced ignoring the resources skip returns true for.
+func (s *crdState) syncedExcept(skip func(resource string) bool) bool {
+	for res, inf := range s.informers {
+		if skip != nil && skip(res) {
+			continue
+		}
 		if !inf.HasSynced() {
 			return false
 		}
@@ -97,15 +105,17 @@ func pickGVRs(wanted []crdResource, gvs []DiscoveredGroupVersion) map[string]sch
 
 // discoverCRDs asks the cluster which of the wanted types it serves, with the
 // technical SA (discovery is allowed to every authenticated identity).
-func discoverCRDs(conn *clusterConn, wanted []crdResource) (map[string]schema.GroupVersionResource, error) {
+// partial: a group's preferred version could not be listed, so the answer
+// may be missing that group's types (crdLoop then keeps what it has).
+func discoverCRDs(conn *clusterConn, wanted []crdResource) (gvrs map[string]schema.GroupVersionResource, partial bool, err error) {
 	cfg := conn.restConfig
 	disc, err := discovery.NewDiscoveryClientForConfig(boundedConfig(&cfg))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	groups, err := disc.ServerGroups()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	wantedGroups := map[string]bool{}
 	for _, k := range wanted {
@@ -125,7 +135,14 @@ func discoverCRDs(conn *clusterConn, wanted []crdResource) (map[string]schema.Gr
 		for _, gv := range versions {
 			list, err := disc.ServerResourcesForGroupVersion(gv)
 			if err != nil {
-				continue // a broken aggregated version must not hide the others
+				// Any version of the group failing makes the answer partial:
+				// its kinds (GRPCRoute only at v1alpha2 on v1.0 installs, say)
+				// may be missing, and the caller must not take them for
+				// uninstalled (which would also resolve every open issue of
+				// them, to raise them again at the next tick). The other
+				// versions and groups are still tried.
+				partial = true
+				continue
 			}
 			d := DiscoveredGroupVersion{GroupVersion: gv}
 			for _, r := range list.APIResources {
@@ -136,7 +153,7 @@ func discoverCRDs(conn *clusterConn, wanted []crdResource) (map[string]schema.Gr
 			gvs = append(gvs, d)
 		}
 	}
-	return pickGVRs(wanted, gvs), nil
+	return pickGVRs(wanted, gvs), partial, nil
 }
 
 // crdWatch is one family's loop configuration: what to look for and where its
@@ -150,6 +167,11 @@ type crdWatch struct {
 	// filter, if set, narrows what discovery found (e.g. to the versions the
 	// family supports); an empty result counts as "not served".
 	filter func(map[string]schemaGVR) map[string]schemaGVR
+	// waitPartial: an incomplete discovery answer is waited out (up to
+	// maxPartialChecks) instead of believed. The Gateway API wants it (a
+	// type served only by an older version would vanish); Flux keeps its
+	// old behaviour of skipping a broken version at once.
+	waitPartial bool
 }
 
 type schemaGVR = schema.GroupVersionResource
@@ -165,21 +187,68 @@ func (m *Manager) crdLoop(conn *clusterConn, w crdWatch) {
 			close(st.stop)
 		}
 	}()
-	check := func() {
-		gvrs, err := discoverCRDs(conn, w.wanted)
+	// Consecutive incomplete answers. A version that keeps failing is not
+	// a blip: after maxPartialChecks the answer is taken as it is, so the
+	// family gets checked and later changes to its other groups still land.
+	partials := 0
+	// tick: a scheduled check. Only those count towards maxPartialChecks:
+	// the extra checks after a kick come seconds apart and would otherwise
+	// believe an incomplete answer at once.
+	check := func(tick bool) {
+		gvrs, partial, err := discoverCRDs(conn, w.wanted)
+		// Errors leave the count alone: only a complete answer resets it.
+		if err == nil && partial && w.waitPartial && tick {
+			partials++
+		}
+		if err == nil && partial && w.waitPartial {
+			if partials >= maxPartialChecks {
+				// Said once at Warn; after that the same state every tick.
+				level := slog.LevelDebug
+				if partials == maxPartialChecks {
+					level = slog.LevelWarn
+				}
+				m.logger.Log(context.Background(), level, "k8s: a CRD group version keeps failing discovery, going on without it", "family", w.name, "cluster", conn.displayName)
+				partial = false
+			}
+		} else if err == nil {
+			partials = 0
+		}
 		if err != nil {
 			m.logger.Debug("k8s: crd discovery failed", "family", w.name, "cluster", conn.displayName, "error", err)
 			return
 		}
+		if !w.waitPartial {
+			partial = false
+		}
 		if w.filter != nil {
 			gvrs = w.filter(gvrs)
 		}
-		defer w.checked.Store(true)
+		// Only a complete answer that was acted on marks the family as
+		// checked: the issue engine resolves the issues of types it no longer
+		// sees once it is, and neither an incomplete answer nor informers
+		// that could not start must resolve them.
+		checked := func() {
+			if !partial {
+				w.checked.Store(true)
+			}
+		}
 		cur := w.state.Load()
+		// An incomplete answer never takes types away: what is running stays
+		// until a full answer says otherwise. Without a state yet, what was
+		// found is started (the other groups of the family are not held up).
+		if partial && cur != nil {
+			m.logger.Debug("k8s: crd discovery incomplete, keeping the current state", "family", w.name, "cluster", conn.displayName)
+			return
+		}
 		if cur != nil && sameGVRs(cur.gvrs, gvrs) {
+			checked()
 			return
 		}
 		if cur != nil {
+			// Not known again until the new state is in place: between the
+			// two, "no state" must not read as "nothing installed". Cleared
+			// first, so no reader sees checked with the state gone.
+			w.checked.Store(false)
 			w.state.Store(nil)
 			close(cur.stop)
 		}
@@ -187,14 +256,16 @@ func (m *Manager) crdLoop(conn *clusterConn, w crdWatch) {
 			if cur != nil {
 				m.logger.Info("k8s: crds removed", "family", w.name, "cluster", conn.displayName)
 			}
+			checked()
 			return
 		}
 		if st := m.startCRDInformers(conn, w.name, gvrs); st != nil {
 			w.state.Store(st)
 			m.logger.Info("k8s: crds detected", "family", w.name, "cluster", conn.displayName, "kinds", len(gvrs))
+			checked()
 		}
 	}
-	check()
+	check(true)
 	ticker := time.NewTicker(crdDiscoveryInterval)
 	defer ticker.Stop()
 	for {
@@ -202,12 +273,16 @@ func (m *Manager) crdLoop(conn *clusterConn, w crdWatch) {
 		case <-conn.stopCh:
 			return
 		case <-ticker.C:
-			check()
+			check(true)
 		case <-w.kick:
-			check()
+			check(false)
 		}
 	}
 }
+
+// maxPartialChecks is how many discovery ticks in a row (crdDiscoveryInterval
+// apart) an incomplete answer is waited out before it is believed.
+const maxPartialChecks = 3
 
 func sameGVRs(a, b map[string]schema.GroupVersionResource) bool {
 	if len(a) != len(b) {

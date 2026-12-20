@@ -27,8 +27,12 @@ type issueSource interface {
 	// FluxIssuesKnown: false while the cluster's Flux state is not known yet
 	// (just after a restart), so its Flux problems are kept, not resolved.
 	FluxIssuesKnown(id int64) bool
-	// GatewayIssuesKnown: the same for the Gateway API routes and Gateways.
-	GatewayIssuesKnown(id int64) bool
+	// GatewayReasonsUnknown: the Gateway API issue reasons that cannot be
+	// judged right now (their kind not read yet): kept, not resolved.
+	GatewayReasonsUnknown(id int64) []k8s.IssueScope
+	// GatewayPending: objects whose problem is pending a controller's look
+	// at their current spec: their open issues are kept.
+	GatewayPending(id int64) []k8s.PendingObject
 }
 
 // extraIssueSource adds problems that are not in the cluster's cache, per
@@ -126,6 +130,25 @@ func (e *Engine) keepCluster(clusterID int64, tick uint64) {
 func (e *Engine) keepReason(clusterID int64, reason string, tick uint64) {
 	for _, st := range e.state {
 		if st.clusterID == clusterID && st.issue.Reason == reason {
+			st.seenTick = tick
+		}
+	}
+}
+
+// keepKindReason is keepReason narrowed to one kind (an HTTPRoute issue is
+// not kept because the GRPCRoute informer is the one that cannot sync).
+func (e *Engine) keepKindReason(clusterID int64, kind, reason string, tick uint64) {
+	for _, st := range e.state {
+		if st.clusterID == clusterID && st.issue.Kind == kind && st.issue.Reason == reason {
+			st.seenTick = tick
+		}
+	}
+}
+
+// keepObject keeps the open issues of one object (its state is pending).
+func (e *Engine) keepObject(clusterID int64, o k8s.PendingObject, tick uint64) {
+	for _, st := range e.state {
+		if st.clusterID == clusterID && st.issue.Kind == o.Kind && st.issue.Namespace == o.Namespace && st.issue.Name == o.Name {
 			st.seenTick = tick
 		}
 	}
@@ -293,10 +316,11 @@ func (e *Engine) Tick(ctx context.Context, now time.Time) {
 			if !e.k8s.FluxIssuesKnown(id) {
 				e.keepReason(id, k8s.ReasonFluxNotReady, tick)
 			}
-			if !e.k8s.GatewayIssuesKnown(id) {
-				for _, r := range []string{k8s.ReasonGatewayNotProgrammed, k8s.ReasonRouteNotAccepted, k8s.ReasonRouteRefsNotResolved} {
-					e.keepReason(id, r, tick)
-				}
+			for _, sc := range e.k8s.GatewayReasonsUnknown(id) {
+				e.keepKindReason(id, sc.Kind, sc.Reason, tick)
+			}
+			for _, o := range e.k8s.GatewayPending(id) {
+				e.keepObject(id, o, tick)
 			}
 		}
 		for _, is := range issues {

@@ -83,6 +83,9 @@ type ClusterStatus struct {
 	// GatewayAPI: the cluster serves the Gateway API v1 CRDs (see
 	// gatewayapi.go). The UI shows its tabs only then.
 	GatewayAPI bool `json:"gatewayAPI"`
+	// GatewayKinds: the Gateway API types this cluster serves (a v1.0
+	// install has no GRPCRoute): the UI shows one tab per served type.
+	GatewayKinds []string `json:"gatewayKinds"`
 }
 
 // ClusterReadiness exposes the sync state of a cluster's informer cache,

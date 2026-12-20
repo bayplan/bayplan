@@ -210,9 +210,7 @@ func FluxIssue(k fluxKind, u *unstructured.Unstructured) *Issue {
 	if r.Reason != "" {
 		detail = r.Reason + ": " + detail
 	}
-	if len(detail) > 300 {
-		detail = detail[:300] + "…"
-	}
+	detail = clipText(detail, 300)
 	is := &Issue{Severity: SeverityWarning, Kind: k.Kind, Namespace: u.GetNamespace(), Name: u.GetName(), Reason: ReasonFluxNotReady, Detail: detail}
 	conds, _, _ := unstructured.NestedSlice(u.Object, "status", "conditions")
 	for _, c := range conds {

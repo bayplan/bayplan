@@ -245,8 +245,42 @@ backups) and `getOptionalConn`, which resolves a Gateway API path segment agains
 `OptionalKinds` lists them only where the cluster serves them, and `ClusterStatus.gatewayAPI` makes
 the UI show the tabs. "Needs attention" (`GatewayIssue`, `RouteIssue`) only counts an explicit
 `False` condition: `Unknown` means no controller processed the object yet, normal right after
-creating it. Like Flux, `GatewayIssuesKnown` keeps the notification engine from resolving those
-reasons before the informers synced after a restart.
+creating it, and a condition written for an older spec (`observedGeneration` below the route's
+generation) or for a parent the spec no longer names does not count either; an object whose
+problem is only pending that way raises no issue but keeps one it already had open
+(`GatewayPending`), so an edit that may not fix anything does not send "resolved". Like Flux,
+`GatewayReasonsUnknown` keeps the notification engine from resolving issues it cannot judge:
+all of them until the first discovery answered, then only those of a kind (Gateway, HTTPRoute,
+GRPCRoute) whose informer has not synced. A discovery answer missing a group version is waited
+out for 3 scheduled checks before it is believed.
+
+Gateway API installs differ in which types they serve (GRPCRoute only from v1.1): the cluster
+status lists the served ones in `gatewayKinds`, the sidebar shows a tab per served type, and the
+topology treats a type the cluster does not serve as absent, not unavailable.
+
+**The HTTPRoute form** (`k8s/gatewayforms.go`, `api/gatewayforms.go`, `components/HTTPRouteModal.tsx`)
+edits Gateways/listeners, hostnames, and rules (matches with path, method, headers and query
+parameters; Service backends with weights). The server builds the object, never the browser, and
+**rebuilds it on top of the current route**: `parentRefs`, `hostnames`, `rules` and `backendRefs` are
+atomic lists in the CRDs, so a server-side apply replaces each one whole and anything the form omitted
+would be deleted. Each rule carries `source`, the index of the rule it came from, and is rebuilt from
+it, keeping its filters, timeouts, retries, session persistence and name; a backend keeps its filters
+when it is still the same backend (kind, namespace, name, port); a parent or backend of another kind is
+passed through untouched. The form applies as the panel's field manager (`bayplan`, like the YAML
+editor) on top of the route read live, as the acting identity: labels, annotations and other spec
+fields that manager already owns are sent again as they are (read from `managedFields`, which the
+cache strips), and nothing owned by other managers is sent. So the form neither deletes what was set
+through the YAML editor nor takes over another manager's fields, and a later YAML apply can still
+remove anything. An update must carry the spec `generation` the form was opened on and match the
+live route (the generation, unlike the resourceVersion, does not move when the gateway controller
+writes status); a page from before the generation was sent falls back to its `resourceVersion`,
+and an update with neither gets a 400. It is applied with the live `resourceVersion`, so a change
+made by someone else meanwhile fails with a 409 instead of being overwritten or mixed into the
+rules. A create is a plain create (not a forced apply), so a route someone else created meanwhile
+fails with a 409; its managed fields are then recorded as the panel's Apply entry, so a later YAML
+apply can remove them. The write goes through the same
+path as "apply YAML" (Flux guard, impersonated server-side apply, dry run with "Check", audit as
+`httproute.create`/`update`).
 
 RBAC follows the roles the Gateway API itself defines: routes belong to the application team
 (editors may create and patch them, like an Ingress), Gateways and GatewayClasses are infrastructure
