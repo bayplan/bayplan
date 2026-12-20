@@ -147,5 +147,14 @@ func (m *Manager) OptionalKinds(id int64) map[string]OptionalKindStatus {
 	for name, inf := range conn.optional {
 		out[name] = OptionalKindStatus{Synced: inf.HasSynced(), Error: conn.optionalError(name)}
 	}
+	// The Gateway API types only where the cluster serves them: elsewhere
+	// the tabs are not offered at all (not greyed out like a missing RBAC).
+	if st := conn.gateway.Load(); st != nil {
+		for _, k := range gatewayKinds {
+			if inf, ok := st.informers[k.Resource]; ok && !k.Internal {
+				out[k.Resource] = OptionalKindStatus{Synced: inf.HasSynced(), Error: st.kindError(k.Resource)}
+			}
+		}
+	}
 	return out
 }

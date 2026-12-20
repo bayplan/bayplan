@@ -1058,6 +1058,7 @@ export function ClusterView() {
           clusterId={clusterId}
           namespace={yamlTarget.namespace}
           defaultNamespace={namespaces.length === 1 ? namespaces[0] : undefined}
+          templateKind={tab}
           canWrite={canWrite}
           onClose={() => setYamlTarget(null)}
           onApplied={() => void queryClient.invalidateQueries({ queryKey: [tab, clusterId] })}

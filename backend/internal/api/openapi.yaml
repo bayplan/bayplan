@@ -1859,6 +1859,203 @@ paths:
         schema:
           type: string
         description: Comma-separated list; empty = all.
+  /api/clusters/{id}/gatewayclasses:
+    get:
+      tags:
+      - Resources
+      summary: Gateway API GatewayClasses (only where the cluster serves the Gateway API v1)
+      description: Readonly role or higher on cluster {id}.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '503':
+          description: Cluster not synced or kind unavailable (the body carries the reason)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/clusters/{id}/gateways:
+    get:
+      tags:
+      - Resources
+      summary: Gateway API Gateways
+      description: Readonly role or higher on cluster {id}.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '503':
+          description: Cluster not synced or kind unavailable (the body carries the reason)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: namespace
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Comma-separated list; empty = all.
+  /api/clusters/{id}/httproutes:
+    get:
+      tags:
+      - Resources
+      summary: Gateway API HTTPRoutes
+      description: Readonly role or higher on cluster {id}.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '503':
+          description: Cluster not synced or kind unavailable (the body carries the reason)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: namespace
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Comma-separated list; empty = all.
+  /api/clusters/{id}/grpcroutes:
+    get:
+      tags:
+      - Resources
+      summary: Gateway API GRPCRoutes
+      description: Readonly role or higher on cluster {id}.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '503':
+          description: Cluster not synced or kind unavailable (the body carries the reason)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: namespace
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Comma-separated list; empty = all.
+  /api/clusters/{id}/httproutes/{namespace}/{name}/form:
+    get:
+      tags:
+      - Resources
+      summary: An HTTPRoute as the form edits it ({spec, origin})
+      description: Readonly role or higher on cluster {id}.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '404':
+          description: Not found
+        '503':
+          description: Cluster not synced or the Gateway API not served (the body carries the reason)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: namespace
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/clusters/{id}/httproutes/form:
+    post:
+      tags:
+      - Writes
+      summary: Create or edit an HTTPRoute from the form (server-side apply; fields the form does not show are kept)
+      description: Editor role or higher on cluster {id}. With a cookie, requires the X-CSRF-Token header (value of the
+        bayplan_csrf cookie); not with an API token.
+      responses:
+        '200':
+          description: OK ({applied, dryRun})
+        '400':
+          description: Invalid form (the body says which field)
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '409':
+          description: The route already exists (create), changed since it was read, or is managed by Flux (body
+            {error, code=flux_managed, canOverride, origin, objects}).
+        '502':
+          description: Cluster API server error, verbatim (RBAC, admission…)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                spec: {}
+                create:
+                  type: boolean
+                dryRun:
+                  type: boolean
+      parameters:
+      - name: fluxOverride
+        in: query
+        required: false
+        description: Cluster admins only. Write anyway to an object Flux manages.
+        schema:
+          type: boolean
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
   /api/clusters/{id}/networkpolicies:
     get:
       tags:

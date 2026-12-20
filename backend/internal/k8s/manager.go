@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -92,6 +93,12 @@ type clusterConn struct {
 	fluxChecked atomic.Bool
 	// fluxKick wakes the Flux discovery loop (buffer 1, see KickFlux).
 	fluxKick chan struct{}
+
+	// gateway holds the Gateway API informers once discovery found its CRDs
+	// (see gatewayapi.go); gatewayChecked and gatewayKick as for Flux.
+	gateway        atomic.Pointer[crdState]
+	gatewayChecked atomic.Bool
+	gatewayKick    chan struct{}
 
 	statusMu      sync.RWMutex
 	synced        bool
@@ -327,6 +334,7 @@ func (m *Manager) Connect(c ClusterConfig) error {
 		factory:     factory,
 		stopCh:      make(chan struct{}),
 		fluxKick:    make(chan struct{}, 1),
+		gatewayKick: make(chan struct{}, 1),
 		required: []cache.SharedIndexInformer{
 			podInformer.Informer(), deploymentInformer.Informer(), statefulSetInformer.Informer(),
 			daemonSetInformer.Informer(), replicaSetInformer.Informer(), serviceInformer.Informer(),
@@ -382,6 +390,7 @@ func (m *Manager) Connect(c ClusterConfig) error {
 	go m.healthLoop(conn)
 	go m.metricsLoop(conn)
 	go m.fluxLoop(conn)
+	go m.gatewayLoop(conn)
 
 	return nil
 }
@@ -411,11 +420,7 @@ func describeAPIError(err error) string {
 	case apierrors.IsForbidden(err):
 		return "permission denied (403): re-apply the ServiceAccount RBAC in the cluster — " + err.Error()
 	default:
-		msg := err.Error()
-		if len(msg) > 300 {
-			msg = msg[:300] + "…"
-		}
-		return msg
+		return clipText(err.Error(), 300)
 	}
 }
 
@@ -524,6 +529,18 @@ func (m *Manager) ClusterStatus(id int64) ClusterStatus {
 		ServerVersion: conn.serverVersion,
 		LastError:     conn.lastError,
 		Flux:          conn.flux.Load() != nil,
+		GatewayAPI:    conn.gateway.Load() != nil,
+	}
+	if gs := conn.gateway.Load(); gs != nil {
+		// Never nil here: an absent list means an older server to the UI.
+		st.GatewayKinds = []string{}
+		for res := range gs.informers {
+			if k, ok := gatewayKindFor(res); ok && k.Internal {
+				continue // ReferenceGrant: no tab of its own
+			}
+			st.GatewayKinds = append(st.GatewayKinds, res)
+		}
+		sort.Strings(st.GatewayKinds)
 	}
 	if !conn.lastCheckedAt.IsZero() {
 		t := conn.lastCheckedAt
@@ -586,6 +603,12 @@ func (m *Manager) getOptionalConn(id int64, name string) (*clusterConn, error) {
 	conn, err := m.getSyncedConn(id)
 	if err != nil {
 		return nil, err
+	}
+	if isGatewayKind(name) {
+		if _, err := conn.gatewayInformer(name); err != nil {
+			return nil, err
+		}
+		return conn, nil
 	}
 	inf, ok := conn.optional[name]
 	if !ok {

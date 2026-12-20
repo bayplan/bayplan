@@ -151,7 +151,11 @@
       "horizontalpodautoscalers": "HPAs",
       "resourcequotas": "Quotas",
       "limitranges": "LimitRanges",
-      "costs": "Custos"
+      "costs": "Custos",
+      "gatewayclasses": "Classes de Gateway",
+      "gateways": "Gateways",
+      "httproutes": "Rotas HTTP",
+      "grpcroutes": "Rotas gRPC"
     },
     "events": {
       "allTypes": "Todos os tipos",
@@ -513,7 +517,10 @@
       "PIDPressure": "Pressão de PID",
       "NetworkUnavailable": "Rede indisponível",
       "FluxNotReady": "Objeto do Flux com falha",
-      "GitOpsSyncFailed": "Falha de sincronização GitOps"
+      "GitOpsSyncFailed": "Falha de sincronização GitOps",
+      "GatewayNotProgrammed": "Gateway não programado",
+      "RouteNotAccepted": "Rota não aceita",
+      "RouteRefsNotResolved": "Referências da rota não resolvidas"
     },
     "usageTitle": "Uso real",
     "usageHint": "metrics-server, atualizado a cada 30 s",
@@ -963,7 +970,11 @@
       "created": "criar",
       "configured": "modificar",
       "pendingCrd": "aguardando CRD"
-    }
+    },
+    "template": "Modelo",
+    "templateReplace": "Substituir o YAML pelo modelo?",
+    "templateReplaceHint": "Suas alterações no editor serão perdidas.",
+    "templateReplaceConfirm": "Substituir"
   },
   "table": {
     "range": "{{from}}–{{to}} de {{total}}",
@@ -1401,7 +1412,7 @@
   },
   "topology": {
     "title": "Topologia",
-    "hint": "Como os objetos se relacionam: Ingress → Service → workload → pods → volumes. Relações configuradas, não tráfego observado.",
+    "hint": "Como os objetos se relacionam: Gateway → Ingress/HTTPRoute → Service → workload → pods → volumes. Relações configuradas, não tráfego observado.",
     "live": "Ao vivo · a cada 5 s",
     "stale": "Sem atualização",
     "error": "Não foi possível carregar a topologia",
@@ -1440,7 +1451,8 @@
       "EndpointsNotReady": "Alguns endpoints não estão prontos",
       "BackendNotFound": "Service de backend não encontrado",
       "ClaimPending": "PVC pendente",
-      "ClaimLost": "Volume perdido"
+      "ClaimLost": "Volume perdido",
+      "RefNotPermitted": "Backend em outro namespace sem ReferenceGrant"
     }
   },
   "explain": {
@@ -1717,5 +1729,79 @@
     "failed": "A conexão falhou",
     "smtpTo": "Enviar o e-mail de teste para",
     "smtpToHint": "Vazio = seu próprio endereço. O teste não salva nada."
+  },
+  "gatewayapi": {
+    "accepted": "Aceita",
+    "programmed": "Programado",
+    "resolvedRefs": "Referências",
+    "noParent": "Sem Gateway",
+    "columns": {
+      "controller": "Controlador",
+      "description": "Descrição",
+      "listeners": "Listeners",
+      "routes": "Rotas",
+      "gateways": "Gateways",
+      "rules": "Regras",
+      "hostnames": "Hosts"
+    }
+  },
+  "routeForm": {
+    "new": "Nova HTTPRoute",
+    "edit": "Editar",
+    "createTitle": "Nova HTTPRoute",
+    "editTitle": "Editar HTTPRoute {{name}}",
+    "create": "Criar",
+    "save": "Salvar",
+    "check": "Verificar",
+    "checked": "O servidor da API a aceita (dry run): nada foi alterado ainda.",
+    "error": "Não foi possível aplicar a rota",
+    "namespace": "Namespace",
+    "name": "Nome",
+    "gateways": "Gateways",
+    "gateway": "Gateway",
+    "listener": "Listener",
+    "allListeners": "Todos os listeners",
+    "addGateway": "Adicionar Gateway",
+    "noGateways": "Nenhum Gateway neste cluster: crie um primeiro (ou aplique o YAML dele).",
+    "keptParent": "não é um Gateway: mantido como está",
+    "hostnames": "Hostnames",
+    "hostnamesHint": "Separados por vírgula. Os listeners escolhidos aceitam: {{hosts}}",
+    "hostnamesEmpty": "Separados por vírgula; vazio = todos os hosts que o Gateway aceita.",
+    "rules": "Regras",
+    "rule": "Regra {{n}}",
+    "addRule": "Adicionar regra",
+    "removeRule": "Remover regra",
+    "keptFields": "Também tem {{fields}}: mantidos como estão (edite no YAML).",
+    "matches": "Correspondências (qualquer uma)",
+    "matchAll": "Sem correspondência: a regra recebe todas as requisições.",
+    "addMatch": "Adicionar correspondência",
+    "method": "Método",
+    "anyMethod": "Qualquer método",
+    "pathType": "Tipo de caminho",
+    "path": "Caminho",
+    "header": "Cabeçalho",
+    "query": "Parâmetro de query",
+    "conditionWhere": "Condição sobre",
+    "conditionName": "Nome",
+    "conditionType": "Tipo de correspondência",
+    "conditionValue": "Valor",
+    "equals": "igual a",
+    "regex": "corresponde à regex",
+    "addCondition": "Adicionar condição",
+    "backends": "Backends",
+    "service": "Service",
+    "port": "Porta",
+    "weight": "Peso",
+    "weightHint": "Os pesos dividem o tráfego entre os backends (ex.: 90 e 10 para um canary); 0 mantém um backend sem tráfego.",
+    "addBackend": "Adicionar backend",
+    "keptBackend": "não é um Service: mantido como está",
+    "filtersKept": "filtros mantidos",
+    "filtersDropped": "Os filtros serão removidos",
+    "remove": "Remover",
+    "pathTypes": {
+      "PathPrefix": "Prefixo",
+      "Exact": "Exato",
+      "RegularExpression": "Regex"
+    }
   }
 }

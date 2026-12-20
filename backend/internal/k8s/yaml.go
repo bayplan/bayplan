@@ -90,6 +90,20 @@ var yamlKinds = map[string]yamlKind{
 	KindHPAs: {"autoscaling/v2", "HorizontalPodAutoscaler", true, KindHPAs, func(c *clusterConn, ns, n string) (runtime.Object, error) {
 		return c.opt.hpas.HorizontalPodAutoscalers(ns).Get(n)
 	}},
+	// Gateway API (CRDs, read from dynamic informers: see gatewayapi.go). The
+	// gate is the type's own path segment, which getOptionalConn resolves.
+	KindGatewayClasses: {GatewayGroup + "/v1", "GatewayClass", false, KindGatewayClasses, func(c *clusterConn, _, n string) (runtime.Object, error) {
+		return c.gatewayGet(KindGatewayClasses, "", n)
+	}},
+	KindGateways: {GatewayGroup + "/v1", "Gateway", true, KindGateways, func(c *clusterConn, ns, n string) (runtime.Object, error) {
+		return c.gatewayGet(KindGateways, ns, n)
+	}},
+	KindHTTPRoutes: {GatewayGroup + "/v1", "HTTPRoute", true, KindHTTPRoutes, func(c *clusterConn, ns, n string) (runtime.Object, error) {
+		return c.gatewayGet(KindHTTPRoutes, ns, n)
+	}},
+	KindGRPCRoutes: {GatewayGroup + "/v1", "GRPCRoute", true, KindGRPCRoutes, func(c *clusterConn, ns, n string) (runtime.Object, error) {
+		return c.gatewayGet(KindGRPCRoutes, ns, n)
+	}},
 }
 
 // IsNamespaced says whether a supported kind is namespaced. Error if it is not
@@ -167,7 +181,7 @@ func metav1Accessor(obj runtime.Object) (metav1.Object, error) {
 }
 
 func translateNotFound(err error) error {
-	if apierrors.IsNotFound(err) {
+	if apierrors.IsNotFound(err) || errors.Is(err, ErrResourceNotFound) {
 		return ErrResourceNotFound
 	}
 	return fmt.Errorf("k8s: failed to read resource: %w", err)

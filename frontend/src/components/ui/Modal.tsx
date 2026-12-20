@@ -6,21 +6,26 @@ import { cn } from '../../lib/cn'
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-type Size = 'sm' | 'md' | 'lg' | 'xl'
+type Size = 'sm' | 'md' | 'lg' | 'xl' | 'editor'
 
 // Two drawer widths (md for forms, lg for detail) and two for the centered
 // modal. There used to be five (`max-w-xl/2xl/3xl/4xl` and `max-w-sm/md/lg`).
+// `editor` is the code editor's workspace: a fixed 85% height, so the panel
+// does not jump while typing, and a width that keeps growing with the screen
+// (1100px, or 70% of a wider one) instead of a narrow side column.
 const DRAWER_WIDTH: Record<Size, string> = {
   sm: 'max-w-md',
   md: 'max-w-xl',
   lg: 'max-w-3xl',
   xl: 'max-w-5xl',
+  editor: 'max-w-5xl',
 }
 const CENTER_WIDTH: Record<Size, string> = {
   sm: 'max-w-sm',
   md: 'max-w-lg',
   lg: 'max-w-2xl',
   xl: 'max-w-4xl',
+  editor: 'h-[85vh] max-w-[max(1100px,70vw)]',
 }
 
 interface ModalProps {
