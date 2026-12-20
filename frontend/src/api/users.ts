@@ -19,6 +19,7 @@ export interface UserWithRoles {
   disabled: boolean
   /** Two-step verification is on (an admin can reset it). */
   mfaEnabled?: boolean
+  mfaMethods?: ('passkey' | 'totp')[]
   roles: RoleAssignment[]
 }
 

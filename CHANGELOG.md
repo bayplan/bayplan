@@ -8,7 +8,9 @@ All published versions are listed here. The format follows
 
 ### Upgrading
 
-- Migrations `0040` and `0041` run on start: users gain the `ldap` source and group mappings a
+- Migrations `0040`, `0041` and `0042` run on start (`0042`: passkey credentials). Passkeys
+  need **Settings → General → Public URL** set, over HTTPS.
+- Migrations `0040` and `0041` details: users gain the `ldap` source and group mappings a
   `provider` column (existing mappings become `oidc`); users gain the TOTP columns and a
   `totp_recovery_codes` table.
 - Clusters with the Gateway API: reapply `deploy/rbac/serviceaccount.yaml` in direct clusters, and
@@ -24,6 +26,9 @@ All published versions are listed here. The format follows
 - Two-step verification (TOTP) for local and LDAP users, with single-use recovery codes: turned on
   from the profile, or required for everyone under Settings → Sign-in. Admins can reset it per
   user, and `bayplan reset-mfa <user>` recovers a locked-out admin.
+- Passkeys (WebAuthn) as the preferred second factor: after the password, a fingerprint, face,
+  Windows Hello or security key instead of a code. Several per user, managed from the profile;
+  phishing-resistant. When two-step verification is required, users choose a passkey or the app.
 - Gateway API (standard channel, v1): GatewayClasses, Gateways, HTTPRoutes and GRPCRoutes tabs on
   clusters that serve the CRDs, with YAML, tags, delete and backups like any other kind. The
   topology draws Gateway → route → Service, and "needs attention" (and therefore notifications)

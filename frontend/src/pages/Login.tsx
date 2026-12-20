@@ -1,8 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
-import { getAuthStatus, goToSsoLogin, isMFAChallenge, type MFAEnrollment } from '../api/auth'
+import { getAuthStatus, goToSsoLogin, isMFAChallenge, type MFAChallenge } from '../api/auth'
+import { KeyRound, Smartphone } from 'lucide-react'
+import { createPasskey, defaultPasskeyName, getPasskey, passkeyErrorKey, passkeysSupported } from '../lib/webauthn'
 import type { CurrentUser } from '../hooks/useAuth'
 import { CodeField, EnrollmentQR, RecoveryCodes } from '../components/mfa/MFAParts'
 import { LanguageToggle } from '../components/LanguageToggle'
@@ -35,7 +37,7 @@ function loginErrorKey(err: unknown): string {
 
 export function Login() {
   const { t } = useTranslation()
-  const { login, verifyMFA } = useAuth()
+  const { login, verifyMFA, verifyPasskey } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -51,7 +53,11 @@ export function Login() {
   // Second step: 'verify' asks for a code, 'enroll' sets up the app first
   // (policy), 'codes' shows the recovery codes of a fresh enrollment.
   const [step, setStep] = useState<'password' | 'verify' | 'enroll' | 'codes'>('password')
-  const [enrollment, setEnrollment] = useState<MFAEnrollment | null>(null)
+  const [challenge, setChallenge] = useState<MFAChallenge | null>(null)
+  // With a passkey on offer the code form is the fallback; at a forced
+  // enrollment the user first chooses passkey or app.
+  const [useCode, setUseCode] = useState(false)
+  const autoTried = useRef(false)
   const [code, setCode] = useState('')
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
   const [signedIn, setSignedIn] = useState<CurrentUser | null>(null)
@@ -98,7 +104,10 @@ export function Login() {
       if (isMFAChallenge(result)) {
         setCode('')
         setPassword('')
-        setEnrollment(result.mfa === 'enroll' ? result.enrollment : null)
+        setChallenge(result)
+        autoTried.current = false
+        const passkeyOffered = passkeysSupported() && (result.mfa === 'verify' ? !!result.passkey : !!result.passkeyCreation)
+        setUseCode(!passkeyOffered)
         setStep(result.mfa)
         return
       }
@@ -110,36 +119,78 @@ export function Login() {
     }
   }
 
+  function done(result: CurrentUser & { recoveryCodes?: string[] }) {
+    if (result.recoveryCodes?.length) {
+      setSignedIn(result)
+      setRecoveryCodes(result.recoveryCodes)
+      setStep('codes')
+      return
+    }
+    enter(result)
+  }
+
+  function failed(err: unknown) {
+    if (err instanceof DOMException) {
+      // The browser's passkey dialog: cancelled, timed out, wrong device.
+      setError(passkeyErrorKey(err))
+      return
+    }
+    const reason = apiErrorText(err, '')
+    if (reason === 'mfa_expired') {
+      // The challenge lapsed (5 minutes) or was reset: back to the password.
+      setStep('password')
+      setError('mfa.errorExpired')
+    } else if (httpStatus(err) === 403 && Object.hasOwn(SSO_ERROR_KEYS, reason)) {
+      setStep('password')
+      setError(SSO_ERROR_KEYS[reason])
+    } else if (httpStatus(err) === 429) {
+      setError('mfa.errorTooMany')
+    } else {
+      setError(reason === 'invalid_passkey' ? 'mfa.passkeyInvalid' : 'mfa.errorInvalid')
+    }
+  }
+
   async function handleCode(e: FormEvent) {
     e.preventDefault()
     setError(null)
     setSubmitting(true)
     try {
-      const result = await verifyMFA(code)
-      if (result.recoveryCodes?.length) {
-        setSignedIn(result)
-        setRecoveryCodes(result.recoveryCodes)
-        setStep('codes')
-        return
-      }
-      enter(result)
+      done(await verifyMFA(code))
     } catch (err) {
       setCode('')
-      const reason = apiErrorText(err, '')
-      if (reason === 'mfa_expired') {
-        // The challenge lapsed (5 minutes) or was reset: back to the password.
-        setStep('password')
-        setError('mfa.errorExpired')
-      } else if (httpStatus(err) === 403 && Object.hasOwn(SSO_ERROR_KEYS, reason)) {
-        setStep('password')
-        setError(SSO_ERROR_KEYS[reason])
-      } else {
-        setError(httpStatus(err) === 429 ? 'mfa.errorTooMany' : 'mfa.errorInvalid')
-      }
+      failed(err)
     } finally {
       setSubmitting(false)
     }
   }
+
+  async function handlePasskey() {
+    if (!challenge) return
+    setError(null)
+    setSubmitting(true)
+    try {
+      if (challenge.mfa === 'verify' && challenge.passkey) {
+        done(await verifyPasskey(await getPasskey(challenge.passkey)))
+      } else if (challenge.mfa === 'enroll' && challenge.passkeyCreation) {
+        done(await verifyPasskey(await createPasskey(challenge.passkeyCreation), defaultPasskeyName()))
+      }
+    } catch (err) {
+      failed(err)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  // A user with a passkey gets the browser's dialog right away: the click on
+  // "Sign in" still counts as the user gesture some browsers require. The
+  // button below retries if it was dismissed.
+  useEffect(() => {
+    if (step === 'verify' && challenge?.mfa === 'verify' && challenge.passkey && !useCode && !autoTried.current) {
+      autoTried.current = true
+      void handlePasskey()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, challenge, useCode])
 
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-8 bg-sidebar px-4 py-8">
@@ -214,29 +265,85 @@ export function Login() {
             </>
           )}
 
-          {(step === 'verify' || step === 'enroll') && (
+          {(step === 'verify' || step === 'enroll') && challenge && (
             <>
               <h1 className="text-xl font-semibold text-fg">{step === 'enroll' ? t('mfa.enrollTitle') : t('mfa.verifyTitle')}</h1>
-              <p className="mt-1 text-sm text-fg-muted">{step === 'enroll' ? t('mfa.enrollHint') : t('mfa.verifyHint')}</p>
-              <form className="mt-6 space-y-4" onSubmit={handleCode}>
-                {step === 'enroll' && enrollment && <EnrollmentQR enrollment={enrollment} />}
-                <CodeField value={code} onChange={setCode} allowRecovery={step === 'verify'} autoFocus />
-                {error && <Alert tone="danger">{t(error)}</Alert>}
-                <Button type="submit" variant="primary" disabled={submitting} className="w-full">
-                  {step === 'enroll' ? t('mfa.enrollSubmit') : t('mfa.verifySubmit')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="w-full"
-                  onClick={() => {
-                    setStep('password')
-                    setError(null)
-                  }}
-                >
-                  {t('mfa.back')}
-                </Button>
-              </form>
+
+              {!useCode && step === 'verify' && (
+                <div className="mt-6 space-y-4">
+                  <p className="text-sm text-fg-muted">{t('mfa.passkeyHint')}</p>
+                  {error && <Alert tone="danger">{t(error)}</Alert>}
+                  <Button type="button" variant="primary" disabled={submitting} className="w-full" onClick={() => void handlePasskey()}>
+                    <KeyRound className="h-4 w-4" aria-hidden="true" />
+                    {t('mfa.passkeyUse')}
+                  </Button>
+                  <Button type="button" variant="ghost" className="w-full" onClick={() => { setUseCode(true); setError(null) }}>
+                    {t('mfa.useCodeInstead')}
+                  </Button>
+                </div>
+              )}
+
+              {!useCode && step === 'enroll' && (
+                <div className="mt-4 space-y-3">
+                  <p className="text-sm text-fg-muted">{t('mfa.enrollChooseHint')}</p>
+                  {error && <Alert tone="danger">{t(error)}</Alert>}
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handlePasskey()}
+                    className="flex w-full items-start gap-3 rounded-md border border-border p-3 text-left hover:bg-surface-hover disabled:opacity-60"
+                  >
+                    <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                    <span>
+                      <span className="block text-sm font-medium text-fg">{t('mfa.enrollPasskey')}</span>
+                      <span className="block text-xs text-fg-muted">{t('mfa.enrollPasskeyHint')}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setUseCode(true); setError(null) }}
+                    className="flex w-full items-start gap-3 rounded-md border border-border p-3 text-left hover:bg-surface-hover"
+                  >
+                    <Smartphone className="mt-0.5 h-5 w-5 shrink-0 text-fg-muted" aria-hidden="true" />
+                    <span>
+                      <span className="block text-sm font-medium text-fg">{t('mfa.enrollApp')}</span>
+                      <span className="block text-xs text-fg-muted">{t('mfa.enrollAppHint')}</span>
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {useCode && (
+                <>
+                  <p className="mt-1 text-sm text-fg-muted">{step === 'enroll' ? t('mfa.enrollHint') : t('mfa.verifyHint')}</p>
+                  <form className="mt-6 space-y-4" onSubmit={handleCode}>
+                    {challenge.mfa === 'enroll' && <EnrollmentQR enrollment={challenge.enrollment} />}
+                    <CodeField value={code} onChange={setCode} allowRecovery={step === 'verify'} autoFocus />
+                    {error && <Alert tone="danger">{t(error)}</Alert>}
+                    <Button type="submit" variant="primary" disabled={submitting} className="w-full">
+                      {step === 'enroll' ? t('mfa.enrollSubmit') : t('mfa.verifySubmit')}
+                    </Button>
+                    {((challenge.mfa === 'verify' && challenge.passkey) || (challenge.mfa === 'enroll' && challenge.passkeyCreation)) && passkeysSupported() && (
+                      <Button type="button" variant="ghost" className="w-full" onClick={() => { setUseCode(false); setError(null) }}>
+                        <KeyRound className="h-4 w-4" aria-hidden="true" />
+                        {step === 'enroll' ? t('mfa.enrollPasskey') : t('mfa.passkeyUse')}
+                      </Button>
+                    )}
+                  </form>
+                </>
+              )}
+
+              <Button
+                type="button"
+                variant="ghost"
+                className="mt-2 w-full"
+                onClick={() => {
+                  setStep('password')
+                  setError(null)
+                }}
+              >
+                {t('mfa.back')}
+              </Button>
             </>
           )}
 

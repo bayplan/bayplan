@@ -157,6 +157,7 @@ export function UserAdmin() {
           {u.mfaEnabled && (
             <Badge tone="success" className="ml-1.5 align-middle">
               {t('userAdmin.mfaBadge')}
+              {u.mfaMethods?.length ? ` · ${u.mfaMethods.map((m) => (m === 'passkey' ? t('mfa.methodPasskey') : t('mfa.methodApp'))).join(' + ')}` : ''}
             </Badge>
           )}
         </>

@@ -515,7 +515,14 @@ in their **Profile**. Under **Settings → Sign-in**, "Require two-step verifica
 without it set it up at their next sign-in. SSO users are not affected: their provider handles
 MFA.
 
-A user who lost their phone signs in with one of their recovery codes. Without those, an admin
+**Passkeys** (fingerprint, face, Windows Hello or a security key) are offered first. They need
+**Settings → General → Public URL** set to the address users open, with HTTPS: browsers bind each
+passkey to that domain. Changing the domain later leaves the old passkeys unusable. Users then
+sign in with the app or a recovery code and add a new passkey from their profile. Without a
+public URL only `http://localhost` gets passkeys, and the authenticator app keeps working
+everywhere.
+
+A user who lost their phone or security key signs in with one of their recovery codes. Without those, an admin
 resets them under **Users and roles → Reset two-step verification**. If the only admin is the
 one locked out, use the same binary against the database:
 

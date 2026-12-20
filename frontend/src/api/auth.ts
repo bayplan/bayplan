@@ -34,7 +34,14 @@ export interface MFAEnrollment {
  * code goes to verifyMFA. "enroll" when the policy requires it and the user
  * has not set it up.
  */
-export type MFAChallenge = { mfa: 'verify' } | { mfa: 'enroll'; enrollment: MFAEnrollment }
+export type MFAMethod = 'passkey' | 'totp'
+
+/** WebAuthn options as the server sends them ({publicKey: {...}}), for lib/webauthn. */
+export type PasskeyOptions = Record<string, unknown>
+
+export type MFAChallenge =
+  | { mfa: 'verify'; methods: MFAMethod[]; passkey?: PasskeyOptions }
+  | { mfa: 'enroll'; methods: MFAMethod[]; enrollment: MFAEnrollment; passkeyCreation?: PasskeyOptions }
 
 export type LoginResult = CurrentUser | MFAChallenge
 
@@ -51,20 +58,69 @@ export function verifyMFA(code: string) {
   return api.post<CurrentUser & { recoveryCodes?: string[] }>('/auth/mfa/verify', { code }).then((r) => r.data)
 }
 
-export function setupMFA() {
-  return api.post<MFAEnrollment>('/auth/mfa/setup').then((r) => r.data)
+/** Second step with a passkey: the browser's answer to the login's options. */
+export function verifyPasskey(credential: Record<string, unknown>) {
+  return api.post<CurrentUser & { recoveryCodes?: string[] }>('/auth/mfa/passkey', { credential }).then((r) => r.data)
+}
+
+/** Enrollment at sign-in with a passkey (policy). */
+export function enrollPasskey(name: string, credential: Record<string, unknown>) {
+  return api.post<CurrentUser & { recoveryCodes?: string[] }>('/auth/mfa/passkey/enroll', { name, credential }).then((r) => r.data)
+}
+
+/**
+ * Proof of the current second factor before changing factors: a code (app or
+ * recovery) or a passkey assertion answering stepUp().
+ */
+export type FactorProof = { code: string } | { assertion: Record<string, unknown> }
+
+export function stepUp() {
+  return api.post<{ methods: MFAMethod[]; passkey: PasskeyOptions | null }>('/auth/mfa/stepup').then((r) => r.data)
+}
+
+export interface PasskeyInfo {
+  id: number
+  name: string
+  createdAt: string
+  lastUsedAt?: string
+  /** Kept in a cloud keychain (iCloud, Google…) and usable from the user's other devices. */
+  synced: boolean
+}
+
+export function listPasskeys() {
+  return api.get<PasskeyInfo[]>('/auth/mfa/passkeys').then((r) => r.data)
+}
+
+export function beginPasskey(proof?: FactorProof) {
+  return api.post<PasskeyOptions>('/auth/mfa/passkeys/begin', proof ?? {}).then((r) => r.data)
+}
+
+export function finishPasskey(name: string, credential: Record<string, unknown>) {
+  return api.post<{ recoveryCodes: string[] | null }>('/auth/mfa/passkeys/finish', { name, credential }).then((r) => r.data)
+}
+
+export function renamePasskey(id: number, name: string) {
+  return api.patch(`/auth/mfa/passkeys/${id}`, { name })
+}
+
+export function deletePasskey(id: number, proof: FactorProof) {
+  return api.post(`/auth/mfa/passkeys/${id}/delete`, proof)
+}
+
+export function setupMFA(proof?: FactorProof) {
+  return api.post<MFAEnrollment>('/auth/mfa/setup', proof ?? {}).then((r) => r.data)
 }
 
 export function enableMFA(code: string) {
-  return api.post<{ recoveryCodes: string[] }>('/auth/mfa/enable', { code }).then((r) => r.data)
+  return api.post<{ recoveryCodes: string[] | null }>('/auth/mfa/enable', { code }).then((r) => r.data)
 }
 
-export function disableMFA(code: string) {
-  return api.post('/auth/mfa/disable', { code })
+export function disableMFA(proof: FactorProof) {
+  return api.post('/auth/mfa/disable', proof)
 }
 
-export function regenerateRecoveryCodes(code: string) {
-  return api.post<{ recoveryCodes: string[] }>('/auth/mfa/recovery-codes', { code }).then((r) => r.data)
+export function regenerateRecoveryCodes(proof: FactorProof) {
+  return api.post<{ recoveryCodes: string[] }>('/auth/mfa/recovery-codes', proof).then((r) => r.data)
 }
 
 export function logout() {

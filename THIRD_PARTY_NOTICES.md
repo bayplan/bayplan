@@ -14,9 +14,9 @@ requires to be kept are reproduced at the end. This file is regenerated with `ma
 | Alpine Linux base image | MIT (apk-tools) and the license of each package | https://alpinelinux.org |
 | Inter font (`@fontsource-variable/inter`) | SIL Open Font License 1.1 | https://github.com/rsms/inter |
 
-## Go modules (161, linked into `bayplan` and `bayplan-agent`)
+## Go modules (168, linked into `bayplan` and `bayplan-agent`)
 
-Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 22, BSD-3-Clause OR MPL-2.0: 1, ISC: 2, MIT: 51, MPL-2.0: 2.
+Summary: Apache-2.0: 78, BSD-2-Clause: 6, BSD-3-Clause: 24, BSD-3-Clause OR MPL-2.0: 1, ISC: 2, MIT: 55, MPL-2.0: 2.
 
 | Module | Version | License |
 |---|---|---|
@@ -60,7 +60,7 @@ Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 22, BSD-3-Clause OR MPL-
 | github.com/evanphx/json-patch | v5.9.11+incompatible | BSD-3-Clause |
 | github.com/exponent-io/jsonpath | v0.0.0-20210407135951-1de76d718b3f | MIT |
 | github.com/fatih/color | v1.13.0 | MIT |
-| github.com/fxamacker/cbor/v2 | v2.9.1 | MIT |
+| github.com/fxamacker/cbor/v2 | v2.9.4 | MIT |
 | github.com/go-asn1-ber/asn1-ber | v1.5.8 | MIT |
 | github.com/go-errors/errors | v1.5.1 | MIT |
 | github.com/go-git/gcfg | v1.5.1-0.20230307220236-3a3c6141e376 | BSD-3-Clause |
@@ -84,10 +84,15 @@ Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 22, BSD-3-Clause OR MPL-
 | github.com/go-openapi/swag/stringutils | v0.27.1 | Apache-2.0 |
 | github.com/go-openapi/swag/typeutils | v0.27.1 | Apache-2.0 |
 | github.com/go-openapi/swag/yamlutils | v0.27.1 | Apache-2.0 |
+| github.com/go-viper/mapstructure/v2 | v2.5.0 | MIT |
+| github.com/go-webauthn/webauthn | v0.18.2 | BSD-3-Clause |
+| github.com/go-webauthn/x | v0.3.1 | BSD-3-Clause |
 | github.com/gobwas/glob | v0.2.3 | MIT |
+| github.com/golang-jwt/jwt/v5 | v5.3.1 | MIT |
 | github.com/golang/groupcache | v0.0.0-20241129210726-2c02b8208cf8 | Apache-2.0 |
 | github.com/google/btree | v1.1.3 | Apache-2.0 |
 | github.com/google/gnostic-models | v0.7.1 | Apache-2.0 |
+| github.com/google/go-tpm | v0.9.8 | Apache-2.0 |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause |
 | github.com/gorilla/websocket | v1.5.4-0.20250319132907-e064f32e3674 | BSD-2-Clause |
 | github.com/gosuri/uitable | v0.0.4 | MIT |
@@ -122,6 +127,7 @@ Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 22, BSD-3-Clause OR MPL-
 | github.com/opencontainers/go-digest | v1.0.0 | Apache-2.0 |
 | github.com/opencontainers/image-spec | v1.1.1 | Apache-2.0 |
 | github.com/peterbourgon/diskv | v2.0.1+incompatible | MIT |
+| github.com/philhofer/fwd | v1.2.0 | MIT |
 | github.com/pjbgf/sha1cd | v0.8.0 | Apache-2.0 |
 | github.com/pkg/errors | v0.9.1 | BSD-2-Clause |
 | github.com/pmezard/go-difflib | v1.0.1-0.20181226105442-5d4384ee4fb2 | BSD-2-Clause |
@@ -141,6 +147,7 @@ Summary: Apache-2.0: 77, BSD-2-Clause: 6, BSD-3-Clause: 22, BSD-3-Clause OR MPL-
 | github.com/spf13/cast | v1.7.0 | MIT |
 | github.com/spf13/cobra | v1.10.2 | Apache-2.0 |
 | github.com/spf13/pflag | v1.0.10 | BSD-3-Clause |
+| github.com/tinylib/msgp | v1.6.4 | MIT |
 | github.com/x448/float16 | v0.8.4 | MIT |
 | github.com/xanzy/ssh-agent | v0.3.3 | Apache-2.0 |
 | github.com/xlab/treeprint | v1.2.0 | MIT |

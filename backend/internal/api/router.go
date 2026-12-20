@@ -170,6 +170,14 @@ func NewRouter(d Deps) http.Handler {
 	// Second step of a password sign-in: public like the login, the sealed
 	// challenge cookie it sets is what identifies the user (mfa.go).
 	mux.HandleFunc("POST /api/auth/mfa/verify", authHandler.MFAVerify)
+	mux.HandleFunc("POST /api/auth/mfa/passkey", authHandler.MFAPasskey)
+	mux.HandleFunc("POST /api/auth/mfa/passkey/enroll", authHandler.MFAPasskeyEnroll)
+	mux.Handle("POST /api/auth/mfa/stepup", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.MFAStepUp))))
+	mux.Handle("GET /api/auth/mfa/passkeys", requireSession(http.HandlerFunc(authHandler.ListPasskeys)))
+	mux.Handle("POST /api/auth/mfa/passkeys/begin", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.BeginPasskey))))
+	mux.Handle("POST /api/auth/mfa/passkeys/finish", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.FinishPasskey))))
+	mux.Handle("PATCH /api/auth/mfa/passkeys/{id}", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.RenamePasskey))))
+	mux.Handle("POST /api/auth/mfa/passkeys/{id}/delete", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.DeletePasskey))))
 	mux.Handle("POST /api/auth/mfa/setup", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.MFASetup))))
 	mux.Handle("POST /api/auth/mfa/enable", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.MFAEnable))))
 	mux.Handle("POST /api/auth/mfa/disable", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.MFADisable))))
