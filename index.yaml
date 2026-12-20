@@ -5,6 +5,74 @@ entries:
       artifacthub.io/category: monitoring-logging
       artifacthub.io/changes: |
         - kind: added
+          description: "Gateway API (standard channel, v1): GatewayClasses, Gateways, HTTPRoutes and GRPCRoutes tabs, Gateway → route → Service in the topology, and attention issues and notifications for Gateways and routes that are not accepted or do not resolve."
+        - kind: added
+          description: "HTTPRoute form: create and edit routes without YAML (Gateway and listener, hostnames, matches, weighted Service backends for a canary) with a dry-run check."
+        - kind: added
+          description: "LDAP directory login (Active Directory, OpenLDAP, FreeIPA) with roles from directory groups, presets and \"Test connection\"."
+        - kind: added
+          description: "Two-step verification for local and LDAP users: passkeys (WebAuthn) and authenticator app (TOTP) with recovery codes; optional per user or required for everyone."
+        - kind: added
+          description: "Profile photos: uploaded and cropped from My account, or taken from the LDAP directory or the OIDC picture claim."
+        - kind: changed
+          description: "My account (Profile, Preferences, Security, API tokens), grouped Settings, and Users and access with users and group mappings as tabs."
+        - kind: changed
+          description: "The YAML editor opens as a wide centered window and a new resource starts from a template for the kind."
+        - kind: changed
+          description: "Usernames are compared ignoring case; API tokens of LDAP users follow the directory and those of OIDC users need a sign-in within 30 days."
+        - kind: changed
+          description: "Chart: a replicaCount above 1 is refused; Bayplan runs a single instance per database."
+        - kind: changed
+          description: "Alpine 3.25.1 in the server and agent images; Go and frontend dependency updates."
+        - kind: security
+          description: "Go net/http, mime and IDNA fixes of December (CVE-2026-97044, -97047, -97048, -97049, -97050, -97053): Go 1.27.5 and golang.org/x/net 0.65 in the server and the agent."
+      artifacthub.io/containsSecurityUpdates: "true"
+      artifacthub.io/images: |
+        - name: bayplan
+          image: ghcr.io/bayplan/bayplan:0.4.0
+        - name: bayplan-agent
+          image: ghcr.io/bayplan/bayplan-agent:0.4.0
+        - name: postgres
+          image: docker.io/library/postgres:18.7-alpine3.25
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Website
+          url: https://bayplan.io
+        - name: Deployment guide
+          url: https://github.com/bayplan/bayplan/blob/main/deploy/README.md
+        - name: Changelog
+          url: https://github.com/bayplan/bayplan/blob/main/CHANGELOG.md
+        - name: Report a vulnerability
+          url: https://github.com/bayplan/bayplan/security/advisories/new
+      artifacthub.io/prerelease: "false"
+    apiVersion: v2
+    appVersion: 0.4.0
+    created: "2026-12-20T15:37:18.034518414Z"
+    description: Lightweight, self-hosted multi-cluster Kubernetes management. One
+      binary (Go + React) plus Postgres.
+    digest: 51d19e54fae8816bc02f256e4536afa360f6b08410b2858af8f7a4f672f73c9e
+    home: https://github.com/bayplan/bayplan
+    icon: https://raw.githubusercontent.com/bayplan/bayplan/main/docs/brand/bayplan-icon.svg
+    keywords:
+    - kubernetes
+    - multi-cluster
+    - dashboard
+    - helm
+    - gitops
+    maintainers:
+    - name: The Bayplan Authors
+      url: https://github.com/bayplan
+    name: bayplan
+    sources:
+    - https://github.com/bayplan/bayplan
+    type: application
+    urls:
+    - https://github.com/bayplan/bayplan/releases/download/v0.4.0/bayplan-0.4.0.tgz
+    version: 0.4.0
+  - annotations:
+      artifacthub.io/category: monitoring-logging
+      artifacthub.io/changes: |
+        - kind: added
           description: "Tags (key or key=value) on clusters and Kubernetes objects, stored in Bayplan: filters in every list, a global tag search (also # in Ctrl+K), pods inherit their workload's tags; API and read-only MCP tools."
         - kind: added
           description: "\"Test connection\" in every form that reaches an external service: clusters, Helm repos, image registries, GitOps sources, S3 backup targets, notification channels, SMTP, OIDC and the AI provider."
@@ -394,4 +462,4 @@ entries:
     urls:
     - https://github.com/bayplan/bayplan/releases/download/v0.1.0/bayplan-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-11T15:18:36.882398796Z"
+generated: "2026-12-20T15:37:18.033307418Z"
