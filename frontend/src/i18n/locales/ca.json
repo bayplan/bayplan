@@ -148,7 +148,11 @@
       "horizontalpodautoscalers": "HPAs",
       "resourcequotas": "Quotes",
       "limitranges": "LimitRanges",
-      "costs": "Costos"
+      "costs": "Costos",
+      "gatewayclasses": "Classes de Gateway",
+      "gateways": "Gateways",
+      "httproutes": "Rutes HTTP",
+      "grpcroutes": "Rutes gRPC"
     },
     "events": {
       "allTypes": "Tots els tipus",
@@ -510,7 +514,10 @@
       "PIDPressure": "Pressió de PIDs",
       "NetworkUnavailable": "Xarxa no disponible",
       "FluxNotReady": "Objecte de Flux fallant",
-      "GitOpsSyncFailed": "Error de sincronització GitOps"
+      "GitOpsSyncFailed": "Error de sincronització GitOps",
+      "GatewayNotProgrammed": "Gateway sense programar",
+      "RouteNotAccepted": "Ruta no acceptada",
+      "RouteRefsNotResolved": "Referències de la ruta sense resoldre"
     },
     "usageTitle": "Consum real",
     "usageHint": "metrics-server, actualitzat cada 30 s",
@@ -1352,7 +1359,7 @@
   },
   "topology": {
     "title": "Topologia",
-    "hint": "Com es relacionen els objectes: Ingress → Service → càrrega de treball → pods → volums. Relacions configurades, no trànsit observat.",
+    "hint": "Com es relacionen els objectes: Gateway → Ingress/HTTPRoute → Service → càrrega de treball → pods → volums. Relacions configurades, no trànsit observat.",
     "live": "En directe · cada 5 s",
     "stale": "Sense actualitzar",
     "error": "No s'ha pogut carregar la topologia",
@@ -1391,7 +1398,8 @@
       "EndpointsNotReady": "Alguns endpoints no estan a punt",
       "BackendNotFound": "El Service de destinació no existeix",
       "ClaimPending": "PVC pendent",
-      "ClaimLost": "Volum perdut"
+      "ClaimLost": "Volum perdut",
+      "RefNotPermitted": "Backend en un altre namespace sense ReferenceGrant"
     }
   },
   "explain": {
@@ -1667,5 +1675,20 @@
     "failed": "La connexió ha fallat",
     "smtpTo": "Envia el correu de prova a",
     "smtpToHint": "Buit = la teva adreça. Provar no desa res."
+  },
+  "gatewayapi": {
+    "accepted": "Acceptada",
+    "programmed": "Programat",
+    "resolvedRefs": "Referències",
+    "noParent": "Sense Gateway",
+    "columns": {
+      "controller": "Controlador",
+      "description": "Descripció",
+      "listeners": "Listeners",
+      "routes": "Rutes",
+      "gateways": "Gateways",
+      "rules": "Regles",
+      "hostnames": "Hosts"
+    }
   }
 }

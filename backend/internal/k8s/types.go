@@ -80,6 +80,9 @@ type ClusterStatus struct {
 	// Flux: the cluster serves Flux's CRDs (see fluxview.go). The UI offers the
 	// Flux view and warns on Bayplan's own GitOps screen.
 	Flux bool `json:"flux"`
+	// GatewayAPI: the cluster serves the Gateway API v1 CRDs (see
+	// gatewayapi.go). The UI shows its tabs only then.
+	GatewayAPI bool `json:"gatewayAPI"`
 }
 
 // ClusterReadiness exposes the sync state of a cluster's informer cache,

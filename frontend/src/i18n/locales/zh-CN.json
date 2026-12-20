@@ -148,7 +148,11 @@
       "horizontalpodautoscalers": "HPA",
       "resourcequotas": "配额",
       "limitranges": "LimitRange",
-      "costs": "成本"
+      "costs": "成本",
+      "gatewayclasses": "Gateway 类",
+      "gateways": "Gateway",
+      "httproutes": "HTTP 路由",
+      "grpcroutes": "gRPC 路由"
     },
     "events": {
       "allTypes": "所有类型",
@@ -510,7 +514,10 @@
       "PIDPressure": "PID 压力",
       "NetworkUnavailable": "网络不可用",
       "FluxNotReady": "Flux 对象失败",
-      "GitOpsSyncFailed": "GitOps 同步失败"
+      "GitOpsSyncFailed": "GitOps 同步失败",
+      "GatewayNotProgrammed": "Gateway 未编程",
+      "RouteNotAccepted": "路由未被接受",
+      "RouteRefsNotResolved": "路由引用未解析"
     },
     "usageTitle": "实际用量",
     "usageHint": "metrics-server，每 30 秒刷新",
@@ -1352,7 +1359,7 @@
   },
   "topology": {
     "title": "拓扑",
-    "hint": "对象之间的关系：Ingress → Service → 工作负载 → Pod → 卷。显示的是配置关系，而非观测到的流量。",
+    "hint": "对象之间的关系：Gateway → Ingress/HTTPRoute → Service → 工作负载 → Pod → 卷。显示的是配置关系，而非观测到的流量。",
     "live": "实时 · 每 5 秒",
     "stale": "未在更新",
     "error": "无法加载拓扑",
@@ -1391,7 +1398,8 @@
       "EndpointsNotReady": "部分端点未就绪",
       "BackendNotFound": "目标 Service 不存在",
       "ClaimPending": "卷等待中",
-      "ClaimLost": "卷已丢失"
+      "ClaimLost": "卷已丢失",
+      "RefNotPermitted": "后端位于其他命名空间且无 ReferenceGrant"
     }
   },
   "explain": {
@@ -1667,5 +1675,20 @@
     "failed": "连接失败",
     "smtpTo": "测试邮件收件人",
     "smtpToHint": "留空 = 你自己的邮箱。测试不会保存任何内容。"
+  },
+  "gatewayapi": {
+    "accepted": "已接受",
+    "programmed": "已编程",
+    "resolvedRefs": "引用",
+    "noParent": "无 Gateway",
+    "columns": {
+      "controller": "控制器",
+      "description": "描述",
+      "listeners": "监听器",
+      "routes": "路由",
+      "gateways": "Gateway",
+      "rules": "规则",
+      "hostnames": "主机"
+    }
   }
 }

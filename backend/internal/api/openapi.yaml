@@ -1831,6 +1831,120 @@ paths:
         schema:
           type: string
         description: Comma-separated list; empty = all.
+  /api/clusters/{id}/gatewayclasses:
+    get:
+      tags:
+      - Resources
+      summary: Gateway API GatewayClasses (only where the cluster serves the Gateway API v1)
+      description: Readonly role or higher on cluster {id}.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '503':
+          description: Cluster not synced or kind unavailable (the body carries the reason)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+  /api/clusters/{id}/gateways:
+    get:
+      tags:
+      - Resources
+      summary: Gateway API Gateways
+      description: Readonly role or higher on cluster {id}.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '503':
+          description: Cluster not synced or kind unavailable (the body carries the reason)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: namespace
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Comma-separated list; empty = all.
+  /api/clusters/{id}/httproutes:
+    get:
+      tags:
+      - Resources
+      summary: Gateway API HTTPRoutes
+      description: Readonly role or higher on cluster {id}.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '503':
+          description: Cluster not synced or kind unavailable (the body carries the reason)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: namespace
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Comma-separated list; empty = all.
+  /api/clusters/{id}/grpcroutes:
+    get:
+      tags:
+      - Resources
+      summary: Gateway API GRPCRoutes
+      description: Readonly role or higher on cluster {id}.
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+        '503':
+          description: Cluster not synced or kind unavailable (the body carries the reason)
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: namespace
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Comma-separated list; empty = all.
   /api/clusters/{id}/networkpolicies:
     get:
       tags:

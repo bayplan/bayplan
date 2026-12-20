@@ -148,7 +148,11 @@
       "horizontalpodautoscalers": "HPAs",
       "resourcequotas": "Quotas",
       "limitranges": "LimitRanges",
-      "costs": "Coûts"
+      "costs": "Coûts",
+      "gatewayclasses": "Classes de Gateway",
+      "gateways": "Gateways",
+      "httproutes": "Routes HTTP",
+      "grpcroutes": "Routes gRPC"
     },
     "events": {
       "allTypes": "Tous les types",
@@ -510,7 +514,10 @@
       "PIDPressure": "Pression PID",
       "NetworkUnavailable": "Réseau indisponible",
       "FluxNotReady": "Objet Flux en échec",
-      "GitOpsSyncFailed": "Échec de synchronisation GitOps"
+      "GitOpsSyncFailed": "Échec de synchronisation GitOps",
+      "GatewayNotProgrammed": "Gateway non programmé",
+      "RouteNotAccepted": "Route non acceptée",
+      "RouteRefsNotResolved": "Références de la route non résolues"
     },
     "usageTitle": "Utilisation réelle",
     "usageHint": "metrics-server, actualisé toutes les 30 s",
@@ -1352,7 +1359,7 @@
   },
   "topology": {
     "title": "Topologie",
-    "hint": "Comment les objets sont liés : Ingress → Service → workload → pods → volumes. Relations configurées, pas de trafic observé.",
+    "hint": "Comment les objets sont liés : Gateway → Ingress/HTTPRoute → Service → workload → pods → volumes. Relations configurées, pas de trafic observé.",
     "live": "En direct · toutes les 5 s",
     "stale": "Mise à jour interrompue",
     "error": "La topologie n'a pas pu être chargée",
@@ -1391,7 +1398,8 @@
       "EndpointsNotReady": "Certains endpoints ne sont pas prêts",
       "BackendNotFound": "Service backend introuvable",
       "ClaimPending": "Claim en attente",
-      "ClaimLost": "Volume perdu"
+      "ClaimLost": "Volume perdu",
+      "RefNotPermitted": "Backend dans un autre namespace sans ReferenceGrant"
     }
   },
   "explain": {
@@ -1667,5 +1675,20 @@
     "failed": "Échec de la connexion",
     "smtpTo": "Envoyer l'e-mail de test à",
     "smtpToHint": "Vide = votre propre adresse. Le test n'enregistre rien."
+  },
+  "gatewayapi": {
+    "accepted": "Acceptée",
+    "programmed": "Programmé",
+    "resolvedRefs": "Références",
+    "noParent": "Aucun Gateway",
+    "columns": {
+      "controller": "Contrôleur",
+      "description": "Description",
+      "listeners": "Listeners",
+      "routes": "Routes",
+      "gateways": "Gateways",
+      "rules": "Règles",
+      "hostnames": "Hôtes"
+    }
   }
 }
