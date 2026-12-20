@@ -11,6 +11,9 @@ All published versions are listed here. The format follows
 - Migrations `0040` and `0041` run on start: users gain the `ldap` source and group mappings a
   `provider` column (existing mappings become `oidc`); users gain the TOTP columns and a
   `totp_recovery_codes` table.
+- Clusters with the Gateway API: reapply `deploy/rbac/serviceaccount.yaml` in direct clusters, and
+  the agent manifest once in agent clusters (an older agent rejects the new rules before updating
+  itself). Without it the Gateway API tabs answer 503 with the reason; nothing else changes.
 
 ### Added
 
@@ -21,6 +24,16 @@ All published versions are listed here. The format follows
 - Two-step verification (TOTP) for local and LDAP users, with single-use recovery codes: turned on
   from the profile, or required for everyone under Settings → Sign-in. Admins can reset it per
   user, and `bayplan reset-mfa <user>` recovers a locked-out admin.
+- Gateway API (standard channel, v1): GatewayClasses, Gateways, HTTPRoutes and GRPCRoutes tabs on
+  clusters that serve the CRDs, with YAML, tags, delete and backups like any other kind. The
+  topology draws Gateway → route → Service, and "needs attention" (and therefore notifications)
+  reports a Gateway that is not accepted or programmed, a route its Gateway refused and one whose
+  backends do not resolve (a missing Service, another namespace without ReferenceGrant). The MCP
+  tools and "Explain" cover them too. Editors may write routes; Gateways and GatewayClasses are
+  for admins.
+- HTTPRoute form: create and edit routes without YAML (Gateway and listener, hostnames, matches by
+  path, method, header and query parameter, Service backends with weights for a canary), with a
+  dry-run "Check". Filters, timeouts and anything else the form does not show are kept.
 
 ### Changed
 
@@ -28,6 +41,20 @@ All published versions are listed here. The format follows
   roles to the other.
 - LDAP users can be deleted from Users and roles, which resolves a `username_conflict` after the
   directory entry is re-created.
+- The YAML editor (viewing or editing a resource, and creating a new one) opens as a wide
+  centered window (85% of the height, growing with the screen) instead of a side panel and keeps
+  the fullscreen toggle. A new resource starts from a template for the tab's kind (Deployment,
+  Service, HTTPRoute, Gateway…), with a selector to switch templates.
+- Dependencies: Alpine 3.25.1 in the server and agent images, AWS SDK, go-git 5.19.5,
+  `golang.org/x/crypto` 0.62.0 and the frontend packages (Vite 8.4.4, radix-ui 1.9, lucide,
+  TanStack Query, React Router, i18next).
+
+### Security
+
+- The Go `net/http`/`mime`/IDNA fixes of December (CVE-2026-97044, -97047, -97048, -97049, -97050,
+  -97053) are in Bayplan's own binaries (Go 1.27.5, `x/net` 0.65). The bundled kubectl v1.37.4 and
+  Trivy v0.77.0 are upstream builds not yet rebuilt with them: they are accepted until 2027-01-31
+  in `.trivyignore.yaml` and will be bumped as soon as kubectl v1.37.5 and a new Trivy release ship.
 
 ## [0.3.0] - 2026-12-11
 

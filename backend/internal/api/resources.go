@@ -406,6 +406,21 @@ func (h *ResourceHandler) ServiceAccounts(w http.ResponseWriter, r *http.Request
 func (h *ResourceHandler) Ingresses(w http.ResponseWriter, r *http.Request) {
 	namespacedList(h, w, r, h.K8s.ListIngresses)
 }
+
+// Gateway API: 503 with the reason where the cluster does not serve it (the
+// UI only offers the tabs where it does; see k8s/gatewayapi.go).
+func (h *ResourceHandler) GatewayClasses(w http.ResponseWriter, r *http.Request) {
+	clusterList(h, w, r, h.K8s.ListGatewayClasses)
+}
+func (h *ResourceHandler) Gateways(w http.ResponseWriter, r *http.Request) {
+	namespacedList(h, w, r, h.K8s.ListGateways)
+}
+func (h *ResourceHandler) HTTPRoutes(w http.ResponseWriter, r *http.Request) {
+	namespacedList(h, w, r, h.K8s.ListHTTPRoutes)
+}
+func (h *ResourceHandler) GRPCRoutes(w http.ResponseWriter, r *http.Request) {
+	namespacedList(h, w, r, h.K8s.ListGRPCRoutes)
+}
 func (h *ResourceHandler) NetworkPolicies(w http.ResponseWriter, r *http.Request) {
 	namespacedList(h, w, r, h.K8s.ListNetworkPolicies)
 }
