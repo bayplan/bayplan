@@ -59,8 +59,8 @@ RUN apk add --no-cache curl && \
     grep "trivy_${TRIVY_VERSION}_Linux-${TARCH}.tar.gz" /checksums.txt | sed 's#  .*#  /trivy.tgz#' | sha256sum -c - && \
     tar -xzf /trivy.tgz -C / trivy && chmod 0755 /trivy
 
-# Alpine 3.24 is supported until May 2028; bump it before then (3.20, the
-# previous base, went EOL in April 2026).
+# Alpine 3.25 is supported until November 2028; bump it before then (3.20,
+# an earlier base, went EOL in April 2026).
 FROM docker.io/alpine:3.25.1
 LABEL org.opencontainers.image.title="Bayplan" \
       org.opencontainers.image.licenses="Apache-2.0" \
