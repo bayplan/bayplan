@@ -2,7 +2,8 @@ import { api } from '../lib/api'
 import { namespaceParams } from '../lib/namespaces'
 
 export type TopologyStatus = 'ok' | 'warning' | 'error'
-export type TopologyEdgeKind = 'routes' | 'selects' | 'owns' | 'mounts'
+/** attaches: Gateway -> HTTPRoute/GRPCRoute (the route names its Gateway; drawn the way traffic flows). */
+export type TopologyEdgeKind = 'routes' | 'attaches' | 'selects' | 'owns' | 'mounts'
 
 export interface TopologyNode {
   /** `Kind/namespace/name`. */

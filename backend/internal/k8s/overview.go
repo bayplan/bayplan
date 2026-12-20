@@ -156,8 +156,10 @@ func (m *Manager) ClusterOverview(id int64, now time.Time) (ClusterOverview, err
 	out.OldestNodeCreatedAt = oldestCreation(nodes)
 	out.Capacity = clusterCapacity(pods, nodes)
 
-	// Same Flux problems as collectIssues (notifications and fleet view).
+	// Same Flux and Gateway API problems as collectIssues (notifications and
+	// fleet view).
 	issues = append(issues, conn.fluxIssues()...)
+	issues = append(issues, conn.gatewayIssues()...)
 	SortIssues(issues)
 	out.IssuesTotal = len(issues)
 	if len(issues) > maxOverviewIssues {

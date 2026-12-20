@@ -44,6 +44,7 @@ var explainKinds = map[string]string{
 	"pods": "Pod", "deployments": "Deployment", "statefulsets": "StatefulSet", "daemonsets": "DaemonSet",
 	"services": "Service", "ingresses": "Ingress", "persistentvolumeclaims": "PersistentVolumeClaim",
 	"nodes": "Node", "jobs": "Job", "cronjobs": "CronJob",
+	"gateways": "Gateway", "httproutes": "HTTPRoute", "grpcroutes": "GRPCRoute",
 }
 
 var workloadKinds = map[string]bool{"deployments": true, "statefulsets": true, "daemonsets": true, "jobs": true, "cronjobs": true}
@@ -131,7 +132,7 @@ func (h *AIHandler) Explain(w http.ResponseWriter, r *http.Request) {
 	}
 	kindName, ok := explainKinds[req.Kind]
 	if !ok || req.Name == "" || (req.Kind != "nodes" && req.Namespace == "") {
-		http.Error(w, "kind, namespace and name are required (kind one of pods, deployments, statefulsets, daemonsets, services, ingresses, persistentvolumeclaims, nodes, jobs, cronjobs)", http.StatusBadRequest)
+		http.Error(w, "kind, namespace and name are required (kind one of pods, deployments, statefulsets, daemonsets, services, ingresses, persistentvolumeclaims, nodes, jobs, cronjobs, gateways, httproutes, grpcroutes)", http.StatusBadRequest)
 		return
 	}
 	if req.Kind == "nodes" {

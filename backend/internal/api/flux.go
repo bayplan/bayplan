@@ -122,6 +122,8 @@ func singularKind(kind string) string {
 		return "ingress"
 	case "storageclasses":
 		return "storageclass"
+	case "gatewayclasses":
+		return "gatewayclass"
 	default:
 		return singular(kind)
 	}

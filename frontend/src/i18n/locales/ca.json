@@ -151,7 +151,11 @@
       "horizontalpodautoscalers": "HPAs",
       "resourcequotas": "Quotes",
       "limitranges": "LimitRanges",
-      "costs": "Costos"
+      "costs": "Costos",
+      "gatewayclasses": "Classes de Gateway",
+      "gateways": "Gateways",
+      "httproutes": "Rutes HTTP",
+      "grpcroutes": "Rutes gRPC"
     },
     "events": {
       "allTypes": "Tots els tipus",
@@ -513,7 +517,10 @@
       "PIDPressure": "Pressió de PIDs",
       "NetworkUnavailable": "Xarxa no disponible",
       "FluxNotReady": "Objecte de Flux fallant",
-      "GitOpsSyncFailed": "Error de sincronització GitOps"
+      "GitOpsSyncFailed": "Error de sincronització GitOps",
+      "GatewayNotProgrammed": "Gateway sense programar",
+      "RouteNotAccepted": "Ruta no acceptada",
+      "RouteRefsNotResolved": "Referències de la ruta sense resoldre"
     },
     "usageTitle": "Consum real",
     "usageHint": "metrics-server, actualitzat cada 30 s",
@@ -972,7 +979,11 @@
       "created": "crear",
       "configured": "modificar",
       "pendingCrd": "pendent del CRD"
-    }
+    },
+    "template": "Plantilla",
+    "templateReplace": "Voleu substituir el YAML per la plantilla?",
+    "templateReplaceHint": "Es perdran els canvis de l'editor.",
+    "templateReplaceConfirm": "Substitueix"
   },
   "table": {
     "range": "{{from}}–{{to}} de {{total}}",
@@ -1410,7 +1421,7 @@
   },
   "topology": {
     "title": "Topologia",
-    "hint": "Com es relacionen els objectes: Ingress → Service → càrrega de treball → pods → volums. Relacions configurades, no trànsit observat.",
+    "hint": "Com es relacionen els objectes: Gateway → Ingress/HTTPRoute → Service → càrrega de treball → pods → volums. Relacions configurades, no trànsit observat.",
     "live": "En directe · cada 5 s",
     "stale": "Sense actualitzar",
     "error": "No s'ha pogut carregar la topologia",
@@ -1449,7 +1460,8 @@
       "EndpointsNotReady": "Alguns endpoints no estan a punt",
       "BackendNotFound": "El Service de destinació no existeix",
       "ClaimPending": "PVC pendent",
-      "ClaimLost": "Volum perdut"
+      "ClaimLost": "Volum perdut",
+      "RefNotPermitted": "Backend en un altre namespace sense ReferenceGrant"
     }
   },
   "explain": {
@@ -1726,6 +1738,80 @@
     "failed": "La connexió ha fallat",
     "smtpTo": "Envia el correu de prova a",
     "smtpToHint": "Buit = la teva adreça. Provar no desa res."
+  },
+  "gatewayapi": {
+    "accepted": "Acceptada",
+    "programmed": "Programat",
+    "resolvedRefs": "Referències",
+    "noParent": "Sense Gateway",
+    "columns": {
+      "controller": "Controlador",
+      "description": "Descripció",
+      "listeners": "Listeners",
+      "routes": "Rutes",
+      "gateways": "Gateways",
+      "rules": "Regles",
+      "hostnames": "Hosts"
+    }
+  },
+  "routeForm": {
+    "new": "Nova HTTPRoute",
+    "edit": "Edita",
+    "createTitle": "Nova HTTPRoute",
+    "editTitle": "Edita la HTTPRoute {{name}}",
+    "create": "Crea",
+    "save": "Desa",
+    "check": "Comprova",
+    "checked": "L'API server l'accepta (dry run): encara no s'ha canviat res.",
+    "error": "No s'ha pogut aplicar la ruta",
+    "namespace": "Namespace",
+    "name": "Nom",
+    "gateways": "Gateways",
+    "gateway": "Gateway",
+    "listener": "Listener",
+    "allListeners": "Tots els listeners",
+    "addGateway": "Afegeix un Gateway",
+    "noGateways": "No hi ha cap Gateway en aquest clúster: crea'n un primer (o aplica'n el YAML).",
+    "keptParent": "no és un Gateway: es conserva tal qual",
+    "hostnames": "Hostnames",
+    "hostnamesHint": "Separats per comes. Els listeners triats accepten: {{hosts}}",
+    "hostnamesEmpty": "Separats per comes; buit = tots els hosts que accepti el Gateway.",
+    "rules": "Regles",
+    "rule": "Regla {{n}}",
+    "addRule": "Afegeix una regla",
+    "removeRule": "Treu la regla",
+    "keptFields": "També té {{fields}}: es conserven tal qual (edita'ls al YAML).",
+    "matches": "Coincidències (qualsevol)",
+    "matchAll": "Sense coincidències: la regla rep totes les peticions.",
+    "addMatch": "Afegeix una coincidència",
+    "method": "Mètode",
+    "anyMethod": "Qualsevol mètode",
+    "pathType": "Tipus de ruta",
+    "path": "Ruta",
+    "header": "Capçalera",
+    "query": "Paràmetre de query",
+    "conditionWhere": "Condició sobre",
+    "conditionName": "Nom",
+    "conditionType": "Tipus de coincidència",
+    "conditionValue": "Valor",
+    "equals": "igual a",
+    "regex": "compleix la regex",
+    "addCondition": "Afegeix una condició",
+    "backends": "Backends",
+    "service": "Service",
+    "port": "Port",
+    "weight": "Pes",
+    "weightHint": "Els pesos reparteixen el trànsit entre backends (p. ex. 90 i 10 per a un canary); 0 deixa un backend sense trànsit.",
+    "addBackend": "Afegeix un backend",
+    "keptBackend": "no és un Service: es conserva tal qual",
+    "filtersKept": "filtres conservats",
+    "filtersDropped": "Es trauran els filtres",
+    "remove": "Treu",
+    "pathTypes": {
+      "PathPrefix": "Prefix",
+      "Exact": "Exacta",
+      "RegularExpression": "Regex"
+    }
   },
   "mfa": {
     "qrAlt": "Codi QR per a l'app d'autenticació",

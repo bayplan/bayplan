@@ -330,6 +330,53 @@ export interface IngressSummary {
   /** Who applies it (Flux GitOps, platform, Helm…): see lib/origin.ts. */
   origin?: Origin
 }
+/** Condition status as the Gateway API reports it; Unknown = no controller processed it yet. */
+export type ConditionStatus = 'True' | 'False' | 'Unknown'
+export interface GatewayClassSummary {
+  name: string
+  controller: string
+  description?: string
+  accepted: ConditionStatus
+  reason?: string
+  message?: string
+  createdAt: string
+  origin?: Origin
+}
+export interface GatewaySummary {
+  name: string
+  namespace: string
+  class: string
+  /** "name PROTOCOL:port host" */
+  listeners: string[]
+  addresses: string[]
+  attachedRoutes: number
+  accepted: ConditionStatus
+  programmed: ConditionStatus
+  reason?: string
+  message?: string
+  createdAt: string
+  origin?: Origin
+}
+export interface RouteParentStatus {
+  /** "namespace/name" plus "/section" when the route targets one listener. */
+  parent: string
+  accepted: ConditionStatus
+  resolvedRefs: ConditionStatus
+  reason?: string
+  message?: string
+}
+/** HTTPRoute and GRPCRoute rows. */
+export interface RouteSummary {
+  kind: 'HTTPRoute' | 'GRPCRoute'
+  name: string
+  namespace: string
+  hostnames: string[]
+  /** One line per rule: "match -> backend:port (weight%)…". */
+  rules: string[]
+  parents: RouteParentStatus[]
+  createdAt: string
+  origin?: Origin
+}
 export interface NetworkPolicySummary {
   name: string
   namespace: string
@@ -488,6 +535,11 @@ export const OPTIONAL_KINDS = [
   'horizontalpodautoscalers',
   'resourcequotas',
   'limitranges',
+  // Gateway API: only offered where the cluster serves it (ClusterStatus.gatewayAPI).
+  'gatewayclasses',
+  'gateways',
+  'httproutes',
+  'grpcroutes',
 ] as const
 export type OptionalKind = (typeof OPTIONAL_KINDS)[number]
 
@@ -497,7 +549,7 @@ export function isOptionalKind(tab: string | undefined): tab is OptionalKind {
 }
 
 /** Cluster-scoped kinds: the namespace filter does not apply and the YAML route uses "-". */
-export const CLUSTER_SCOPED_KINDS: ReadonlySet<string> = new Set(['nodes', 'persistentvolumes', 'storageclasses', 'namespaces'])
+export const CLUSTER_SCOPED_KINDS: ReadonlySet<string> = new Set(['nodes', 'persistentvolumes', 'storageclasses', 'namespaces', 'gatewayclasses'])
 
 export function listKind<T>(clusterId: number, kind: OptionalKind, namespaces: string[]) {
   const params = CLUSTER_SCOPED_KINDS.has(kind) ? {} : ns(namespaces)
