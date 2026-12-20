@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"k8s.io/apimachinery/pkg/util/sets"
+	"k8s.io/client-go/util/csaupgrade"
 	"sort"
 	"strconv"
 	"strings"
@@ -143,6 +145,20 @@ func (m *Manager) Apply(ctx context.Context, id int64, objs []*unstructured.Unst
 // object without one, empty for a cluster-scoped one): GitOps uses it to stamp
 // the tracking annotation with the object's real identity.
 func (m *Manager) ApplyWith(ctx context.Context, id int64, objs []*unstructured.Unstructured, defaultNamespace, actingUser, actingGroup string, dryRun bool, beforeWrite func(*unstructured.Unstructured)) ([]ApplyResult, error) {
+	return m.apply(ctx, id, objs, defaultNamespace, actingUser, actingGroup, dryRun, beforeWrite, false)
+}
+
+// CreateNew is Apply for objects that must not exist yet: each is created
+// (a plain create, not a forced apply), so one written by someone else since
+// the caller looked fails with ErrAlreadyExists instead of being taken over.
+func (m *Manager) CreateNew(ctx context.Context, id int64, objs []*unstructured.Unstructured, defaultNamespace, actingUser, actingGroup string, dryRun bool) ([]ApplyResult, error) {
+	return m.apply(ctx, id, objs, defaultNamespace, actingUser, actingGroup, dryRun, nil, true)
+}
+
+// ErrAlreadyExists: CreateNew found the object already there.
+var ErrAlreadyExists = errors.New("k8s: the object already exists")
+
+func (m *Manager) apply(ctx context.Context, id int64, objs []*unstructured.Unstructured, defaultNamespace, actingUser, actingGroup string, dryRun bool, beforeWrite func(*unstructured.Unstructured), createOnly bool) ([]ApplyResult, error) {
 	conn, err := m.getConn(id)
 	if err != nil {
 		return nil, err
@@ -211,6 +227,13 @@ func (m *Manager) ApplyWith(ctx context.Context, id int64, objs []*unstructured.
 	}
 
 	results := make([]ApplyResult, 0, len(objs))
+	kickGateway := false
+	// Also when a later object fails: the CRDs already written are there.
+	defer func() {
+		if kickGateway {
+			m.KickGateway(id)
+		}
+	}()
 	waited := false
 	for i, obj := range objs {
 		gvk := obj.GroupVersionKind()
@@ -297,7 +320,47 @@ func (m *Manager) ApplyWith(ctx context.Context, id int64, objs []*unstructured.
 		if err != nil {
 			return results, fmt.Errorf("k8s: failed to serialize %s/%s: %w", gvk.Kind, obj.GetName(), err)
 		}
-		after, err := res.Patch(ctx, obj.GetName(), types.ApplyPatchType, data, opts)
+		var after *unstructured.Unstructured
+		if createOnly {
+			if live != nil {
+				return results, fmt.Errorf("%w: %s/%s", ErrAlreadyExists, gvk.Kind, obj.GetName())
+			}
+			copts := metav1.CreateOptions{FieldManager: fieldManager, DryRun: opts.DryRun}
+			after, err = res.Create(ctx, obj, copts)
+			if apierrors.IsAlreadyExists(err) {
+				return results, fmt.Errorf("%w: %s/%s", ErrAlreadyExists, gvk.Kind, obj.GetName())
+			}
+			// A create records the panel's fields as an Update; every later
+			// write is a server-side apply, which only drops fields its own
+			// Apply entry owns. Turned into that entry now, so a later YAML
+			// apply can still remove what the create set.
+			if err == nil && !dryRun && after != nil {
+				// The patch pins the resourceVersion: a controller writing the
+				// new object's status at once makes it conflict, so it is
+				// retried on a fresh read.
+				cur := after
+				for attempt := 0; attempt < 5; attempt++ {
+					patch, perr := csaupgrade.UpgradeManagedFieldsPatch(cur, sets.New(fieldManager), fieldManager)
+					if perr != nil || patch == nil {
+						break
+					}
+					upgraded, perr := res.Patch(ctx, obj.GetName(), types.JSONPatchType, patch, metav1.PatchOptions{})
+					if perr == nil {
+						after = upgraded
+						break
+					}
+					if !apierrors.IsConflict(perr) && !apierrors.IsInvalid(perr) {
+						m.logger.Warn("k8s: could not record a created object's fields as the panel's apply", "kind", gvk.Kind, "name", obj.GetName(), "error", perr)
+						break
+					}
+					if cur, perr = res.Get(ctx, obj.GetName(), metav1.GetOptions{}); perr != nil {
+						break
+					}
+				}
+			}
+		} else {
+			after, err = res.Patch(ctx, obj.GetName(), types.ApplyPatchType, data, opts)
+		}
 		if err != nil {
 			return results, fmt.Errorf("%s/%s: %w", gvk.Kind, obj.GetName(), err)
 		}
@@ -306,6 +369,14 @@ func (m *Manager) ApplyWith(ctx context.Context, id int64, objs []*unstructured.
 			r.Changes = ObjectChanges(live.Object, after.Object)
 		}
 		results = append(results, r)
+		// Gateway API CRDs installed or changed through the panel: discovery
+		// runs now, not at the next 5-minute tick, so the tabs appear right
+		// away. Not for an unchanged re-apply (every GitOps sync).
+		if !dryRun && gvk.Kind == "CustomResourceDefinition" && (operation == "created" || len(r.Changes) > 0) {
+			if g, _, _ := unstructured.NestedString(obj.Object, "spec", "group"); g == GatewayGroup {
+				kickGateway = true
+			}
+		}
 	}
 	return results, nil
 }

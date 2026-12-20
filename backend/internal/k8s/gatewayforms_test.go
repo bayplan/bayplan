@@ -4,8 +4,11 @@ import (
 	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -148,7 +151,6 @@ func TestValidateHTTPRouteSpec(t *testing.T) {
 		t.Fatalf("valid spec: %v", err)
 	}
 	for name, mutate := range map[string]func(*HTTPRouteSpec){
-		"no gateway":      func(s *HTTPRouteSpec) { s.Parents = nil },
 		"bad host":        func(s *HTTPRouteSpec) { s.Hostnames = []string{"a.*.com"} },
 		"relative path":   func(s *HTTPRouteSpec) { s.Rules[0].Matches[0].PathValue = "api" },
 		"bad method":      func(s *HTTPRouteSpec) { s.Rules[0].Matches[0].Method = "FETCH" },
@@ -178,12 +180,12 @@ func TestValidateHTTPRouteSpec(t *testing.T) {
 func TestBuildHTTPRouteClearsHostnamesOnEdit(t *testing.T) {
 	existing := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute",
-		"metadata": map[string]any{"name": "shop", "namespace": "demo", "resourceVersion": "7"},
+		"metadata": map[string]any{"name": "shop", "namespace": "demo", "resourceVersion": "7", "generation": int64(3)},
 		"spec":     map[string]any{"hostnames": []any{"shop.example.com"}, "parentRefs": []any{map[string]any{"name": "public"}}},
 	}}
 	s := HTTPRouteSpecFromObject(existing)
-	if s.ResourceVersion != "7" {
-		t.Fatalf("resourceVersion not carried: %q", s.ResourceVersion)
+	if s.ResourceVersion != "7" || s.Generation != 3 {
+		t.Fatalf("version not carried: %q %d", s.ResourceVersion, s.Generation)
 	}
 	s.Hostnames = nil
 	s.Rules = []HTTPRouteRule{{Source: -1, Backends: []HTTPRouteBackend{{Name: "shop", Port: 80}}}}
@@ -220,5 +222,98 @@ func TestBuildHTTPRouteClearsRulesOnEdit(t *testing.T) {
 	rules, found, _ := unstructured.NestedSlice(obj.Object, "spec", "rules")
 	if !found || len(rules) != 0 {
 		t.Fatalf("rules = %v (found %v), want an explicit empty list", rules, found)
+	}
+}
+
+func TestBuildHTTPRouteSendsOnlyTheFieldsItEdits(t *testing.T) {
+	existing := mustUnstructured(t, formRoute)
+	_ = unstructured.SetNestedField(existing.Object, "All", "spec", "useDefaultGateways")
+	u, err := BuildHTTPRoute(HTTPRouteSpecFromObject(existing), existing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, _, _ := unstructured.NestedMap(u.Object, "spec")
+	for k := range spec {
+		if k != "parentRefs" && k != "hostnames" && k != "rules" {
+			t.Errorf("spec.%s sent: the form would co-own it under its field manager", k)
+		}
+	}
+}
+
+func TestBuildHTTPRouteKeepsWhatThePanelOwns(t *testing.T) {
+	existing := mustUnstructured(t, formRoute)
+	existing.SetLabels(map[string]string{"team": "web", "flux": "x"})
+	existing.SetAnnotations(map[string]string{"external-dns.alpha.kubernetes.io/hostname": "a.example", "other": "y"})
+	_ = unstructured.SetNestedField(existing.Object, "All", "spec", "useDefaultGateways")
+	existing.SetManagedFields([]metav1.ManagedFieldsEntry{
+		{Manager: "bayplan", Operation: metav1.ManagedFieldsOperationApply, FieldsV1: &metav1.FieldsV1{Raw: []byte(`{"f:metadata":{"f:labels":{"f:team":{}},"f:annotations":{"f:external-dns.alpha.kubernetes.io/hostname":{}}},"f:spec":{"f:useDefaultGateways":{},"f:hostnames":{}}}`)}},
+		{Manager: "flux", Operation: metav1.ManagedFieldsOperationApply, FieldsV1: &metav1.FieldsV1{Raw: []byte(`{"f:metadata":{"f:labels":{"f:flux":{}}}}`)}},
+	})
+	u, err := BuildHTTPRoute(HTTPRouteSpecFromObject(existing), existing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.GetLabels(); len(got) != 1 || got["team"] != "web" {
+		t.Errorf("labels: %v (want only the panel's own)", got)
+	}
+	if got := u.GetAnnotations(); len(got) != 1 || got["external-dns.alpha.kubernetes.io/hostname"] != "a.example" {
+		t.Errorf("annotations: %v", got)
+	}
+	if v, _, _ := unstructured.NestedString(u.Object, "spec", "useDefaultGateways"); v != "All" {
+		t.Error("a spec field the panel owns was dropped")
+	}
+}
+
+func TestOwnedPartKeepsOnlyThePanelsSubfields(t *testing.T) {
+	v := map[string]any{"a": "mine", "b": "theirs", "nested": map[string]any{"x": 1, "y": 2}}
+	set := map[string]any{"f:a": map[string]any{}, "f:nested": map[string]any{"f:x": map[string]any{}}}
+	got := ownedPart(v, set).(map[string]any)
+	if got["a"] != "mine" || got["b"] != nil {
+		t.Fatalf("top level: %v", got)
+	}
+	if n := got["nested"].(map[string]any); n["x"] != 1 || n["y"] != nil {
+		t.Fatalf("nested: %v", n)
+	}
+	if ownedPart([]any{1, 2}, set) == nil || ownedPart("s", nil) != "s" {
+		t.Fatal("lists and scalars are taken whole")
+	}
+}
+
+func TestClipTextKeepsRunesWhole(t *testing.T) {
+	s := strings.Repeat("あ", 200) // 600 bytes
+	got := clipText(s, 300)
+	if !utf8.ValidString(got) || len(got) > 300+len("…") {
+		t.Fatalf("cut inside a rune or too long: %d bytes", len(got))
+	}
+	if clipText("short", 300) != "short" {
+		t.Fatal("short text changed")
+	}
+}
+
+func TestValidateHTTPRouteMatchRules(t *testing.T) {
+	base := func() HTTPRouteSpec {
+		return HTTPRouteSpec{Namespace: "ns", Name: "r", Parents: []HTTPRouteParent{{Name: "gw"}},
+			Rules: []HTTPRouteRule{{Source: -1, Matches: []HTTPRouteMatch{{PathType: "PathPrefix", PathValue: "/"}}, Backends: []HTTPRouteBackend{{Name: "svc", Port: 80}}}}}
+	}
+	for name, mut := range map[string]func(*HTTPRouteSpec){
+		"double slash":  func(s *HTTPRouteSpec) { s.Rules[0].Matches[0].PathValue = "/a//b" },
+		"dot dot":       func(s *HTTPRouteSpec) { s.Rules[0].Matches[0].PathValue = "/a/../b" },
+		"encoded slash": func(s *HTTPRouteSpec) { s.Rules[0].Matches[0].PathValue = "/a%2Fb" },
+		"duplicate header": func(s *HTTPRouteSpec) {
+			s.Rules[0].Matches[0].Headers = []HTTPValueMatch{{Name: "X-Env", Value: "a"}, {Name: "x-env", Value: "b"}}
+		},
+		"bad header name": func(s *HTTPRouteSpec) { s.Rules[0].Matches[0].Headers = []HTTPValueMatch{{Name: "X Env", Value: "a"}} },
+		"duplicate query": func(s *HTTPRouteSpec) {
+			s.Rules[0].Matches[0].QueryParams = []HTTPValueMatch{{Name: "q", Value: "a"}, {Name: "q", Value: "b"}}
+		},
+	} {
+		s := base()
+		mut(&s)
+		if err := ValidateHTTPRouteSpec(s); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := ValidateHTTPRouteSpec(base()); err != nil {
+		t.Fatalf("a valid route refused: %v", err)
 	}
 }

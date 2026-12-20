@@ -65,8 +65,9 @@ type fakeSource struct {
 	fluxUnknown map[int64]bool
 }
 
-func (f *fakeSource) FluxIssuesKnown(id int64) bool { return !f.fluxUnknown[id] }
-func (f *fakeSource) GatewayIssuesKnown(int64) bool { return true }
+func (f *fakeSource) FluxIssuesKnown(id int64) bool                { return !f.fluxUnknown[id] }
+func (f *fakeSource) GatewayReasonsUnknown(int64) []k8s.IssueScope { return nil }
+func (f *fakeSource) GatewayPending(int64) []k8s.PendingObject     { return nil }
 
 func (f *fakeSource) ClusterIssues(id int64, _ time.Time) ([]k8s.Issue, bool, string) {
 	if c, ok := f.connected[id]; ok && !c {

@@ -17,6 +17,8 @@ export interface ClusterStatus {
   flux?: boolean
   /** The cluster serves the Gateway API v1 CRDs: its tabs are shown. */
   gatewayAPI?: boolean
+  /** The Gateway API types the cluster serves (resource names). */
+  gatewayKinds?: string[]
 }
 
 export type ClusterAuthType = 'token' | 'clientCert' | 'agent' | 'cloud' | 'incluster'

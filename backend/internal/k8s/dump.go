@@ -42,7 +42,17 @@ var dumpKinds = []string{
 	"services", "deployments", "statefulsets", "daemonsets", KindJobs, KindCronJobs, KindHPAs, KindIngresses,
 	// Gateway API, where the cluster serves it: the class before the Gateways
 	// that name it, the Gateways before the routes that attach to them.
-	KindGatewayClasses, KindGateways, KindHTTPRoutes, KindGRPCRoutes,
+	// ReferenceGrants before the routes: without them a restored route that
+	// reaches a Service in another namespace is not permitted.
+	KindGatewayClasses, KindGateways, kindReferenceGrants, KindHTTPRoutes, KindGRPCRoutes,
+}
+
+// dumpOnlyKinds are backed up and restored but have no YAML view of their
+// own (they are not in yamlKinds).
+var dumpOnlyKinds = map[string]yamlKind{
+	kindReferenceGrants: {GatewayGroup + "/v1beta1", "ReferenceGrant", true, kindReferenceGrants, func(c *clusterConn, ns, n string) (runtime.Object, error) {
+		return c.gatewayGet(kindReferenceGrants, ns, n)
+	}},
 }
 
 // DumpResources exports a cluster's configuration from the informer cache,
@@ -67,14 +77,26 @@ func (m *Manager) DumpResources(id int64, opts DumpOptions) (items []DumpItem, s
 	for _, kind := range dumpKinds {
 		k, ok := yamlKinds[kind]
 		if !ok {
+			k, ok = dumpOnlyKinds[kind]
+		}
+		if !ok {
 			continue
 		}
 		if !k.namespaced && !all {
 			continue
 		}
 		if isGatewayKind(kind) {
-			if conn.gateway.Load() == nil {
+			st := conn.gateway.Load()
+			if st == nil {
 				continue // not a type of this cluster: nothing to report
+			}
+			if _, served := st.informers[kind]; !served {
+				continue // this install's Gateway API lacks it (GRPCRoute on v1.0)
+			}
+			// Stamped with the version the cluster serves it at (ReferenceGrant
+			// may be at v1 or v1beta1), so the restore finds the kind.
+			if gvr, ok := st.gvrs[kind]; ok {
+				k.apiVersion = gvr.GroupVersion().String()
 			}
 			if _, err := conn.gatewayInformer(kind); err != nil {
 				skipped[kind] = err.Error()
@@ -199,7 +221,7 @@ func listAll(conn *clusterConn, kind string) ([]runtime.Object, error) {
 	case KindIngresses:
 		l, err := conn.opt.ingresses.List(everything)
 		return wrap(err, toObjects(l))
-	case KindGatewayClasses, KindGateways, KindHTTPRoutes, KindGRPCRoutes:
+	case KindGatewayClasses, KindGateways, kindReferenceGrants, KindHTTPRoutes, KindGRPCRoutes:
 		return conn.gatewayList(kind)
 	case KindNetworkPolicies:
 		l, err := conn.opt.networkPolicies.List(everything)

@@ -2,8 +2,10 @@ package k8s
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"sort"
 	"strings"
 
@@ -34,10 +36,13 @@ type HTTPRouteSpec struct {
 	Parents   []HTTPRouteParent `json:"parents"`
 	Hostnames []string          `json:"hostnames"`
 	Rules     []HTTPRouteRule   `json:"rules"`
-	// ResourceVersion is the version the form was opened on. An update is
-	// built on that version or refused: the rules' Source indexes point into
-	// it, and applying them to a newer rules list would attach one rule's
-	// filters to another.
+	// Generation is the spec generation the form was opened on. An update is
+	// built on that generation or refused: the rules' Source indexes point
+	// into it, and applying them to a newer rules list would attach one
+	// rule's filters to another. The generation, unlike the resourceVersion,
+	// does not move when the gateway controller writes the route's status.
+	Generation int64 `json:"generation,omitempty"`
+	// ResourceVersion is informative only (kept for older clients).
 	ResourceVersion string `json:"resourceVersion,omitempty"`
 }
 
@@ -126,9 +131,6 @@ func ValidateHTTPRouteSpec(s HTTPRouteSpec) error {
 	if errs := validation.IsDNS1123Subdomain(s.Name); len(errs) > 0 {
 		return invalidRoute("name %q: %s", s.Name, strings.Join(errs, "; "))
 	}
-	if len(s.Parents) == 0 {
-		return invalidRoute("a route needs at least one Gateway")
-	}
 	if len(s.Parents) > maxParents || len(s.Hostnames) > maxHostnames || len(s.Rules) > maxRules {
 		return invalidRoute("at most %d Gateways, %d hostnames and %d rules", maxParents, maxHostnames, maxRules)
 	}
@@ -147,7 +149,8 @@ func ValidateHTTPRouteSpec(s HTTPRouteSpec) error {
 	}
 	for _, h := range s.Hostnames {
 		host := strings.TrimPrefix(strings.ToLower(h), "*.")
-		if errs := validation.IsDNS1123Subdomain(host); len(errs) > 0 || strings.Contains(host, "*") {
+		// An IP passes the DNS check but Gateway API forbids it.
+		if errs := validation.IsDNS1123Subdomain(host); len(errs) > 0 || strings.Contains(host, "*") || net.ParseIP(host) != nil {
 			return invalidRoute("hostname %q: a DNS name, optionally starting with *.", h)
 		}
 	}
@@ -163,6 +166,18 @@ func ValidateHTTPRouteSpec(s HTTPRouteSpec) error {
 			if m.PathValue != "" && !strings.HasPrefix(m.PathValue, "/") && m.PathType != "RegularExpression" {
 				return invalidRoute("rule %d: the path %q must start with /", n, m.PathValue)
 			}
+			// What the CRD's own rules refuse, said here with the rule number.
+			if len(m.PathValue) > 1024 {
+				return invalidRoute("rule %d: the path is longer than 1024 characters", n)
+			}
+			if m.PathType != "RegularExpression" {
+				lower := strings.ToLower(m.PathValue)
+				for _, bad := range []string{"//", "/./", "/../", "%2f", "#"} {
+					if strings.Contains(lower, bad) || strings.HasSuffix(lower, "/..") || strings.HasSuffix(lower, "/.") {
+						return invalidRoute("rule %d: the path %q may not contain //, /./, /../, %%2f or #", n, m.PathValue)
+					}
+				}
+			}
 			if m.Method != "" && !httpMethods[m.Method] {
 				return invalidRoute("rule %d: unknown method %q", n, m.Method)
 			}
@@ -176,6 +191,31 @@ func ValidateHTTPRouteSpec(s HTTPRouteSpec) error {
 				if v.Type != "" && !valueMatchTypes[v.Type] {
 					return invalidRoute("rule %d: unknown match type %q", n, v.Type)
 				}
+				if v.Value == "" {
+					return invalidRoute("rule %d: the condition on %q needs a value", n, v.Name)
+				}
+			}
+			// Each list is keyed by name (headers case-insensitively), and a
+			// header name is an HTTP token.
+			seenH, seenQ := map[string]bool{}, map[string]bool{}
+			for _, v := range m.Headers {
+				key := strings.ToLower(v.Name)
+				if seenH[key] {
+					return invalidRoute("rule %d: the header %q is matched twice", n, v.Name)
+				}
+				seenH[key] = true
+				if !httpToken(v.Name) {
+					return invalidRoute("rule %d: %q is not a valid header name", n, v.Name)
+				}
+			}
+			for _, v := range m.QueryParams {
+				if !httpToken(v.Name) {
+					return invalidRoute("rule %d: %q is not a valid query parameter name", n, v.Name)
+				}
+				if seenQ[v.Name] {
+					return invalidRoute("rule %d: the query parameter %q is matched twice", n, v.Name)
+				}
+				seenQ[v.Name] = true
 			}
 		}
 		if len(r.Backends) > maxBackends {
@@ -208,7 +248,7 @@ func isServiceRef(group, kind string) bool {
 
 // HTTPRouteSpecFromObject reads an HTTPRoute into the form. Pure.
 func HTTPRouteSpecFromObject(u *unstructured.Unstructured) HTTPRouteSpec {
-	s := HTTPRouteSpec{Namespace: u.GetNamespace(), Name: u.GetName(), ResourceVersion: u.GetResourceVersion(), Parents: []HTTPRouteParent{}, Hostnames: []string{}, Rules: []HTTPRouteRule{}}
+	s := HTTPRouteSpec{Namespace: u.GetNamespace(), Name: u.GetName(), ResourceVersion: u.GetResourceVersion(), Generation: u.GetGeneration(), Parents: []HTTPRouteParent{}, Hostnames: []string{}, Rules: []HTTPRouteRule{}}
 	str := func(m map[string]any, k string) string { v, _ := m[k].(string); return v }
 	num := func(m map[string]any, k string) int32 { return jsonInt32(m[k]) }
 	parents, _, _ := unstructured.NestedSlice(u.Object, "spec", "parentRefs")
@@ -311,24 +351,35 @@ func valueMatches(v any) []HTTPValueMatch {
 
 // BuildHTTPRoute turns the form into the object to apply. existing is the
 // current route (nil when creating): the rules the form edits are rebuilt on
-// top of their source rule, and the spec fields the form does not know are
-// copied, so a server-side apply (which replaces the atomic lists whole)
-// loses nothing. Metadata is never copied: labels and annotations stay owned
-// by whoever set them. Pure.
+// top of their source rule (rules is an atomic list, replaced whole by a
+// server-side apply, so each rule keeps what the form does not show).
+// Labels, annotations and the other spec fields are sent only when the
+// panel's field manager already owns them (panelOwned): the form applies as
+// that manager, so they are neither deleted nor taken over from another
+// manager, and the YAML editor can still remove what it set. Pure.
 func BuildHTTPRoute(s HTTPRouteSpec, existing *unstructured.Unstructured) (*unstructured.Unstructured, error) {
 	if err := ValidateHTTPRouteSpec(s); err != nil {
 		return nil, err
 	}
 	spec := map[string]any{}
 	var oldRules []any
+	var keepLabels, keepAnnotations map[string]string
 	if existing != nil {
+		// What the panel's field manager already owns is sent again as it
+		// is (panelOwned): the form applies as that manager, and leaving an
+		// owned field out would delete it. Fields of other managers are not
+		// sent, so they stay theirs and the YAML editor can still remove
+		// what it set.
+		ownLabels, ownAnnotations, ownSpec := panelOwned(existing)
 		if old, ok, _ := unstructured.NestedMap(existing.Object, "spec"); ok {
 			for k, v := range old {
-				if k != "parentRefs" && k != "hostnames" && k != "rules" {
-					spec[k] = v
+				if set, own := ownSpec[k]; own && k != "parentRefs" && k != "hostnames" && k != "rules" {
+					spec[k] = ownedPart(v, set)
 				}
 			}
 		}
+		keepLabels = pick(existing.GetLabels(), ownLabels)
+		keepAnnotations = pick(existing.GetAnnotations(), ownAnnotations)
 		oldRules, _, _ = unstructured.NestedSlice(existing.Object, "spec", "rules")
 	}
 
@@ -403,7 +454,24 @@ func BuildHTTPRoute(s HTTPRouteSpec, existing *unstructured.Unstructured) (*unst
 		"metadata":   map[string]any{"name": s.Name, "namespace": s.Namespace},
 		"spec":       spec,
 	}}
+	if len(keepLabels) > 0 {
+		u.SetLabels(keepLabels)
+	}
+	if len(keepAnnotations) > 0 {
+		u.SetAnnotations(keepAnnotations)
+	}
 	return u, nil
+}
+
+// pick returns the entries of m whose keys are in keys.
+func pick(m map[string]string, keys map[string]bool) map[string]string {
+	out := map[string]string{}
+	for k, v := range m {
+		if keys[k] {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func buildMatch(m HTTPRouteMatch) map[string]any {
@@ -510,13 +578,16 @@ var ErrHTTPRouteExists = errors.New("k8s: the HTTPRoute already exists")
 // ErrHTTPRouteChanged: the route changed since the form read it.
 var ErrHTTPRouteChanged = errors.New("k8s: the HTTPRoute changed since the form was opened")
 
-// BuildHTTPRouteFor builds the object of a form against the cluster's current
-// state: a create refuses an existing name, an update must be on the version
-// the form was opened on (ErrHTTPRouteChanged otherwise) and carries it, so a
-// change made by someone else in between fails with a conflict instead of
-// being overwritten or mixed into the form's rules.
-func (m *Manager) BuildHTTPRouteFor(id int64, s HTTPRouteSpec, create bool) (*unstructured.Unstructured, error) {
-	existing, _, err := m.HTTPRouteObject(id, s.Namespace, s.Name)
+// BuildHTTPRouteFor builds the object of a form against the route as the
+// cluster has it now, read live as the acting identity (the informer cache
+// lags behind a route just written by someone else, and strips the
+// managedFields BuildHTTPRoute reads): a create refuses an existing name, an
+// update must be on the spec generation the form was opened on
+// (ErrHTTPRouteChanged otherwise) and carries the live resourceVersion, so a change made by someone else in between
+// fails with a conflict instead of being overwritten or mixed into the
+// form's rules.
+func (m *Manager) BuildHTTPRouteFor(ctx context.Context, id int64, s HTTPRouteSpec, create bool, actingUser, actingGroup string) (*unstructured.Unstructured, error) {
+	existing, err := m.liveHTTPRoute(ctx, id, s.Namespace, s.Name, actingUser, actingGroup)
 	switch {
 	case err == nil && create:
 		return nil, fmt.Errorf("%w: %s/%s", ErrHTTPRouteExists, s.Namespace, s.Name)
@@ -525,7 +596,16 @@ func (m *Manager) BuildHTTPRouteFor(id int64, s HTTPRouteSpec, create bool) (*un
 	case err != nil:
 		return nil, err
 	}
-	if existing != nil && s.ResourceVersion != "" && s.ResourceVersion != existing.GetResourceVersion() {
+	if existing != nil && s.Generation == 0 {
+		// A page from before the generation was sent (a tab open across
+		// an upgrade) still has the resourceVersion it opened on.
+		if s.ResourceVersion == "" {
+			return nil, fmt.Errorf("%w: an update needs the generation the form was opened on", ErrInvalidHTTPRoute)
+		}
+		if s.ResourceVersion != existing.GetResourceVersion() {
+			return nil, fmt.Errorf("%w: %s/%s", ErrHTTPRouteChanged, s.Namespace, s.Name)
+		}
+	} else if existing != nil && s.Generation != existing.GetGeneration() {
 		return nil, fmt.Errorf("%w: %s/%s", ErrHTTPRouteChanged, s.Namespace, s.Name)
 	}
 	obj, err := BuildHTTPRoute(s, existing)
@@ -533,37 +613,120 @@ func (m *Manager) BuildHTTPRouteFor(id int64, s HTTPRouteSpec, create bool) (*un
 		return nil, err
 	}
 	if existing != nil {
-		rv := s.ResourceVersion
-		if rv == "" {
-			rv = existing.GetResourceVersion()
-		}
-		obj.SetResourceVersion(rv)
+		// The live version: a change between this read and the apply still
+		// fails with a conflict.
+		obj.SetResourceVersion(existing.GetResourceVersion())
 	}
 	return obj, nil
 }
 
-// CheckHTTPRouteFree asks the cluster itself, as the acting identity, whether
-// a route with that name exists: the create check of BuildHTTPRouteFor only
-// sees the informer cache, which lags behind a route just applied by someone
-// else (another editor, kubectl, Flux), and the forced apply would take that
-// route over. ErrHTTPRouteExists when it exists.
-func (m *Manager) CheckHTTPRouteFree(ctx context.Context, id int64, namespace, name, actingUser, actingGroup string) error {
+// LiveHTTPRoute reads a route from the API server as the acting identity;
+// ErrResourceNotFound when it does not exist.
+func (m *Manager) LiveHTTPRoute(ctx context.Context, id int64, namespace, name, actingUser, actingGroup string) (*unstructured.Unstructured, error) {
+	return m.liveHTTPRoute(ctx, id, namespace, name, actingUser, actingGroup)
+}
+
+// HTTPRouteOrigin is the origin (Flux owner, GitOps source) of a route read
+// live, which the cache may not have yet.
+func (m *Manager) HTTPRouteOrigin(id int64, u *unstructured.Unstructured) *Origin {
+	// Not gated on the HTTPRoute informer: the origin comes from the live
+	// object's own labels, which is the case the form falls back to while
+	// that informer has not synced.
+	conn, err := m.getConn(id)
+	if err != nil || u == nil {
+		return nil
+	}
+	return conn.originOf(m.originIndex(conn), u, GatewayGroup, "HTTPRoute")
+}
+
+func (m *Manager) liveHTTPRoute(ctx context.Context, id int64, namespace, name, actingUser, actingGroup string) (*unstructured.Unstructured, error) {
 	conn, err := m.getConn(id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	dyn, err := dynamic.NewForConfig(boundedConfig(conn.impersonatedRestConfig(actingUser, actingGroup)))
 	if err != nil {
-		return fmt.Errorf("k8s: failed to create dynamic client: %w", err)
+		return nil, fmt.Errorf("k8s: failed to create dynamic client: %w", err)
 	}
 	gvr := schema.GroupVersionResource{Group: GatewayGroup, Version: "v1", Resource: KindHTTPRoutes}
-	_, err = dyn.Resource(gvr).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	u, err := dyn.Resource(gvr).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 	switch {
-	case err == nil:
-		return fmt.Errorf("%w: %s/%s", ErrHTTPRouteExists, namespace, name)
 	case apierrors.IsNotFound(err):
-		return nil
-	default:
-		return fmt.Errorf("k8s: failed to check the HTTPRoute %s/%s: %w", namespace, name, err)
+		return nil, fmt.Errorf("%w: HTTPRoute %s/%s", ErrResourceNotFound, namespace, name)
+	case err != nil:
+		return nil, fmt.Errorf("k8s: failed to read the HTTPRoute %s/%s: %w", namespace, name, err)
 	}
+	return u, nil
+}
+
+// panelOwned lists what the panel's own field manager already owns on obj
+// (an earlier apply from the YAML editor or the form): label and annotation
+// keys, and top-level spec fields. The form applies as that same manager,
+// so anything it owns and leaves out would be deleted; these are sent again
+// as they are. What other managers own is not sent, so it stays theirs.
+func panelOwned(obj *unstructured.Unstructured) (labels, annotations map[string]bool, spec map[string]map[string]any) {
+	labels, annotations, spec = map[string]bool{}, map[string]bool{}, map[string]map[string]any{}
+	for _, mf := range obj.GetManagedFields() {
+		if mf.Manager != fieldManager || mf.Operation != metav1.ManagedFieldsOperationApply || mf.FieldsV1 == nil {
+			continue
+		}
+		var fields map[string]any
+		if json.Unmarshal(mf.FieldsV1.Raw, &fields) != nil {
+			continue
+		}
+		meta, _ := fields["f:metadata"].(map[string]any)
+		for into, key := range map[*map[string]bool]string{&labels: "f:labels", &annotations: "f:annotations"} {
+			set, _ := meta[key].(map[string]any)
+			for k := range set {
+				if name, ok := strings.CutPrefix(k, "f:"); ok {
+					(*into)[name] = true
+				}
+			}
+		}
+		specFields, _ := fields["f:spec"].(map[string]any)
+		for k, sub := range specFields {
+			if name, ok := strings.CutPrefix(k, "f:"); ok {
+				subMap, _ := sub.(map[string]any)
+				spec[name] = subMap
+			}
+		}
+	}
+	return labels, annotations, spec
+}
+
+// ownedPart keeps, of a value, only what the field set (managedFields
+// FieldsV1, "f:" keys) lists: an object the panel owns part of is sent
+// with that part alone, so the apply does not make the panel co-own what
+// another manager set beside it. An empty set means the whole value; lists
+// and scalars are taken whole.
+func ownedPart(value any, set map[string]any) any {
+	obj, isMap := value.(map[string]any)
+	if len(set) == 0 || !isMap {
+		return value
+	}
+	out := map[string]any{}
+	for k, sub := range set {
+		name, ok := strings.CutPrefix(k, "f:")
+		if !ok {
+			continue
+		}
+		if v, present := obj[name]; present {
+			subSet, _ := sub.(map[string]any)
+			out[name] = ownedPart(v, subSet)
+		}
+	}
+	return out
+}
+
+// httpToken: an RFC 7230 token, what a header name is made of.
+func httpToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("!#$%&'*+-.^_`|~", c)) {
+			return false
+		}
+	}
+	return true
 }

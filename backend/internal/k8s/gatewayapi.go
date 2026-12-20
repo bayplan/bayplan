@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -93,7 +95,7 @@ func gatewayResources() []crdResource {
 // treated as not having them: pickGVRs would read the older version, but the
 // YAML, delete and apply paths name v1.
 func (m *Manager) gatewayLoop(conn *clusterConn) {
-	m.crdLoop(conn, crdWatch{name: "gateway api", wanted: gatewayResources(), state: &conn.gateway, checked: &conn.gatewayChecked, kick: conn.gatewayKick, filter: keepGatewayVersions})
+	m.crdLoop(conn, crdWatch{name: "gateway api", wanted: gatewayResources(), state: &conn.gateway, checked: &conn.gatewayChecked, kick: conn.gatewayKick, filter: keepGatewayVersions, waitPartial: true})
 }
 
 // keepGatewayVersions drops the types discovery found in a version other than
@@ -124,22 +126,78 @@ func (m *Manager) GatewayAPIInstalled(id int64) bool {
 	return conn.gateway.Load() != nil
 }
 
-// GatewayIssuesKnown is FluxIssuesKnown for the Gateway API: until the first
-// discovery answered and the informers synced, "no route problems" means
-// nothing and the notification engine must not resolve anything.
-func (m *Manager) GatewayIssuesKnown(id int64) bool {
+// KickGateway runs the Gateway API discovery now (after its CRDs were
+// applied through the panel) instead of at the next tick, and a few times
+// more over the next half minute: the API server publishes new CRDs in
+// discovery only once they are established, a moment after the apply.
+func (m *Manager) KickGateway(id int64) {
+	conn, err := m.getConn(id)
+	if err != nil {
+		return
+	}
+	kick := func() {
+		select {
+		case conn.gatewayKick <- struct{}{}:
+		default:
+		}
+	}
+	kick()
+	go func() {
+		for _, d := range []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second, 15 * time.Second} {
+			select {
+			case <-conn.stopCh:
+				return
+			case <-time.After(d):
+				kick()
+			}
+		}
+	}()
+}
+
+// IssueScope is one kind and reason of issues.
+type IssueScope struct {
+	Kind, Reason string
+}
+
+// GatewayReasonsUnknown lists the Gateway API issues (kind and reason) whose
+// source the panel cannot read right now, so the notification engine keeps
+// those open instead of resolving them: all of them until the first
+// discovery answered; afterwards only those of a kind whose informer has not
+// synced (a type the technical SA cannot list freezes its own issues, not
+// every Gateway API one). A kind the cluster does not serve is known (none).
+func (m *Manager) GatewayReasonsUnknown(id int64) []IssueScope {
+	routeReasons := []string{ReasonRouteNotAccepted, ReasonRouteRefsNotResolved}
+	scopes := func(kind string, reasons ...string) []IssueScope {
+		out := make([]IssueScope, 0, len(reasons))
+		for _, r := range reasons {
+			out = append(out, IssueScope{Kind: kind, Reason: r})
+		}
+		return out
+	}
+	all := append(append(scopes("Gateway", ReasonGatewayNotProgrammed), scopes("HTTPRoute", routeReasons...)...), scopes("GRPCRoute", routeReasons...)...)
 	conn, err := m.getConn(id)
 	if err != nil || !conn.gatewayChecked.Load() {
-		return false
+		return all
 	}
 	st := conn.gateway.Load()
-	// Internal kinds (ReferenceGrant) only feed the topology, which already
-	// treats missing grants as unknown: a cluster whose RBAC lacks them must
-	// still get its gateway and route issues resolved.
-	return st == nil || st.syncedExcept(func(res string) bool {
-		k, ok := gatewayKindFor(res)
-		return ok && k.Internal
-	})
+	if st == nil {
+		return nil
+	}
+	known := func(res string) bool {
+		inf, served := st.informers[res]
+		return !served || inf.HasSynced()
+	}
+	var out []IssueScope
+	if !known(KindGateways) {
+		out = append(out, scopes("Gateway", ReasonGatewayNotProgrammed)...)
+	}
+	if !known(KindHTTPRoutes) {
+		out = append(out, scopes("HTTPRoute", routeReasons...)...)
+	}
+	if !known(KindGRPCRoutes) {
+		out = append(out, scopes("GRPCRoute", routeReasons...)...)
+	}
+	return out
 }
 
 // gatewayInformer returns the informer of one Gateway API type, or an
@@ -208,6 +266,7 @@ type gwCondition struct {
 	Reason             string      `json:"reason,omitempty"`
 	Message            string      `json:"message,omitempty"`
 	LastTransitionTime metav1.Time `json:"lastTransitionTime,omitempty"`
+	ObservedGeneration int64       `json:"observedGeneration,omitempty"`
 }
 
 type gwParentRef struct {
@@ -413,8 +472,8 @@ func SummarizeGatewayClass(u *unstructured.Unstructured) GatewayClassSummary {
 	var c gwClass
 	_ = decodeGW(u, &c)
 	s := GatewayClassSummary{Name: u.GetName(), Controller: c.Spec.ControllerName, Description: deref(c.Spec.Description, ""),
-		Accepted: condStatus(c.Status.Conditions, "Accepted"), CreatedAt: u.GetCreationTimestamp().Time}
-	if cond := findCondition(c.Status.Conditions, "Accepted"); cond != nil && cond.Status != "True" {
+		Accepted: condStatus(currentConditions(c.Status.Conditions, u.GetGeneration()), "Accepted"), CreatedAt: u.GetCreationTimestamp().Time}
+	if cond := findCondition(currentConditions(c.Status.Conditions, u.GetGeneration()), "Accepted"); cond != nil && cond.Status != "True" {
 		s.Reason, s.Message = cond.Reason, cond.Message
 	}
 	return s
@@ -426,7 +485,7 @@ func SummarizeGateway(u *unstructured.Unstructured) GatewaySummary {
 	_ = decodeGW(u, &g)
 	s := GatewaySummary{Name: u.GetName(), Namespace: u.GetNamespace(), Class: g.Spec.GatewayClassName,
 		Listeners: []string{}, Addresses: []string{}, CreatedAt: u.GetCreationTimestamp().Time,
-		Accepted: condStatus(g.Status.Conditions, "Accepted"), Programmed: condStatus(g.Status.Conditions, "Programmed")}
+		Accepted: condStatus(currentConditions(g.Status.Conditions, u.GetGeneration()), "Accepted"), Programmed: condStatus(currentConditions(g.Status.Conditions, u.GetGeneration()), "Programmed")}
 	for _, l := range g.Spec.Listeners {
 		line := fmt.Sprintf("%s %s:%d %s", l.Name, l.Protocol, l.Port, deref(l.Hostname, "*"))
 		if l.TLS != nil && deref(l.TLS.Mode, "Terminate") == "Passthrough" {
@@ -445,7 +504,7 @@ func SummarizeGateway(u *unstructured.Unstructured) GatewaySummary {
 	// The reason shown is the first condition that is not True: Accepted
 	// explains a wrong spec, Programmed a controller that could not apply it.
 	for _, typ := range []string{"Accepted", "Programmed"} {
-		if cond := findCondition(g.Status.Conditions, typ); cond != nil && cond.Status != "True" {
+		if cond := findCondition(currentConditions(g.Status.Conditions, u.GetGeneration()), typ); cond != nil && cond.Status != "True" {
 			s.Reason, s.Message = cond.Reason, cond.Message
 			break
 		}
@@ -468,10 +527,13 @@ func SummarizeRoute(kind string, u *unstructured.Unstructured) RouteSummary {
 			if !sameParent(st.ParentRef, p, u.GetNamespace()) {
 				continue
 			}
-			ps.Accepted = condStatus(st.Conditions, "Accepted")
-			ps.ResolvedRefs = condStatus(st.Conditions, "ResolvedRefs")
+			// Same view as RouteIssue: a condition for an older spec is
+			// pending (Unknown), not the route's state.
+			conds := currentConditions(st.Conditions, u.GetGeneration())
+			ps.Accepted = condStatus(conds, "Accepted")
+			ps.ResolvedRefs = condStatus(conds, "ResolvedRefs")
 			for _, typ := range []string{"Accepted", "ResolvedRefs"} {
-				if cond := findCondition(st.Conditions, typ); cond != nil && cond.Status == "False" {
+				if cond := findCondition(conds, typ); cond != nil && cond.Status == "False" {
 					ps.Reason, ps.Message = cond.Reason, cond.Message
 					break
 				}
@@ -498,7 +560,16 @@ func sameParent(a, b gwParentRef, routeNS string) bool {
 	return deref(a.Group, GatewayGroup) == deref(b.Group, GatewayGroup) &&
 		deref(a.Kind, "Gateway") == deref(b.Kind, "Gateway") &&
 		deref(a.Namespace, routeNS) == deref(b.Namespace, routeNS) &&
-		a.Name == b.Name && deref(a.SectionName, "") == deref(b.SectionName, "")
+		a.Name == b.Name && deref(a.SectionName, "") == deref(b.SectionName, "") &&
+		derefPort(a.Port) == derefPort(b.Port)
+}
+
+// derefPort: an unset parentRef port is 0 (any listener).
+func derefPort(p *int32) int32 {
+	if p == nil {
+		return 0
+	}
+	return *p
 }
 
 // ruleLine renders a rule as "match, match -> svc:port (90%), svc2:port (10%)".
@@ -694,10 +765,19 @@ func clipDetail(reason, msg string) string {
 	if reason != "" {
 		detail = reason + ": " + msg
 	}
-	if len(detail) > 300 {
-		detail = detail[:300] + "…"
+	return strings.TrimSuffix(clipText(detail, 300), ": ")
+}
+
+// clipText cuts s to at most n bytes on a rune boundary, marking the cut:
+// a byte slice could end in the middle of a multibyte character.
+func clipText(s string, n int) string {
+	if len(s) <= n {
+		return s
 	}
-	return strings.TrimSuffix(detail, ": ")
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n] + "…"
 }
 
 // GatewayIssue returns the issue of a Gateway, or nil. Only an explicit False
@@ -710,7 +790,7 @@ func GatewayIssue(u *unstructured.Unstructured) *Issue {
 		return nil
 	}
 	for _, typ := range []string{"Accepted", "Programmed"} {
-		cond := findCondition(g.Status.Conditions, typ)
+		cond := findCondition(currentConditions(g.Status.Conditions, u.GetGeneration()), typ)
 		if cond == nil || cond.Status != "False" {
 			continue
 		}
@@ -732,8 +812,13 @@ func RouteIssue(kind string, u *unstructured.Unstructured) *Issue {
 		return nil
 	}
 	for _, p := range r.Status.Parents {
+		// A parent the spec no longer names keeps its status entry until its
+		// controller clears it (some never do): not a problem of the route.
+		if !parentInSpec(p.ParentRef, r.Spec.ParentRefs, u.GetNamespace()) {
+			continue
+		}
 		for _, c := range []struct{ typ, reason string }{{"Accepted", ReasonRouteNotAccepted}, {"ResolvedRefs", ReasonRouteRefsNotResolved}} {
-			cond := findCondition(p.Conditions, c.typ)
+			cond := findCondition(currentConditions(p.Conditions, u.GetGeneration()), c.typ)
 			if cond == nil || cond.Status != "False" {
 				continue
 			}
@@ -742,6 +827,96 @@ func RouteIssue(kind string, u *unstructured.Unstructured) *Issue {
 		}
 	}
 	return nil
+}
+
+// gatewayPending says whether an object's problem is only pending: a False
+// condition written for an older spec, which the controller has not looked
+// at again yet. Such an object raises no issue, but one it already had is
+// kept open (not "resolved" by an edit that may not fix anything).
+func gatewayPending(kind string, u *unstructured.Unstructured) bool {
+	stale := func(conds []gwCondition, types ...string) bool {
+		for _, t := range types {
+			if c := findCondition(conds, t); c != nil && c.Status == "False" && c.ObservedGeneration != 0 && c.ObservedGeneration < u.GetGeneration() {
+				return true
+			}
+		}
+		return false
+	}
+	if kind == "Gateway" {
+		var g gwGateway
+		return decodeGW(u, &g) == nil && stale(g.Status.Conditions, "Accepted", "Programmed")
+	}
+	var r gwRoute
+	if decodeGW(u, &r) != nil {
+		return false
+	}
+	for _, p := range r.Status.Parents {
+		if parentInSpec(p.ParentRef, r.Spec.ParentRefs, u.GetNamespace()) && stale(p.Conditions, "Accepted", "ResolvedRefs") {
+			return true
+		}
+	}
+	return false
+}
+
+// PendingObject names one object whose problem is pending.
+type PendingObject struct {
+	Kind, Namespace, Name string
+}
+
+// GatewayPending lists the Gateway API objects whose problem is pending
+// (gatewayPending): the notification engine keeps their open issues.
+func (m *Manager) GatewayPending(id int64) []PendingObject {
+	conn, err := m.getConn(id)
+	if err != nil {
+		return nil
+	}
+	st := conn.gateway.Load()
+	if st == nil {
+		return nil
+	}
+	var out []PendingObject
+	for _, k := range gatewayKinds {
+		if k.Internal {
+			continue
+		}
+		inf, ok := st.informers[k.Resource]
+		if !ok || !inf.HasSynced() {
+			continue
+		}
+		for _, u := range listUnstructured(inf, nil) {
+			if gatewayPending(k.Kind, u) {
+				out = append(out, PendingObject{Kind: k.Kind, Namespace: u.GetNamespace(), Name: u.GetName()})
+			}
+		}
+	}
+	return out
+}
+
+// currentConditions drops the conditions a controller wrote for an older
+// spec (observedGeneration below the object's generation): until it looks
+// at the current one, they say nothing about it.
+func currentConditions(conds []gwCondition, generation int64) []gwCondition {
+	out := make([]gwCondition, 0, len(conds))
+	for _, c := range conds {
+		if c.ObservedGeneration == 0 || c.ObservedGeneration >= generation {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// parentInSpec says whether a status parentRef is one of the spec's.
+func parentInSpec(p gwParentRef, spec []gwParentRef, routeNS string) bool {
+	key := func(r gwParentRef) string {
+		return deref(r.Group, GatewayGroup) + "/" + deref(r.Kind, "Gateway") + "/" + deref(r.Namespace, routeNS) + "/" + r.Name + "/" + deref(r.SectionName, "") + "/" + strconv.Itoa(int(derefPort(r.Port)))
+	}
+	k := key(p)
+	for _, s := range spec {
+		if key(s) == k {
+			return true
+		}
+	}
+	return false
 }
 
 // gatewayIssues collects the issues of every cached Gateway and route.

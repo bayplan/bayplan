@@ -71,8 +71,10 @@ export interface HTTPRouteSpec {
   parents: HTTPRouteParent[]
   hostnames: string[]
   rules: HTTPRouteRule[]
-  /** Version the form was opened on; an edit on another one is refused (409). */
+  /** Informative: the version the form was opened on. */
   resourceVersion?: string
+  /** The spec generation the form was opened on; an update on another one is refused (409). */
+  generation?: number
 }
 
 export function getHTTPRouteForm(clusterId: number, namespace: string, name: string) {

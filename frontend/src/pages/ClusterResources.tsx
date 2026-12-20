@@ -114,7 +114,8 @@ function conditionBadge(label: string, status: resources.ConditionStatus, reason
 
 const monoList = (values: string[]) => (
   <div className="font-mono text-xs">
-    {values.length > 0 ? values.map((v) => <div key={v}>{v}</div>) : '—'}
+    {/* Lines can repeat (two rules with the same summary): keyed by position. */}
+    {values.length > 0 ? values.map((v, i) => <div key={`${i}-${v}`}>{v}</div>) : '—'}
   </div>
 )
 

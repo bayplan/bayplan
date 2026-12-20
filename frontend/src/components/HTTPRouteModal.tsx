@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
@@ -108,9 +108,16 @@ function HTTPRouteForm({
       .filter(Boolean),
   })
   const apply = (dryRun: boolean) => withFluxOverride((o) => gw.applyHTTPRouteForm(clusterId, body(), { create: !editing, dryRun, fluxOverride: o }))
-  const check = useMutation({ mutationFn: () => apply(true), onSuccess: () => setChecked(true) })
-  const save = useMutation({ mutationFn: () => apply(false), onSuccess: onSaved })
-  const error = save.error ?? check.error
+  // The message shown is the one of the last run: an old Save error must
+  // not hide a Check that passed afterwards.
+  const [lastRun, setLastRun] = useState<'check' | 'save'>('check')
+  const check = useMutation({ mutationFn: () => apply(true), onMutate: () => setLastRun('check'), onSuccess: () => setChecked(true) })
+  const save = useMutation({ mutationFn: () => apply(false), onMutate: () => setLastRun('save'), onSuccess: onSaved })
+  const error = lastRun === 'save' ? save.error : check.error
+  // The buttons live in the modal footer, outside the form: the browser's
+  // own check of the required fields runs only when asked.
+  const formRef = useRef<HTMLFormElement>(null)
+  const validForm = () => formRef.current?.reportValidity() ?? true
 
   // Hostnames the chosen listeners accept: a hint, the Gateway has the last word.
   const listenerHosts = useMemo(() => {
@@ -136,16 +143,17 @@ function HTTPRouteForm({
       footer={
         <>
           <Button onClick={onClose}>{t('confirm.cancel')}</Button>
-          <Button disabled={check.isPending || save.isPending} onClick={() => check.mutate()}>
+          <Button disabled={check.isPending || save.isPending} onClick={() => validForm() && check.mutate()}>
             {t('routeForm.check')}
           </Button>
-          <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>
+          <Button variant="primary" disabled={save.isPending} onClick={() => validForm() && save.mutate()}>
             {save.isPending ? t('yaml.applying') : editing ? t('routeForm.save') : t('routeForm.create')}
           </Button>
         </>
       }
     >
       <form
+        ref={formRef}
         onSubmit={(e) => {
           e.preventDefault()
           save.mutate()
@@ -158,7 +166,20 @@ function HTTPRouteForm({
               {editing ? (
                 <Input mono value={spec.namespace} disabled />
               ) : (
-                <Select value={spec.namespace} onChange={(e) => set({ namespace: e.target.value })} required>
+                <Select
+                  value={spec.namespace}
+                  onChange={(e) => {
+                    // Backends picked in the old namespace keep pointing there:
+                    // "same namespace as the route" would otherwise follow the
+                    // change to Services of the same name elsewhere.
+                    const prev = spec.namespace
+                    set({
+                      namespace: e.target.value,
+                      rules: spec.rules.map((rl) => ({ ...rl, backends: rl.backends.map((b) => (b.namespace ? b : { ...b, namespace: prev })) })),
+                    })
+                  }}
+                  required
+                >
                   {!(namespacesQuery.data ?? []).some((n) => n.name === spec.namespace) && <option value={spec.namespace}>{spec.namespace}</option>}
                   {(namespacesQuery.data ?? []).map((n) => (
                     <option key={n.name} value={n.name}>
@@ -197,7 +218,8 @@ function HTTPRouteForm({
                     value={value}
                     onChange={(e) => {
                       const [ns, name] = e.target.value.split('/')
-                      setParent({ namespace: ns, name, sectionName: '' })
+                      // Listener and port belong to the old Gateway.
+                      setParent({ namespace: ns, name, sectionName: '', port: undefined })
                     }}
                     required
                   >
@@ -218,7 +240,7 @@ function HTTPRouteForm({
                       </option>
                     ))}
                   </Select>
-                  <Button variant="ghost" aria-label={t('routeForm.remove')} disabled={spec.parents.length === 1} onClick={remove}>
+                  <Button variant="ghost" aria-label={t('routeForm.remove')} disabled={!editing && spec.parents.length === 1} onClick={remove}>
                     <Trash2 className={ICON} />
                   </Button>
                 </div>
@@ -360,7 +382,7 @@ function RuleEditor({
                 aria-label={t('routeForm.port')}
                 list={ports.length > 0 ? `ports-${index}-${i}` : undefined}
                 value={b.port ?? ''}
-                onChange={(e) => setBackend(i, { port: e.target.value === '' ? undefined : Number(e.target.value) })}
+                onChange={(e) => setBackend(i, { port: e.target.value === '' ? undefined : Math.max(0, Math.trunc(Number(e.target.value))) })}
                 required
               />
               {ports.length > 0 && (
@@ -374,11 +396,14 @@ function RuleEditor({
                 mono
                 type="number"
                 min={0}
+                step={1}
                 className="w-24 shrink-0"
                 aria-label={t('routeForm.weight')}
                 placeholder="1"
                 value={b.weight ?? ''}
-                onChange={(e) => setBackend(i, { weight: e.target.value === '' ? undefined : Number(e.target.value) })}
+                // Whole numbers only: the API's weight is an integer, and 1.5 would
+                // fail the whole request instead of this field.
+                onChange={(e) => setBackend(i, { weight: e.target.value === '' ? undefined : Math.max(0, Math.trunc(Number(e.target.value))) })}
               />
               <span className="w-12 shrink-0 text-right text-xs tabular-nums text-fg-muted">{rule.backends.length > 1 ? `${shares[i]}%` : ''}</span>
               {b.hasFilters &&
@@ -449,7 +474,7 @@ function MatchEditor({ match, onChange, onRemove }: { match: gw.HTTPRouteMatch; 
               <option value="Exact">{t('routeForm.equals')}</option>
               <option value="RegularExpression">{t('routeForm.regex')}</option>
             </Select>
-            <Input mono aria-label={t('routeForm.conditionValue')} value={c.value} onChange={(e) => setCond({ value: e.target.value })} />
+            <Input mono required aria-label={t('routeForm.conditionValue')} value={c.value} onChange={(e) => setCond({ value: e.target.value })} />
             <Button variant="ghost" aria-label={t('routeForm.remove')} onClick={() => setConds(conds.filter((_, j) => j !== i))}>
               <Trash2 className={ICON} />
             </Button>

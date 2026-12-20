@@ -117,10 +117,17 @@ func referenceGranted(grants []*unstructured.Unstructured, routeKind, fromNS, to
 // infrastructure namespace the filter does not name), so a route never shows
 // up without its entry point.
 func (m *Manager) gatewayTopologyInput(conn *clusterConn, namespaces []string, in *TopologyInput, unavailable map[string]string) {
-	if conn.gateway.Load() == nil {
+	st := conn.gateway.Load()
+	if st == nil {
 		return
 	}
 	read := func(resource string, nss []string) ([]*unstructured.Unstructured, bool) {
+		// A kind the cluster's Gateway API does not include (GRPCRoute on
+		// v1.0 CRDs) is simply absent, not "unavailable"; without the
+		// ReferenceGrant type no grant can exist, so "none" is known.
+		if _, served := st.informers[resource]; !served {
+			return nil, true
+		}
 		inf, err := conn.gatewayInformer(resource)
 		if err != nil {
 			if resource != kindReferenceGrants {
