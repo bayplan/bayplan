@@ -22,6 +22,19 @@ All published versions are listed here. The format follows
   tools and "Explain" cover them too. Editors may write routes; Gateways and GatewayClasses are
   for admins.
 
+### Changed
+
+- Dependencies: Alpine 3.25.1 in the server and agent images, AWS SDK, go-git 5.19.5,
+  `golang.org/x/crypto` 0.62.0 and the frontend packages (Vite 8.4.4, radix-ui 1.9, lucide,
+  TanStack Query, React Router, i18next).
+
+### Security
+
+- The Go `net/http`/`mime`/IDNA fixes of December (CVE-2026-97044, -97047, -97048, -97049, -97050,
+  -97053) are in Bayplan's own binaries (Go 1.27.5, `x/net` 0.65). The bundled kubectl v1.37.4 and
+  Trivy v0.77.0 are upstream builds not yet rebuilt with them: they are accepted until 2027-01-31
+  in `.trivyignore.yaml` and will be bumped as soon as kubectl v1.37.5 and a new Trivy release ship.
+
 ## [0.3.0] - 2026-12-11
 
 ### Upgrading
