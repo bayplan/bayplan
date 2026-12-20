@@ -47,7 +47,8 @@ type Session struct {
 type Manager struct {
 	// TokenGuard, when set, is asked about every API token of a user that
 	// is not local (their identity source may have dropped them since they
-	// last signed in). An error refuses the request as an unknown token.
+	// last signed in). ErrTokenNotFound refuses the token; any other error
+	// is a server failure.
 	TokenGuard      func(ctx context.Context, userID int64) error
 	Pool            *pgxpool.Pool
 	IdleTimeout     time.Duration

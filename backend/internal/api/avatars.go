@@ -61,11 +61,16 @@ func (h *AuthHandler) PutAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, err := readImage(w, r)
+	var tooBig *http.MaxBytesError
+	if errors.As(err, &tooBig) {
+		http.Error(w, "photo_too_large", http.StatusRequestEntityTooLarge)
+		return
+	}
 	if err != nil {
 		http.Error(w, "the photo could not be read", http.StatusBadRequest)
 		return
 	}
-	img, err := avatar.Normalize(raw)
+	img, err := avatar.NormalizeContext(r.Context(), raw)
 	switch {
 	case errors.Is(err, avatar.ErrTooLarge):
 		http.Error(w, "photo_too_large", http.StatusRequestEntityTooLarge)
@@ -128,7 +133,7 @@ func syncDirectoryAvatar(ctx context.Context, db *pgxpool.Pool, userID int64, ra
 		_, err := db.Exec(ctx, `DELETE FROM user_avatars WHERE user_id = $1 AND source = 'directory'`, userID)
 		return err
 	}
-	img, err := avatar.Normalize(raw)
+	img, err := avatar.NormalizeContext(ctx, raw)
 	if err != nil {
 		return fmt.Errorf("directory photo: %w", err)
 	}
@@ -194,7 +199,31 @@ func publicOnly(_ context.Context, _, address string, _ syscall.RawConn) error {
 }
 
 func isPublicIP(ip net.IP) bool {
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !cgnat.Contains(ip)
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+		return false
+	}
+	for _, n := range specialUse {
+		if n.Contains(ip) {
+			return false
+		}
+	}
+	return true
+}
+
+// specialUse: ranges IsGlobalUnicast accepts that are not the public
+// Internet (RFC 6890 and friends), so the picture fetch cannot reach them.
+var specialUse = []*net.IPNet{
+	mustCIDR("0.0.0.0/8"),       // "this network"
+	mustCIDR("100.64.0.0/10"),   // carrier-grade NAT
+	mustCIDR("192.0.0.0/24"),    // IETF protocol assignments
+	mustCIDR("192.0.2.0/24"),    // documentation
+	mustCIDR("198.18.0.0/15"),   // benchmarking
+	mustCIDR("198.51.100.0/24"), // documentation
+	mustCIDR("203.0.113.0/24"),  // documentation
+	mustCIDR("240.0.0.0/4"),     // reserved
+	mustCIDR("fec0::/10"),       // deprecated site-local
+	mustCIDR("2001:db8::/32"),   // documentation
+	mustCIDR("100::/64"),        // discard-only
 }
 
 var (
@@ -231,8 +260,6 @@ func embeddedIPv4(ip net.IP) net.IP {
 	}
 	return nil
 }
-
-var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
 
 var pictureClient = &http.Client{
 	Timeout: 10 * time.Second,

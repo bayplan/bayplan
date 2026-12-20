@@ -38,6 +38,13 @@ func RequireSession(mgr *session.Manager, resolveRole RoleResolver, onDenied Den
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			sess, err := mgr.Validate(r.Context(), r)
+			// A failure to check (the database down, say) is the server's,
+			// not a sign the session or token is gone: 500, so a client does
+			// not discard a valid token.
+			if err != nil && !errors.Is(err, session.ErrSessionNotFound) && !errors.Is(err, session.ErrTokenNotFound) {
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
 			if err != nil {
 				// The 401 is deliberately not audited: it is noise from an
 				// expired or revoked session (including a just-disabled user),

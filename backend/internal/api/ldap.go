@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -155,7 +156,106 @@ func (h *LDAPHandler) Apply(r *http.Request, body json.RawMessage, actor string)
 			return nil, &ValidationError{Msg: err.Error()}
 		}
 	}
-	if err := h.Settings.Set(r.Context(), settings.KeyLDAP, next, actor); err != nil {
+	// The unique ID attribute keys every directory user (sso_subject): with
+	// another one, their next sign-in would look like a new person (a second
+	// account, or a clash with their own name) and their tokens would stop.
+	// So a change re-keys every user keyed on the old attribute, disabled
+	// ones included (the flag stays on their row), by asking the directory
+	// for each entry's new value; it is refused if the directory cannot be
+	// asked. Users keyed on their DN are re-keyed at their next sign-in.
+	// With the defaults applied: settings saved with an empty uidAttr meant
+	// entryUUID, and users were keyed on it all the same.
+	// Only with settings that passed Validate (the re-key binds with them,
+	// and an ldap:// URL without StartTLS would send the password in the
+	// clear), so only when LDAP stays on; turning it off does not re-key,
+	// so the attribute cannot change at the same time.
+	var rekey map[string]string
+	var subjectsAtStart []string
+	if prev := current.Normalize().WithDefaults().UIDAttr; current.URL != "" && prev != "" && !strings.EqualFold(prev, next.WithDefaults().UIDAttr) {
+		var subjects []string
+		rows, err := h.DB.Query(r.Context(), `SELECT sso_subject FROM users WHERE source = 'ldap' AND sso_subject NOT LIKE 'ldap:dn:%'`)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			subjects = append(subjects, s)
+		}
+		rows.Close()
+		subjectsAtStart = subjects
+		if len(subjects) > 0 && !next.Enabled {
+			return nil, &ValidationError{Msg: fmt.Sprintf("the unique ID attribute identifies %d directory users and changing it moves them, which needs LDAP on and the directory reachable: keep %s while turning LDAP off", len(subjects), prev)}
+		}
+		if len(subjects) > 0 {
+			// Detached from the request: once the re-key starts, a browser
+			// giving up must not leave it half done.
+			// Looked up 50 per search (ldap.RekeySubjects); the whole save fits
+			// the browser's 90 seconds (api/settings.ts: updateLDAP).
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 60*time.Second)
+			defer cancel()
+			rekey, err = ldap.RekeySubjects(ctx, ldap.Config{Settings: next.Normalize().WithDefaults(), BindPassword: password}, prev, subjects)
+			if err != nil {
+				return nil, &ValidationError{Msg: fmt.Sprintf("the unique ID attribute changes how %d directory users are identified, and the directory must be reachable to move them to %s: %v", len(subjects), next.WithDefaults().UIDAttr, err)}
+			}
+		}
+	}
+	// The users are re-keyed in the same transaction as the settings are
+	// saved, and the new settings take effect (ldap.Manager reloads) only
+	// once it has committed: never the new attribute with the old subjects.
+	saveCtx := context.WithoutCancel(r.Context())
+	err := h.Settings.SetWith(saveCtx, settings.KeyLDAP, next, actor, func(tx pgx.Tx) error {
+		// Two phases: the new values of two attributes may overlap (user A's
+		// new subject is user B's old one), so every moved row first gets a
+		// temporary subject, then its final one. A final subject still held
+		// by a row that is not being moved refuses the whole save.
+		// A directory user who first signed in while the directory was being
+		// asked (under the old attribute) would be left behind: refused, the
+		// admin saves again and that user is moved too.
+		if !strings.EqualFold(current.Normalize().WithDefaults().UIDAttr, next.WithDefaults().UIDAttr) && current.URL != "" {
+			var late int
+			if err := tx.QueryRow(saveCtx,
+				`SELECT count(*) FROM users WHERE source = 'ldap' AND sso_subject NOT LIKE 'ldap:dn:%' AND NOT (sso_subject = ANY($1))`,
+				keysOf(rekey, subjectsAtStart)).Scan(&late); err != nil {
+				return err
+			}
+			if late > 0 {
+				return &ValidationError{Msg: fmt.Sprintf("%d directory users signed in for the first time while their identifiers were being moved: save again to move them too", late)}
+			}
+		}
+		moved := map[int64]string{} // row id -> new subject
+		for oldSub, newSub := range rekey {
+			if oldSub == newSub {
+				continue
+			}
+			var id int64
+			err := tx.QueryRow(saveCtx, `UPDATE users SET sso_subject = 'rekey:' || id WHERE source = 'ldap' AND sso_subject = $1 RETURNING id`, oldSub).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			moved[id] = newSub
+		}
+		for id, newSub := range moved {
+			var taken bool
+			if err := tx.QueryRow(saveCtx, `SELECT EXISTS (SELECT 1 FROM users WHERE sso_subject = $1)`, newSub).Scan(&taken); err != nil {
+				return err
+			}
+			if taken {
+				return &ValidationError{Msg: fmt.Sprintf("two directory users would be identified as %s under %s: the attribute is not unique", newSub, next.WithDefaults().UIDAttr)}
+			}
+			if _, err := tx.Exec(saveCtx, `UPDATE users SET sso_subject = $2, updated_at = now() WHERE id = $1`, id, newSub); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return h.Public(r)
@@ -228,4 +328,14 @@ func (h *LDAPHandler) TestSettings(w http.ResponseWriter, r *http.Request) {
 				"subject": u.Subject, "groups": u.Groups,
 			}, nil
 		})
+}
+
+// keysOf lists the subjects that were looked at for a re-key: those the
+// directory mapped and those read at the start (some may be gone).
+func keysOf(rekey map[string]string, start []string) []string {
+	out := append([]string{}, start...)
+	for k, v := range rekey {
+		out = append(out, k, v)
+	}
+	return out
 }

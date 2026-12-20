@@ -7,6 +7,7 @@ package avatar
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -46,10 +47,20 @@ var decodeSlots = make(chan struct{}, 2)
 // Normalize decodes raw, crops the centred square and scales it to
 // Size×Size, and returns it as PNG.
 func Normalize(raw []byte) ([]byte, error) {
+	return NormalizeContext(context.Background(), raw)
+}
+
+// NormalizeContext is Normalize that stops waiting for a decode slot when
+// ctx ends (a request gone, a sign-in's picture fetch past its deadline).
+func NormalizeContext(ctx context.Context, raw []byte) ([]byte, error) {
 	if len(raw) > MaxUpload {
 		return nil, ErrTooLarge
 	}
-	decodeSlots <- struct{}{}
+	select {
+	case decodeSlots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	defer func() { <-decodeSlots }()
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {

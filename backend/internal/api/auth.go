@@ -35,6 +35,14 @@ type AuthHandler struct {
 	LoginLimiter *middleware.IPRateLimiter
 	// AccountLimiter counts FAILED logins per username (see Login).
 	AccountLimiter *middleware.AccountLimiter
+	// PasswordCheckLimiter bounds the password checks of a signed-in user
+	// (before their first second factor): its own small budget, so a stolen
+	// session can neither lock the owner's sign-in (the login buckets) nor
+	// make more than a few binds against their directory account.
+	PasswordCheckLimiter *middleware.AccountLimiter
+	// CodeLimiter bounds wrong second-factor codes per account (sign-in and
+	// profile): a few, then one more every few minutes.
+	CodeLimiter *middleware.AccountLimiter
 	// Keyring seals the device cookie (device.go).
 	Keyring *crypto.Keyring
 	SSO     SSOStatus // OIDC provider status, for the login button
@@ -80,11 +88,18 @@ type userResponse struct {
 	// the server has a public URL to bind passkeys to (or this is localhost).
 	MFAMethods        []string `json:"mfaMethods"`
 	PasskeysAvailable bool     `json:"passkeysAvailable"`
+	// PasskeyRPID is the host passkeys are bound to: opened by another
+	// address (which a GET does not reveal to the server), the UI knows
+	// they cannot work here.
+	PasskeyRPID string `json:"passkeyRpId,omitempty"`
+	// PasskeyOrigin is the one address (scheme, host, port) passkeys work
+	// at; the page compares it with its own origin.
+	PasskeyOrigin string `json:"passkeyOrigin,omitempty"`
 	// RecoveryCodesLeft: unused recovery codes, so the security page can warn
 	// before the user runs out.
 	RecoveryCodesLeft int `json:"recoveryCodesLeft"`
 	// Avatar is the photo URL ("" for the initial); AvatarSource says where
-	// it came from: upload, directory (LDAP) or idp (OIDC picture).
+	// it came from: upload, or directory (the LDAP photo or the OIDC picture).
 	Avatar       string `json:"avatar"`
 	AvatarSource string `json:"avatarSource"`
 	// ViaToken: the request came with an API token (Role already reflects the
@@ -131,8 +146,17 @@ func (h *AuthHandler) currentUserResponse(r *http.Request, userID int64, usernam
 				resp.RecoveryCodesLeft = n
 			}
 		}
-		_, rpErr := h.relyingParty(r)
-		resp.PasskeysAvailable = rpErr == nil
+		// Opened by another address than the public URL, passkeys are set up
+		// all the same: the page compares its own address with the RP ID
+		// (a GET carries no Origin, so this answer must not depend on it).
+		rp, rpErr := h.relyingParty(r)
+		if rp != nil && (rpErr == nil || errors.Is(rpErr, errPasskeysWrongAddress)) {
+			resp.PasskeysAvailable = true
+			resp.PasskeyRPID = rp.Config.RPID
+			if len(rp.Config.RPOrigins) > 0 {
+				resp.PasskeyOrigin = rp.Config.RPOrigins[0]
+			}
+		}
 	}
 
 	role, err := rbac.EffectiveGlobalRole(r.Context(), h.DB, userID)
@@ -144,6 +168,63 @@ func (h *AuthHandler) currentUserResponse(r *http.Request, userID int64, usernam
 	}
 	resp.Role = string(role)
 	return resp, nil
+}
+
+// localName returns the local user's own spelling of a typed name: the exact
+// match, or the only local user whose name differs in case. Otherwise the
+// typed name, unchanged.
+func (h *AuthHandler) localName(ctx context.Context, typed string) (string, error) {
+	rows, err := h.DB.Query(ctx, `SELECT username FROM users WHERE lower(username) = lower($1) AND source = 'local' ORDER BY (username = $1) DESC LIMIT 2`, typed)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return "", err
+		}
+		names = append(names, n)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	switch {
+	case len(names) > 0 && names[0] == typed:
+		return typed, nil
+	case len(names) == 1:
+		return names[0], nil
+	}
+	return typed, nil
+}
+
+// directoryEpoch is the device-cookie epoch of an enabled LDAP user known by
+// that name: derived from their stable subject, since Bayplan does not hold
+// their password ("" if there is no such user).
+func (h *AuthHandler) directoryEpoch(ctx context.Context, username string) (string, error) {
+	// Ignoring case, like the sign-in: "Ana" is the stored "ana". Only a
+	// single match counts (a name typed as an alias, mail say, is not known).
+	var subjects []string
+	rows, err := h.DB.Query(ctx, `SELECT sso_subject FROM users WHERE lower(username) = lower($1) AND source = 'ldap' AND NOT disabled LIMIT 2`, username)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return "", err
+		}
+		subjects = append(subjects, s)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	if len(subjects) != 1 {
+		return "", nil
+	}
+	return PasswordEpoch("directory:" + subjects[0]), nil
 }
 
 // passwordEpoch is the device-cookie epoch of a local, enabled user's
@@ -199,14 +280,53 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// The cookie gets a bucket of its own instead: it must not buy unlimited
 	// guesses either.
 	accountKey := strings.ToLower(strings.TrimSpace(body.Username))
-	epoch, err := h.passwordEpoch(r.Context(), body.Username)
+	// Without a genuine device cookie there is nothing to exempt: the
+	// per-IP limit is applied before any database work, so a throttled
+	// flood costs no queries (any cookie value would not do: it has to
+	// open with the keyring).
+	_, genuine := parseDevice(r, h.Keyring)
+	ipChecked := false
+	if !genuine && h.LoginLimiter != nil {
+		if !h.LoginLimiter.Allow(r) {
+			http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
+			return
+		}
+		ipChecked = true
+	}
+	// Where the login goes is decided first: a local user's device cookie
+	// must not lift the limits of a directory login that differs only in
+	// case ("Ana" in the directory, "ana" local).
+	ldapCfg, useLDAP, err := h.ldapFor(r.Context(), body.Username)
+	if err != nil {
+		h.Logger.Error("login: failed to check the local user", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	// The local account this name means, ignoring case like the rest of
+	// the name checks ("Ana" signs in as local "ana").
+	localName := body.Username
+	if !useLDAP {
+		if localName, err = h.localName(r.Context(), body.Username); err != nil {
+			h.Logger.Error("login: failed to resolve the username", "error", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+	}
+	// A directory user's browser is remembered too (directoryEpoch): their
+	// sign-ins would otherwise share every bucket with whoever types wrong
+	// passwords for their name.
+	epochOf := h.passwordEpoch
+	if useLDAP {
+		epochOf = h.directoryEpoch
+	}
+	epoch, err := epochOf(r.Context(), localName)
 	if err != nil {
 		h.Logger.Error("login: failed to read the password epoch", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	device := knownDevice(r, h.Keyring, accountKey, epoch, time.Now())
-	if device == "" && h.LoginLimiter != nil && !h.LoginLimiter.Allow(r) {
+	if device == "" && !ipChecked && h.LoginLimiter != nil && !h.LoginLimiter.Allow(r) {
 		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
 		return
 	}
@@ -233,19 +353,12 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// A local account always wins: the bootstrap admin and break-glass users
 	// keep working while the directory is down, and a directory entry cannot
 	// take over a local name. Everyone else goes to LDAP when it is active.
-	if cfg, useLDAP, err := h.ldapFor(r.Context(), body.Username); err != nil {
-		if reserved {
-			h.AccountLimiter.Release(bucket, false)
-		}
-		h.Logger.Error("login: failed to check the local user", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	} else if useLDAP {
-		h.ldapLogin(w, r, cfg, body.Username, body.Password, bucket, reserved, ip)
+	if useLDAP {
+		h.ldapLogin(w, r, ldapCfg, body.Username, body.Password, bucket, reserved, ip, device != "")
 		return
 	}
 
-	user, err := auth.Authenticate(r.Context(), h.DB, body.Username, body.Password)
+	user, err := auth.Authenticate(r.Context(), h.DB, localName, body.Password)
 	if reserved {
 		h.AccountLimiter.Release(bucket, err != nil)
 	}
@@ -281,7 +394,17 @@ func (h *AuthHandler) ldapFor(ctx context.Context, username string) (ldap.Config
 		return ldap.Config{}, false, nil
 	}
 	var local bool
-	if err := h.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE username = $1 AND source = 'local')`, username).Scan(&local); err != nil {
+	// Case-insensitive: directories match names that way, so "Ana" must not
+	// reach the directory (and become a second account) next to local "ana".
+	// Exact spelling first (a pair "ana"/"Ana" created before names were
+	// compared this way keeps working for both); otherwise a local name
+	// that only differs in case wins unless a directory user has one too.
+	if err := h.DB.QueryRow(ctx, `SELECT CASE
+		  WHEN EXISTS (SELECT 1 FROM users WHERE username = $1 AND source = 'local') THEN TRUE
+		  WHEN EXISTS (SELECT 1 FROM users WHERE username = $1 AND source = 'ldap') THEN FALSE
+		  ELSE EXISTS (SELECT 1 FROM users WHERE lower(username) = lower($1) AND source = 'local')
+		       AND NOT EXISTS (SELECT 1 FROM users WHERE lower(username) = lower($1) AND source = 'ldap')
+		END`, username).Scan(&local); err != nil {
 		return ldap.Config{}, false, err
 	}
 	return cfg, !local, nil
@@ -298,14 +421,35 @@ const ldapTimeout = 25 * time.Second
 // answers 403 with the reason code the login screen translates; a directory
 // outage answers 503 and does not count against the account limiter, since it
 // says nothing about the password.
-func (h *AuthHandler) ldapLogin(w http.ResponseWriter, r *http.Request, cfg ldap.Config, username, password, bucket string, reserved bool, ip string) {
+func (h *AuthHandler) ldapLogin(w http.ResponseWriter, r *http.Request, cfg ldap.Config, username, password, bucket string, reserved bool, ip string, knownDevice bool) {
 	ctx, cancel := context.WithTimeout(r.Context(), ldapTimeout)
-	ident, err := ldap.Authenticate(ctx, cfg, username, password)
+	// A second bucket per directory entry, whatever name was typed: a user
+	// filter that accepts aliases (uid, mail) must not give each its own
+	// budget of guesses. Skipped from a known device, like the first one.
+	var gate ldap.BindGate
+	if h.AccountLimiter != nil && !strings.HasPrefix(bucket, "device:") {
+		gate = func(entryDN string) (func(bool), bool) {
+			key := "ldap-entry:" + entryDN
+			if !h.AccountLimiter.Acquire(key) {
+				return nil, false
+			}
+			return func(failed bool) { h.AccountLimiter.Release(key, failed) }, true
+		}
+	}
+	ident, err := ldap.AuthenticateGated(ctx, cfg, username, password, gate)
 	cancel()
 	if reserved {
 		h.AccountLimiter.Release(bucket, errors.Is(err, ldap.ErrInvalidCredentials))
 	}
 	switch {
+	case errors.Is(err, ldap.ErrRateLimited):
+		audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{
+			IP: ip, Action: "login.ldap", Result: audit.ResultFailure,
+			Detail: map[string]any{"username": username, "reason": "rate limited"},
+		})
+		h.Metrics.RecordLogin("failure")
+		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
+		return
 	case errors.Is(err, ldap.ErrInvalidCredentials):
 		audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{
 			IP: ip, Action: "login.ldap", Result: audit.ResultFailure,
@@ -328,7 +472,7 @@ func (h *AuthHandler) ldapLogin(w http.ResponseWriter, r *http.Request, cfg ldap
 	userID, lerr := completeExternalLogin(r.Context(), h.DB, h.Logger, ip, externalIdentity{
 		Source: "ldap", Subject: ident.Subject, Username: ident.Username,
 		Name: ident.DisplayName, Email: ident.Email, Groups: ident.Groups,
-		Photo: ident.Photo, SyncPhoto: true,
+		Photo: ident.Photo, SyncPhoto: true, DNSubject: "ldap:dn:" + ldap.NormalizeDN(ident.DN),
 	})
 	if lerr != nil {
 		if lerr.Err != nil {
@@ -348,8 +492,15 @@ func (h *AuthHandler) ldapLogin(w http.ResponseWriter, r *http.Request, cfg ldap
 	audit.Log(r.Context(), h.DB, h.Logger, audit.Entry{
 		UserID: &userID, IP: ip, Action: "login.ldap", Result: audit.ResultSuccess,
 	})
+	// The stored name, not the directory's current spelling: the account
+	// keeps its name across a directory rename, and everything after (the
+	// second step, its limiter, the session) must use the same one.
+	storedName := ident.Username
+	if err := h.DB.QueryRow(r.Context(), `SELECT username FROM users WHERE id = $1`, userID).Scan(&storedName); err != nil {
+		h.Logger.Warn("login: failed to read the stored username", "error", err)
+	}
 	h.finishPasswordLogin(w, r, pendingLogin{
-		UserID: userID, Username: ident.Username, Source: "ldap",
+		UserID: userID, Username: storedName, Source: "ldap", KnownDevice: knownDevice,
 		AccountKey: strings.ToLower(strings.TrimSpace(username)), IP: ip,
 	})
 }

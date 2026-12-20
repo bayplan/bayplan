@@ -1,9 +1,12 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -25,6 +28,19 @@ import (
 // signature or an attestation object, a few kilobytes at most.
 const maxPasskeyBody = 1 << 16
 
+// errPasskeysWrongAddress: a public URL is set, but the panel was opened by
+// another address, where the browser refuses that relying party.
+var errPasskeysWrongAddress = fmt.Errorf("%w: opened at another address than the public URL", mfa.ErrPasskeysUnavailable)
+
+// passkeysUnavailableReason is the code the UI translates for a relying
+// party that cannot be built here.
+func passkeysUnavailableReason(err error) string {
+	if errors.Is(err, errPasskeysWrongAddress) {
+		return "passkeys_wrong_address"
+	}
+	return "passkeys_unavailable"
+}
+
 // relyingParty is the WebAuthn configuration for this request, bound to the
 // server's public URL (mfa.RelyingParty).
 func (h *AuthHandler) relyingParty(r *http.Request) (*webauthn.WebAuthn, error) {
@@ -32,7 +48,25 @@ func (h *AuthHandler) relyingParty(r *http.Request) (*webauthn.WebAuthn, error) 
 	if h.Settings != nil {
 		_ = h.Settings.Get(r.Context(), settings.KeyServer, &srv)
 	}
-	return mfa.RelyingParty(srv.PublicURL, r.Host)
+	rp, err := mfa.RelyingParty(srv.PublicURL, r.Host, r.TLS != nil)
+	if err != nil {
+		return nil, err
+	}
+	// Opened by another address than the public URL, the browser refuses
+	// that relying party: said up front (the login points to the recovery
+	// codes) instead of failing in the browser's dialog. Judged by the
+	// browser's Origin, not the Host header, which a reverse proxy may
+	// rewrite.
+	if o := r.Header.Get("Origin"); o != "" && srv.PublicURL != "" {
+		// The whole origin (host and port): the same host on another port
+		// is another origin, which the browser's answer would not match.
+		if ou, err := url.Parse(o); err == nil && ou.Host != "" && len(rp.Config.RPOrigins) > 0 && mfa.Origin(ou.Scheme, ou.Host) != rp.Config.RPOrigins[0] {
+			// The relying party comes back too: the account page still
+			// shows which address passkeys belong to.
+			return rp, errPasskeysWrongAddress
+		}
+	}
+	return rp, nil
 }
 
 func (h *AuthHandler) beginPasskeyRegistration(r *http.Request, rp *webauthn.WebAuthn, userID int64) (*protocol.CredentialCreation, *webauthn.SessionData, error) {
@@ -91,9 +125,17 @@ func (h *AuthHandler) MFAPasskey(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Spent first, given back on a refused assertion (see MFAVerify).
+	if err := h.spend(r.Context(), c); err != nil {
+		h.secondStepFinish(w, r, c, mfa.MethodPasskey, nil, err)
+		return
+	}
 	err := mfa.ErrInvalidCode
 	if c.Mode == mfaModeVerify {
 		_, err = h.verifyAssertion(r, c.UserID, c.WebAuthn, body.Credential)
+	}
+	if err != nil {
+		h.unspendChallenge(context.WithoutCancel(r.Context()), c)
 	}
 	h.secondStepFinish(w, r, c, mfa.MethodPasskey, nil, err)
 }
@@ -111,6 +153,11 @@ func (h *AuthHandler) MFAPasskeyEnroll(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Spent first, given back if nothing was stored (see MFAVerify).
+	if err := h.spend(r.Context(), c); err != nil {
+		h.secondStepFinish(w, r, c, mfa.MethodPasskey, nil, err)
+		return
+	}
 	var (
 		codes []string
 		err   = mfa.ErrInvalidCode
@@ -118,11 +165,13 @@ func (h *AuthHandler) MFAPasskeyEnroll(w http.ResponseWriter, r *http.Request) {
 	if c.Mode == mfaModeEnroll {
 		var cred *webauthn.Credential
 		if cred, err = h.createCredential(r, c.UserID, c.WebAuthn, body.Credential); err == nil {
-			codes, err = h.MFA.AddPasskey(r.Context(), c.UserID, body.Name, cred, true)
-			if err == nil {
+			if codes, err = h.MFA.AddPasskey(r.Context(), c.UserID, body.Name, cred, true); err == nil {
 				h.auditPasskey(r, c.UserID, "auth.passkey_added", cred.ID, body.Name)
 			}
 		}
+	}
+	if err != nil {
+		h.unspendChallenge(context.WithoutCancel(r.Context()), c)
 	}
 	h.secondStepFinish(w, r, c, mfa.MethodPasskey, codes, err)
 }
@@ -193,15 +242,21 @@ func (h *AuthHandler) MFAStepUp(w http.ResponseWriter, r *http.Request) {
 
 func (h *AuthHandler) checkStepUpPasskey(r *http.Request, sess *session.Session, raw []byte) error {
 	c, ok := openMFAChallenge(r, h.Keyring, time.Now())
-	if !ok || c.Mode != mfaModeStepUp || c.UserID != sess.UserID || challengeSpent(c) {
+	if !ok || c.Mode != mfaModeStepUp || c.UserID != sess.UserID {
 		return mfa.ErrInvalidCode
+	}
+	// Spent first, given back on a refused assertion.
+	switch err := h.spend(r.Context(), c); {
+	case errors.Is(err, errChallengeUsed):
+		return mfa.ErrInvalidCode
+	case err != nil:
+		return err // busy (not charged as a wrong factor), or a server error
 	}
 	if _, err := h.verifyAssertion(r, sess.UserID, c.WebAuthn, raw); err != nil {
+		h.unspendChallenge(context.WithoutCancel(r.Context()), c)
 		return err
 	}
-	if !spendChallenge(c, time.Now()) {
-		return mfa.ErrInvalidCode
-	}
+	settleChallenge(c)
 	return nil
 }
 
@@ -235,6 +290,10 @@ func (h *AuthHandler) BeginPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rp, err := h.relyingParty(r)
+	if errors.Is(err, errPasskeysWrongAddress) {
+		http.Error(w, "passkeys_wrong_address", http.StatusConflict)
+		return
+	}
 	if err != nil {
 		http.Error(w, "passkeys_unavailable", http.StatusConflict)
 		return
@@ -244,7 +303,7 @@ func (h *AuthHandler) BeginPasskey(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if f.Any() && !h.checkOwnFactor(w, r, sess, proof) {
+	if !h.checkEnrollProof(w, r, sess, f, proof) {
 		return
 	}
 	creation, sd, err := h.beginPasskeyRegistration(r, rp, sess.UserID)
@@ -254,7 +313,9 @@ func (h *AuthHandler) BeginPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := mfaChallenge{UserID: sess.UserID, Username: sess.Username, Mode: mfaModePasskeySetup, WebAuthn: sd}
-	if !h.sealOrFail(w, c, mfaSetupTTL) {
+	// The life of the WebAuthn ceremony (5 minutes, mfa.RelyingParty), not
+	// of an app setup: past it the browser's answer is refused anyway.
+	if !h.sealOrFail(w, c, mfaLoginTTL) {
 		return
 	}
 	writeJSON(w, http.StatusOK, creation)
@@ -285,18 +346,39 @@ func (h *AuthHandler) FinishPasskey(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid_passkey", http.StatusUnprocessableEntity)
 		return
 	}
+	if errors.Is(err, mfa.ErrPasskeysUnavailable) {
+		http.Error(w, passkeysUnavailableReason(err), http.StatusConflict)
+		return
+	}
 	if err != nil {
+		h.Logger.Error("mfa: passkey registration failed", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	// One passkey per proven setup: a copy of the challenge cookie (it is
+	// only deleted in the browser that finished) must not register more.
+	switch err := h.spend(r.Context(), c); {
+	case errors.Is(err, errChallengeBusy):
+		http.Error(w, "mfa_busy", http.StatusConflict)
+		return
+	case errors.Is(err, errChallengeUsed):
+		http.Error(w, "the setup expired; start again", http.StatusConflict)
+		return
+	case err != nil:
 		h.Logger.Error("mfa: passkey registration failed", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	codes, err := h.MFA.AddPasskey(r.Context(), sess.UserID, body.Name, cred, false)
 	if err != nil {
+		// Nothing was registered: the same setup may be finished again.
+		h.unspendChallenge(context.WithoutCancel(r.Context()), c)
 		h.Logger.Error("mfa: storing the passkey failed", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	clearMFAChallenge(w, h.Sessions.CookieSecure)
+	settleChallenge(c)
 	h.auditPasskey(r, sess.UserID, "auth.passkey_added", cred.ID, body.Name)
 	writeJSON(w, http.StatusOK, map[string]any{"recoveryCodes": codes})
 }
@@ -367,8 +449,11 @@ func (h *AuthHandler) DeletePasskey(w http.ResponseWriter, r *http.Request) {
 	if !ok || !h.checkOwnFactor(w, r, sess, proof) {
 		return
 	}
-	if err := h.MFA.DeletePasskey(r.Context(), sess.UserID, id); errors.Is(err, mfa.ErrPasskeyNotFound) {
+	if err := h.MFA.DeletePasskey(r.Context(), sess.UserID, id, required); errors.Is(err, mfa.ErrPasskeyNotFound) {
 		http.Error(w, "passkey not found", http.StatusNotFound)
+		return
+	} else if errors.Is(err, mfa.ErrLastFactor) {
+		http.Error(w, "mfa_required", http.StatusForbidden)
 		return
 	} else if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)

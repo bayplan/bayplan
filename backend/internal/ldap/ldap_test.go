@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	goldap "github.com/go-ldap/ldap/v3"
 )
@@ -173,13 +174,34 @@ func TestSubjectQuery(t *testing.T) {
 }
 
 func TestDisabledEntry(t *testing.T) {
-	if !disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"userAccountControl": {"514"}})) {
+	if !disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"userAccountControl": {"514"}}), nil, time.Now()) {
 		t.Fatal("AD disabled (514) not detected")
 	}
-	if disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"userAccountControl": {"512"}})) {
+	if disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"userAccountControl": {"512"}}), nil, time.Now()) {
 		t.Fatal("AD normal account (512) taken as disabled")
 	}
-	if !disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"pwdAccountLockedTime": {"000001010000Z"}})) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	locked := func(at string, policy string) *goldap.Entry {
+		attrs := map[string][]string{"pwdAccountLockedTime": {at}}
+		if policy != "" {
+			attrs["pwdPolicySubentry"] = []string{policy}
+		}
+		return goldap.NewEntry("cn=x", attrs)
+	}
+	dur := func(d time.Duration) lockoutDuration { return func(string) (time.Duration, bool) { return d, true } }
+	if disabledEntry(locked("20261219110000Z", "cn=p"), dur(15*time.Minute), now) {
+		t.Fatal("an expired 15-minute lockout taken as disabled")
+	}
+	if !disabledEntry(locked("20261219115500Z", "cn=p"), dur(15*time.Minute), now) {
+		t.Fatal("a lockout still in effect not taken as disabled")
+	}
+	if !disabledEntry(locked("20261201000000Z", "cn=p"), dur(0), now) {
+		t.Fatal("a lockout until an admin unlocks it not taken as disabled")
+	}
+	if !disabledEntry(locked("20261201000000Z", ""), nil, now) {
+		t.Fatal("a lock with an unknown policy not taken as disabled")
+	}
+	if !disabledEntry(goldap.NewEntry("cn=x", map[string][]string{"pwdAccountLockedTime": {"000001010000Z"}}), nil, time.Now()) {
 		t.Fatal("OpenLDAP lock not detected")
 	}
 }
@@ -215,5 +237,50 @@ func TestSubjectQueryDNOutsideBase(t *testing.T) {
 	s := validSettings()
 	if _, _, _, err := subjectQuery(s, "ldap:dn:uid=c,ou=contractors,dc=elsewhere,dc=com"); !errors.Is(err, ErrGone) {
 		t.Fatalf("DN outside the user base accepted: %v", err)
+	}
+}
+
+func TestUnderBaseIgnoresCase(t *testing.T) {
+	if !underBase("uid=bob,ou=people,dc=example,dc=com", "OU=People,DC=Example,DC=com") {
+		t.Fatal("upper-case base rejected a lower-case DN below it")
+	}
+	if !underBase("ou=people,dc=example,dc=com", "OU=People,DC=Example,DC=com") {
+		t.Fatal("the base itself rejected")
+	}
+	if underBase("uid=c,ou=contractors,dc=example,dc=com", "OU=People,DC=Example,DC=com") {
+		t.Fatal("DN outside the base accepted")
+	}
+}
+
+func TestPlainSchemeIgnoresCase(t *testing.T) {
+	for raw, want := range map[string]bool{"ldap://dc:389": true, "LDAP://dc:389": true, "Ldap://dc": true, "ldaps://dc:636": false, "LDAPS://dc": false} {
+		if got := plainScheme(raw); got != want {
+			t.Errorf("%s: got %v", raw, got)
+		}
+	}
+}
+
+func TestSubjectQueryUnparsableIsGone(t *testing.T) {
+	s := validSettings()
+	s.UIDAttr = "objectGUID"
+	for _, sub := range []string{"ldap:not-a-guid", "ldap:hex:zz", "oidc-sub"} {
+		if _, _, _, err := subjectQuery(s, sub); !errors.Is(err, ErrGone) {
+			t.Errorf("%s: %v, want ErrGone", sub, err)
+		}
+	}
+}
+
+func TestRangedValues(t *testing.T) {
+	plain := goldap.NewEntry("cn=u", map[string][]string{"memberOf": {"cn=a"}})
+	if v, n := rangedValues(plain, "memberOf"); len(v) != 1 || n != -1 {
+		t.Fatalf("plain: %v %d", v, n)
+	}
+	first := goldap.NewEntry("cn=u", map[string][]string{"memberOf;range=0-1499": {"cn=a", "cn=b"}})
+	if v, n := rangedValues(first, "memberOf"); len(v) != 2 || n != 1500 {
+		t.Fatalf("first range: %v %d", v, n)
+	}
+	last := goldap.NewEntry("cn=u", map[string][]string{"memberOf;range=1500-*": {"cn=c"}})
+	if v, n := rangedValues(last, "memberOf"); len(v) != 1 || n != -1 {
+		t.Fatalf("last range: %v %d", v, n)
 	}
 }

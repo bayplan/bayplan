@@ -48,6 +48,12 @@ export function PasskeysCard({ actions }: { actions: FactorActions }) {
   if (!user) return null
   const methods = user.mfaMethods ?? []
   const supported = passkeysSupported()
+  // Bound to the public URL's host: opened by another address they cannot work.
+  // The whole origin, like the server checks it: the same host on another
+  // port or scheme is another address.
+  const wrongAddress = user.passkeyOrigin
+    ? window.location.origin.toLowerCase() !== user.passkeyOrigin.toLowerCase()
+    : !!user.passkeyRpId && window.location.hostname.toLowerCase() !== user.passkeyRpId.toLowerCase()
   const lastFactor = (user.mfaRequired ?? false) && !methods.includes('totp') && passkeys.length <= 1
   const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleDateString() : '—')
 
@@ -65,7 +71,7 @@ export function PasskeysCard({ actions }: { actions: FactorActions }) {
       title={t('mfa.passkeysTitle')}
       status={passkeys.length > 0 && <Badge tone="success">{passkeys.length}</Badge>}
       action={
-        <Button size="sm" variant={passkeys.length ? 'secondary' : 'primary'} disabled={actions.busy || !supported || !user.passkeysAvailable} onClick={() => void actions.withProof(t('mfa.passkeyAdd'), add)}>
+        <Button size="sm" variant={passkeys.length ? 'secondary' : 'primary'} disabled={actions.busy || !supported || !user.passkeysAvailable || wrongAddress} onClick={() => void actions.withProof(t('mfa.passkeyAdd'), add)}>
           {t('mfa.passkeyAdd')}
         </Button>
       }
@@ -73,6 +79,7 @@ export function PasskeysCard({ actions }: { actions: FactorActions }) {
       <p className="text-sm text-fg-muted">{t('mfa.passkeysHint')}</p>
       {!supported && <p className="mt-2 text-xs text-warning">{t('mfa.passkeysUnsupported')}</p>}
       {supported && !user.passkeysAvailable && <p className="mt-2 text-xs text-warning">{t('mfa.passkeysUnavailable')}</p>}
+      {supported && user.passkeysAvailable && wrongAddress && <p className="mt-2 text-xs text-warning">{t('mfa.passkeysWrongAddress', { host: user.passkeyRpId })}</p>}
       {passkeys.length > 0 && (
         <ul className="mt-3 divide-y divide-border rounded-md border border-border">
           {passkeys.map((p) => (

@@ -10,6 +10,8 @@ const MAX_ZOOM = 4
 interface Props {
   file: File
   onCancel: () => void
+  /** The browser could not decode the file (a corrupt image). */
+  onUnreadable: () => void
   onDone: (image: Blob) => void
   busy?: boolean
 }
@@ -20,16 +22,23 @@ interface Props {
  * is the square around it, at 512 px. No library: the image is positioned
  * with a transform and the crop is drawn on a canvas at the end.
  */
-export function AvatarCropper({ file, onCancel, onDone, busy }: Props) {
+export function AvatarCropper({ file, onCancel, onUnreadable, onDone, busy }: Props) {
   const { t } = useTranslation()
-  const [url] = useState(() => URL.createObjectURL(file))
+  // Created and revoked by the same effect: a URL made in a state
+  // initializer would be revoked by StrictMode's extra cleanup while the
+  // image is still loading it.
+  const [url, setUrl] = useState<string | undefined>(undefined)
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
   const [zoom, setZoom] = useState(1) // 1 = the image just covers the square
   const [pos, setPos] = useState({ x: 0, y: 0 }) // image top-left in the square, px
   const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null)
   const imgRef = useRef<HTMLImageElement>(null)
 
-  useEffect(() => () => URL.revokeObjectURL(url), [url])
+  useEffect(() => {
+    const u = URL.createObjectURL(file)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [file])
 
   const base = natural ? VIEW / Math.min(natural.w, natural.h) : 1 // scale that covers the square
   const scale = base * zoom
@@ -130,6 +139,7 @@ export function AvatarCropper({ file, onCancel, onDone, busy }: Props) {
             alt=""
             draggable={false}
             onLoad={onLoad}
+            onError={onUnreadable}
             className="pointer-events-none absolute top-0 left-0 max-w-none origin-top-left"
             style={{ width, height, transform: `translate(${pos.x}px, ${pos.y}px)` }}
           />

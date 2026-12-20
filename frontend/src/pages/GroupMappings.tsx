@@ -60,7 +60,8 @@ export function GroupMappings() {
   // Key and non-obvious warning: without any row, EVERY SSO login fails with
   // no_role_mapped even if the Azure credentials are correct. Before, this
   // was only written down in deploy/README.md.
-  const ssoSinMapeos = statusQuery.data?.ssoEnabled && !mappingsQuery.isPending && mappings.length === 0
+  // OIDC on and no OIDC mapping: LDAP mappings grant nothing to SSO users.
+  const ssoSinMapeos = statusQuery.data?.ssoEnabled && !mappingsQuery.isPending && !mappings.some((m) => m.provider !== 'ldap')
 
   const search = filters.q.trim().toLowerCase()
   const filteredMappings = mappings.filter(
@@ -233,7 +234,7 @@ export function GroupMappings() {
                 value={adGroupId}
                 onChange={(e) => setAdGroupId(e.target.value)}
                 required
-                maxLength={256}
+                maxLength={ldapEnabled && provider === 'ldap' ? 1024 : 256}
                 placeholder={ldapEnabled && provider === 'ldap' ? 'cn=ops,ou=groups,dc=example,dc=com' : '00000000-0000-0000-0000-000000000000'}
               />
             </Field>

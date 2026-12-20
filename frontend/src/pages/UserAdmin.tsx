@@ -304,7 +304,7 @@ export function UserAdmin() {
                     {t('userAdmin.removePhoto')}
                   </MenuItem>
                 )}
-                {u.mfaEnabled && (
+                {u.mfaEnabled && !esUnoMismo && (
                   <MenuItem
                     disabled={resetMFAMutation.isPending}
                     onSelect={async () => {

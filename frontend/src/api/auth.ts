@@ -40,7 +40,8 @@ export type MFAMethod = 'passkey' | 'totp'
 export type PasskeyOptions = Record<string, unknown>
 
 export type MFAChallenge =
-  | { mfa: 'verify'; methods: MFAMethod[]; passkey?: PasskeyOptions }
+  /** passkeyUnavailable: the user has passkeys but this address cannot offer them (public URL). */
+  | { mfa: 'verify'; methods: MFAMethod[]; passkey?: PasskeyOptions; passkeyUnavailable?: boolean }
   | { mfa: 'enroll'; methods: MFAMethod[]; enrollment: MFAEnrollment; passkeyCreation?: PasskeyOptions }
 
 export type LoginResult = CurrentUser | MFAChallenge
@@ -72,7 +73,7 @@ export function enrollPasskey(name: string, credential: Record<string, unknown>)
  * Proof of the current second factor before changing factors: a code (app or
  * recovery) or a passkey assertion answering stepUp().
  */
-export type FactorProof = { code: string } | { assertion: Record<string, unknown> }
+export type FactorProof = { code: string } | { assertion: Record<string, unknown> } | { password: string }
 
 export function stepUp() {
   return api.post<{ methods: MFAMethod[]; passkey: PasskeyOptions | null }>('/auth/mfa/stepup').then((r) => r.data)

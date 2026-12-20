@@ -31,7 +31,9 @@ function loginErrorKey(err: unknown): string {
   const status = httpStatus(err)
   const reason = apiErrorText(err, '')
   if (status === 503 && reason === 'directory_unavailable') return 'login.errorDirectory'
-  if (status === 403 && Object.hasOwn(SSO_ERROR_KEYS, reason)) return SSO_ERROR_KEYS[reason]
+  if (status === 429) return 'mfa.errorTooMany'
+  // sso_failed comes with a 500 (a server-side failure, not the password).
+  if ((status === 403 || reason === 'sso_failed') && Object.hasOwn(SSO_ERROR_KEYS, reason)) return SSO_ERROR_KEYS[reason]
   return 'login.error'
 }
 
@@ -145,8 +147,18 @@ export function Login() {
       setError(SSO_ERROR_KEYS[reason])
     } else if (httpStatus(err) === 429) {
       setError('mfa.errorTooMany')
+    } else if (reason === 'mfa_busy') {
+      setError('mfa.errorBusy')
+    } else if (reason === 'passkeys_wrong_address' || reason === 'passkeys_unavailable') {
+      setError('mfa.passkeyUnavailableLogin')
+    } else if (reason === 'invalid_passkey') {
+      setError('mfa.passkeyInvalid')
+    } else if (reason === 'invalid_code') {
+      setError('mfa.errorInvalid')
     } else {
-      setError(reason === 'invalid_passkey' ? 'mfa.passkeyInvalid' : 'mfa.errorInvalid')
+      // A server or network failure says nothing about the code: not
+      // "wrong code", or the user keeps retyping a valid one.
+      setError('mfa.errorServer')
     }
   }
 
@@ -316,6 +328,11 @@ export function Login() {
               {useCode && (
                 <>
                   <p className="mt-1 text-sm text-fg-muted">{step === 'enroll' ? t('mfa.enrollHint') : t('mfa.verifyHint')}</p>
+                  {challenge.mfa === 'verify' && challenge.passkeyUnavailable && (
+                    <Alert tone="warning" className="mt-4">
+                      {t('mfa.passkeyUnavailableLogin')}
+                    </Alert>
+                  )}
                   <form className="mt-6 space-y-4" onSubmit={handleCode}>
                     {challenge.mfa === 'enroll' && <EnrollmentQR enrollment={challenge.enrollment} />}
                     <CodeField value={code} onChange={setCode} allowRecovery={step === 'verify'} autoFocus />

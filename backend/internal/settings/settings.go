@@ -358,6 +358,13 @@ func (s *Store) Get(ctx context.Context, key string, out any) error {
 // Set serializes v, stores it (upsert) and updates the cache. actor is the
 // username making the change, for settings.updated_by.
 func (s *Store) Set(ctx context.Context, key string, v any, actor string) error {
+	return s.SetWith(ctx, key, v, actor, nil)
+}
+
+// SetWith is Set with other writes that must land together with it: with
+// runs in the same transaction, and the change only reaches the cache and
+// the subscribers once that transaction has committed.
+func (s *Store) SetWith(ctx context.Context, key string, v any, actor string, with func(pgx.Tx) error) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("settings: failed to serialize %q: %w", key, err)
@@ -365,12 +372,24 @@ func (s *Store) Set(ctx context.Context, key string, v any, actor string) error 
 	if raw, err = withActiveKey(raw, s.keyring); err != nil {
 		return fmt.Errorf("settings: failed to re-encrypt %q: %w", key, err)
 	}
-	_, err = s.pool.Exec(ctx,
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("settings: failed to store %q: %w", key, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if with != nil {
+		if err := with(tx); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.Exec(ctx,
 		`INSERT INTO settings (key, value, updated_by) VALUES ($1, $2, $3)
 		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(), updated_by = EXCLUDED.updated_by`,
 		key, raw, actor,
-	)
-	if err != nil {
+	); err != nil {
+		return fmt.Errorf("settings: failed to store %q: %w", key, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("settings: failed to store %q: %w", key, err)
 	}
 	s.mu.Lock()

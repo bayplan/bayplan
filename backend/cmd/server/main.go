@@ -158,6 +158,25 @@ func run() error {
 	if err := auth.Bootstrap(ctx, pool, logger, cfg.BootstrapPassword); err != nil {
 		return err
 	}
+	// Usernames are compared ignoring case since 0.4.0. Pairs created
+	// before keep working (a directory user with exactly the typed name still
+	// signs in through the directory), but are worth knowing about.
+	if rows, err := pool.Query(ctx, `SELECT string_agg(username || ' (' || source || ')', ', ' ORDER BY username) FROM users GROUP BY lower(username) HAVING count(*) > 1`); err != nil {
+		logger.Warn("could not look for usernames that differ only in case", "error", err)
+	} else {
+		for rows.Next() {
+			var names string
+			if err := rows.Scan(&names); err != nil {
+				logger.Warn("could not look for usernames that differ only in case", "error", err)
+				break
+			}
+			logger.Warn("users whose names differ only in case: consider renaming or removing one", "users", names)
+		}
+		if err := rows.Err(); err != nil {
+			logger.Warn("could not look for usernames that differ only in case", "error", err)
+		}
+		rows.Close()
+	}
 
 	keyring, err := crypto.NewKeyring(cfg.EncryptionKeyActiveID, cfg.EncryptionKeys)
 	if err != nil {
@@ -433,31 +452,37 @@ func run() error {
 		Sessions:       sessions,
 		LoginLimiter:   loginLimiter,
 		AccountLimiter: accountLimiter,
-		Health:         &api.HealthHandler{DB: pool, Logger: logger, Sources: k8sManager},
-		Keyring:        keyring,
-		K8sManager:     k8sManager,
-		OIDC:           oidcHandler,
-		LDAP:           ldapHandler,
-		LogsHandler:    logsHandler,
-		ExecHandler:    execHandler,
-		Metrics:        appMetrics,
-		Settings:       settingsStore,
-		Helm:           helmHandler,
-		GitOps:         gitopsHandler,
-		AgentHub:       agentHub,
-		AgentAuth:      agentHub,
-		Docker:         dockerHandler,
-		Cloud:          cloudHandler,
-		Notify:         notifyHandler,
-		Registries:     registriesHandler,
-		Backups:        backupHandler,
-		Images:         imagesHandler,
-		Extensions:     extensionsHandler,
-		DockerWS:       dockerWS,
-		KubectlWS:      kubectlWS,
-		Web:            webHandler,
-		AgentCA:        agentCA,
-		TLSMode:        tlsMode(tlsProvider),
+		// 3 wrong passwords, then one more every 30 minutes (api/mfa.go):
+		// well under common directory lockout thresholds (5 in 30 minutes).
+		PasswordCheckLimiter: middleware.NewAccountLimiter(30*time.Minute, 3),
+		// 5 wrong codes, then one more every 15 minutes: about 100 guesses a
+		// day at a 6-digit code (api/mfa.go).
+		CodeLimiter: middleware.NewAccountLimiter(15*time.Minute, 5),
+		Health:      &api.HealthHandler{DB: pool, Logger: logger, Sources: k8sManager},
+		Keyring:     keyring,
+		K8sManager:  k8sManager,
+		OIDC:        oidcHandler,
+		LDAP:        ldapHandler,
+		LogsHandler: logsHandler,
+		ExecHandler: execHandler,
+		Metrics:     appMetrics,
+		Settings:    settingsStore,
+		Helm:        helmHandler,
+		GitOps:      gitopsHandler,
+		AgentHub:    agentHub,
+		AgentAuth:   agentHub,
+		Docker:      dockerHandler,
+		Cloud:       cloudHandler,
+		Notify:      notifyHandler,
+		Registries:  registriesHandler,
+		Backups:     backupHandler,
+		Images:      imagesHandler,
+		Extensions:  extensionsHandler,
+		DockerWS:    dockerWS,
+		KubectlWS:   kubectlWS,
+		Web:         webHandler,
+		AgentCA:     agentCA,
+		TLSMode:     tlsMode(tlsProvider),
 	})
 
 	srv := &http.Server{
@@ -692,8 +717,6 @@ func runReencrypt(cfg *config.Config, logger *slog.Logger) error {
 	return nil
 }
 
-// runBackup writes a dump of the database to a file ("-" = stdout), the same
-// one the UI downloads: `docker exec bayplan bayplan backup - > bayplan.dump`.
 // runResetMFA turns off two-step verification for one user and closes their
 // sessions: the way back in for the only admin when their phone and their
 // recovery codes are both gone (any other user can be reset from the UI).
@@ -717,9 +740,17 @@ func runResetMFA(cfg *config.Config, logger *slog.Logger, args []string) error {
 		return err
 	}
 	defer pool.Close()
+	// The exact name first, else the only one that matches ignoring case,
+	// like the sign-in.
 	var userID int64
-	if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE username = $1`, args[0]).Scan(&userID); err != nil {
-		return fmt.Errorf("user %q not found", args[0])
+	err = pool.QueryRow(ctx, `SELECT id FROM users WHERE username = $1`, args[0]).Scan(&userID)
+	if err != nil {
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*), COALESCE(min(id), 0) FROM users WHERE lower(username) = lower($1)`, args[0]).Scan(&n, &userID); err != nil || n == 0 {
+			return fmt.Errorf("user %q not found", args[0])
+		} else if n > 1 {
+			return fmt.Errorf("%d users match %q ignoring case: give the exact name", n, args[0])
+		}
 	}
 	if err := (&mfa.Store{DB: pool}).Reset(ctx, userID); err != nil {
 		return err
@@ -735,6 +766,8 @@ func runResetMFA(cfg *config.Config, logger *slog.Logger, args []string) error {
 	return nil
 }
 
+// runBackup writes a dump of the database to a file ("-" = stdout), the same
+// one the UI downloads: `docker exec bayplan bayplan backup - > bayplan.dump`.
 func runBackup(cfg *config.Config, logger *slog.Logger, args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: bayplan backup <file|->")

@@ -173,11 +173,33 @@ func (h *UsersHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var userID int64
-	err = h.DB.QueryRow(r.Context(),
-		`INSERT INTO users (username, source, password_hash, must_change_password)
-		 VALUES ($1, 'local', $2, FALSE) RETURNING id`,
-		body.Username, hash,
-	).Scan(&userID)
+	// Names are compared case-insensitively, like the login does: a local
+	// "JDoe" next to the directory user "jdoe" would take that name over
+	// (local accounts win) and lock the directory user out.
+	tx, err := h.DB.Begin(r.Context())
+	if err != nil {
+		h.Logger.Error("users.create: failed opening transaction", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	err = lockUsername(r.Context(), tx, body.Username)
+	if err == nil {
+		err = tx.QueryRow(r.Context(),
+			`INSERT INTO users (username, source, password_hash, must_change_password)
+			 SELECT $1, 'local', $2, FALSE
+			 WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(username) = lower($1))
+			 RETURNING id`,
+			body.Username, hash,
+		).Scan(&userID)
+	}
+	if err == nil {
+		err = tx.Commit(r.Context())
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.Error(w, "a user with that name already exists", http.StatusConflict)
+		return
+	}
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation (username)

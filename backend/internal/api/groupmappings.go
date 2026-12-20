@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -24,6 +25,10 @@ import (
 // on-prem, so the format is NOT validated: rejecting anything that is not a
 // GUID would leave legitimate configurations out.
 const maxADGroupIDLen = 256
+
+// maxLDAPGroupDNLen bounds an LDAP group DN, which deep OU trees make longer
+// than any OIDC group identifier.
+const maxLDAPGroupDNLen = 1024
 
 // GroupMappingHandler manages group_role_mappings, the table that translates
 // membership of an OIDC provider group or an LDAP directory group into a
@@ -101,8 +106,16 @@ func (h *GroupMappingHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// claim and the failure would be invisible (login denied with no apparent
 	// reason).
 	adGroupID := strings.TrimSpace(body.ADGroupID)
-	if adGroupID == "" || len(adGroupID) > maxADGroupIDLen {
+	if adGroupID == "" {
 		http.Error(w, "adGroupId is required", http.StatusBadRequest)
+		return
+	}
+	limit := maxADGroupIDLen
+	if body.Provider == "ldap" {
+		limit = maxLDAPGroupDNLen
+	}
+	if len(adGroupID) > limit {
+		http.Error(w, fmt.Sprintf("adGroupId is too long (at most %d characters)", limit), http.StatusBadRequest)
 		return
 	}
 

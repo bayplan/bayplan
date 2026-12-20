@@ -158,6 +158,10 @@ function PhotoCard({ user }: { user: CurrentUser }) {
           file={picked}
           busy={busy}
           onCancel={() => setPicked(null)}
+          onUnreadable={() => {
+            setPicked(null)
+            setError(t('account.photoUnsupported'))
+          }}
           onDone={(image) => {
             void run(image).then(() => setPicked(null))
           }}

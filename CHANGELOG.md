@@ -8,8 +8,16 @@ All published versions are listed here. The format follows
 
 ### Upgrading
 
-- Migration `0043` adds profile photos (`user_avatars`) and `0044` records when an OIDC or LDAP
-  user's identity was last confirmed.
+- Usernames are now compared ignoring case: a new local user, or a first directory/SSO sign-in,
+  whose name differs from an existing user's only in case is refused. Existing pairs keep
+  working, and the server logs them at startup so one can be renamed or removed.
+- Changing the LDAP unique ID attribute re-keys the directory users already signed in, which needs
+  the directory to be reachable when the setting is saved.
+- Migration `0043` adds profile photos (`user_avatars`), `0044` records when an OIDC or LDAP
+  user's identity was last confirmed, `0045` keeps second-factor secrets out of the database
+  audit trail, and `0046` records spent two-step challenges so a restart does not make them
+  usable again, `0047` indexes usernames ignoring case, and `0048` adds second-factor
+  changes made with direct SQL to the database audit trail.
 - API tokens of LDAP users follow the directory (checked every 15 minutes: a removed or disabled
   account stops them and group roles are re-synced). API tokens of OIDC users need an interactive
   sign-in within the last 30 days.

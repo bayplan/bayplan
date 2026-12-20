@@ -96,6 +96,10 @@ func (s Settings) Normalize() Settings {
 		*f = strings.TrimSpace(*f)
 	}
 	s.URL = strings.TrimRight(s.URL, "/")
+	// The scheme in lower case, so every check reads it the same way.
+	if i := strings.Index(s.URL, "://"); i > 0 {
+		s.URL = strings.ToLower(s.URL[:i]) + s.URL[i:]
+	}
 	s.CACert = strings.TrimSpace(s.CACert)
 	return s
 }
@@ -173,8 +177,9 @@ func UserFilter(tpl, username string) string {
 
 // GroupFilter replaces {dn} and {username}, both escaped.
 func GroupFilter(tpl, dn, username string) string {
-	out := strings.ReplaceAll(tpl, "{dn}", goldap.EscapeFilter(dn))
-	return strings.ReplaceAll(out, "{username}", goldap.EscapeFilter(username))
+	// One pass: a DN that itself contains "{username}" must not have the
+	// username spliced into it.
+	return strings.NewReplacer("{dn}", goldap.EscapeFilter(dn), "{username}", goldap.EscapeFilter(username)).Replace(tpl)
 }
 
 // NormalizeDN is the form group DNs are compared in, both from the directory

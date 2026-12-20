@@ -351,9 +351,12 @@ settings (`settings.MigrateLegacyEntra`); `/api/auth/entra/*` are aliases of the
 Directory users (Active Directory, OpenLDAP, FreeIPA) sign in through the **same form and the
 same `POST /api/auth/login`** as local users, with the same IP and account limiters. A **local
 account always wins**: `AuthHandler.ldapFor` sends a name to the directory only when LDAP is
-active and no `source='local'` user has it, so the bootstrap admin keeps working while the
-directory is down and a directory entry cannot take over a local name. The flow is
-search-then-bind:
+active and no `source='local'` user has it (compared case-insensitively, like directories
+compare names), so the bootstrap admin keeps working while the directory is down and a
+directory entry cannot take over a local name, nor sit next to it as "Ana" beside "ana" (an
+external sign-in whose name differs from another user's only in case is refused too). Besides the
+per-name bucket, every password guess is also charged to a bucket per directory entry, so the
+aliases a user filter accepts (uid, mail) share one budget. The flow is search-then-bind:
 1. The service account (`bindDN`, password encrypted in `settings.auth.ldap`) searches
    `userBaseDN` with `userFilter`. `{username}` goes through `EscapeFilter`, so `*)(uid=*` is not
    LDAP injection. The search must return **exactly one** entry.
@@ -376,7 +379,13 @@ From there the login ends exactly like OIDC, in `completeExternalLogin`
 the disabled flag, sync roles from `group_role_mappings` and apply the last-admin guard, then
 `HasAnyAssignment`. The subject is `ldap:` plus the `uidAttr` value (`entryUUID`, `objectGUID`
 rendered in AD's GUID form, `ipaUniqueID`), so a renamed user keeps their account and it cannot
-collide with an OIDC subject. Without that attribute the DN stands in. `group_role_mappings`
+collide with an OIDC subject. Without that attribute the DN stands in (`ldap:dn:`), and such a
+user is re-keyed to the attribute at their next sign-in once the entry has it, matched by the DN
+of the entry that just authenticated. Changing `uidAttr` re-keys every user keyed on the old
+attribute, disabled ones included, by asking the directory for each entry's new value
+(`ldap.RekeySubjects`), in the same go as the settings are saved; it is refused when the directory
+cannot be asked. Otherwise they would come back as a different person. Usernames are unique ignoring case; the check and the insert run under an advisory lock
+on the lower-cased name, since the unique index only covers the exact spelling. `group_role_mappings`
 carries a `provider` (`oidc` | `ldap`, migration 0040, part of the unique keys): an OIDC group
 called `admins` does not grant anything to an LDAP group with the same name.
 
@@ -410,7 +419,9 @@ server-side (`rsc.io/qr`) as a PNG data URL, so the key never goes through a bro
   cookie carries the user, the source and, when enrolling, the key being set up.
   `POST /api/auth/mfa/verify` is the only thing that accepts it. No session exists until the code
   is checked, so no route needs a "password OK but no code yet" exception. A pending key is
-  stored only once a code proves the app holds it.
+  stored only once a code proves the app holds it. Every challenge (sign-in, setup, step-up, passkey setup) works
+  once: its nonce is recorded as spent until it expires, in memory and in
+  `mfa_spent_challenges` (migration `0046`), since the sealed cookie outlives a restart.
 - **Single use.** `users.totp_last_step` records the step of the last accepted code. A code for
   that step or an earlier one is refused, so a code read over a shoulder or phished cannot be
   replayed inside its 90 s window. `mfa.Store.Check` reads the row `FOR UPDATE` and advances it
@@ -473,8 +484,11 @@ passwordless sign-in later, using the same passkeys.
 - **Step-up.** Adding a factor (passkey or app) when the user already has one, deleting a passkey,
   turning off the app and regenerating the recovery codes all need a fresh proof: a code, or a
   passkey assertion answering `POST /api/auth/mfa/stepup`. A stolen session therefore cannot
-  plant or remove a factor. Deleting the last factor is refused while the policy requires one.
-  Renaming a passkey needs no proof.
+  plant or remove a factor. Adding the FIRST factor needs the account password instead (the local
+  hash, or a bind against the directory for an LDAP user, whose entry must still be the account's
+  own), so a stolen session cannot enroll a factor that locks the owner out either. Deleting the
+  last factor is refused while the policy requires one. Renaming a passkey needs no proof. An
+  admin cannot reset their own 2FA from Users (409): that path would skip the proof.
 
 ### API tokens of directory and SSO users (`api/identityguard.go`)
 
@@ -488,8 +502,11 @@ would therefore outlive the user's removal from the directory or from their grou
     renamed user still matches. Binary ids (objectGUID, or any other, stored as `hex:`) are
     matched on their raw bytes. Narrowing the filter, to a group or to enabled accounts, cuts
     tokens off too.
-  - An entry that is gone, AD-disabled (`userAccountControl` bit 2) or locked
-    (`pwdAccountLockedTime`) refuses the token.
+  - An entry that is gone, AD-disabled (`userAccountControl` bit 2) or locked refuses the
+    token. An OpenLDAP lock (`pwdAccountLockedTime`) counts while it is in effect: permanent,
+    or by the entry's policy `pwdLockoutDuration` (0 or unset = until an admin unlocks it). An
+    expired temporary lockout, which anyone can cause by typing wrong passwords and which leaves its
+    time on the entry, does not. When the policy cannot be read, every lock counts.
   - Otherwise the group roles are re-synced, so leaving a group also takes the role away from
     the token, which is refused once the user has no role left (like a sign-in).
   - If the directory cannot be reached, tokens keep working for 24 hours after the last good
@@ -1598,7 +1615,12 @@ preferences in that table that would be one entry per keystroke. Migration `0007
 trigger in two and the UPDATE one carries a **column list** (`AFTER UPDATE OF username,
 password_hash, …`), which only fires if the statement mentions one of them in its `SET`.
 `updated_at` is left out of the list on purpose: if it were there, any update would mention it
-and the exclusion would be useless.
+and the exclusion would be useless. Migration `0045` makes the function strip the sealed TOTP
+seed, its key id and the WebAuthn handle from the row (like `password_hash`): an immutable,
+exportable log would otherwise keep the seed past any key rotation, every time an LDAP or OIDC
+sign-in refreshes the name of a user with TOTP. Migration `0048` adds the second-factor columns to the users
+UPDATE list and audits `webauthn_credentials` (not its per-sign-in counters) and
+`totp_recovery_codes`, with the recovery code hashes stripped too.
 
 ### The fleet view and permission filtering without scope middleware
 

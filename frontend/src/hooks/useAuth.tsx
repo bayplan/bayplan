@@ -19,6 +19,10 @@ export interface CurrentUser {
   mfaMethods?: authApi.MFAMethod[]
   /** The server can bind passkeys to a domain (public URL set, or localhost). */
   passkeysAvailable?: boolean
+  /** The host passkeys are bound to; another address cannot use them. */
+  passkeyRpId?: string
+  /** The address (scheme, host, port) passkeys work at. */
+  passkeyOrigin?: string
   /** Unused recovery codes (0 without two-step verification). */
   recoveryCodesLeft?: number
   /** Photo URL ('' shows the initial) and where it came from. */
