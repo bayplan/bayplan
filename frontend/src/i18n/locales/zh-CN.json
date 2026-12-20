@@ -921,7 +921,11 @@
       "created": "创建",
       "configured": "修改",
       "pendingCrd": "等待 CRD"
-    }
+    },
+    "template": "模板",
+    "templateReplace": "用模板替换 YAML？",
+    "templateReplaceHint": "编辑器中的更改将丢失。",
+    "templateReplaceConfirm": "替换"
   },
   "table": {
     "range": "{{from}}–{{to}} / {{total}}",

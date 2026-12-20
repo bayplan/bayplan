@@ -3,11 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Maximize2, Minimize2, Pencil, Play, RotateCcw } from 'lucide-react'
 import * as resources from '../api/resources'
-import { Alert, Badge, Button, Modal } from './ui'
+import { Alert, Badge, Button, Modal, Select, useConfirm } from './ui'
 import { CodeEditor } from './CodeEditor'
 import { apiErrorText } from '../lib/errors'
 import { useCopy } from '../hooks/useCopy'
 import { useFluxOverride } from '../hooks/useFluxOverride'
+import { renderTemplate, templateIdFor, templatesFor } from '../lib/yamlTemplates'
+import { listClusters, type ClusterStatus } from '../api/clusters'
 
 interface YamlEditorProps {
   clusterId: number
@@ -17,6 +19,11 @@ interface YamlEditorProps {
   name?: string
   /** Default namespace for objects without one (the one selected in the topbar). */
   defaultNamespace?: string
+  /**
+   * New resource only: the tab it was opened from (plural kind), which picks
+   * the starting template. Tabs without one of their own get a ConfigMap.
+   */
+  templateKind?: string
   /** Whether the user can apply (editor or admin role on the cluster). */
   canWrite: boolean
   onClose: () => void
@@ -29,15 +36,6 @@ interface YamlEditorProps {
   inline?: boolean
 }
 
-const NEW_TEMPLATE = `apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: example
-data:
-  key: value
-`
-
-
 /**
  * View and edit YAML. The save flow is deliberately two-step, like
  * `kubectl apply --dry-run=server` before the apply: the API server validates
@@ -49,15 +47,22 @@ data:
  * The editor is CodeMirror (components/CodeEditor.tsx), not Monaco:
  * highlighting, line numbers and folding for a fraction of the weight.
  */
-export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace, canWrite, onClose, onApplied, inline }: YamlEditorProps) {
+export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace, templateKind, canWrite, onClose, onApplied, inline }: YamlEditorProps) {
+  const clustersQuery = useQuery({ queryKey: ['clusters'], queryFn: listClusters })
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const isNew = !kind || !name
+  const confirm = useConfirm()
   const [editing, setEditing] = useState(isNew)
-  const [text, setText] = useState(isNew ? NEW_TEMPLATE : '')
+  const templateNamespace = defaultNamespace ?? namespace
+  const [templateId, setTemplateId] = useState(() => templateIdFor(templateKind))
+  const [text, setText] = useState(() => (isNew ? renderTemplate(templateId, templateNamespace) : ''))
+  // The template text as last put in the editor: "edited" is judged against
+  // it, not a fresh render (the namespace in view may have changed since).
+  const [rendered, setRendered] = useState(text)
   const { copy, copied } = useCopy()
-  // The drawer at full width: a node's YAML or a Deployment with many
-  // annotations does not fit in 48rem and long lines get wrapped.
+  // The whole viewport: a node's YAML or a Deployment with many annotations
+  // still wraps its long lines at the default size.
   const [fullscreen, setFullscreen] = useState(false)
   const [preview, setPreview] = useState<resources.ApplyResponse | null>(null)
   const [previewFor, setPreviewFor] = useState<string>('')
@@ -117,6 +122,21 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
   })
 
   const handleCopy = () => copy(text)
+
+  // Switching templates replaces the text: ask first if it was edited, a
+  // half-written manifest is easy to lose with a stray pick.
+  async function pickTemplate(id: string) {
+    if (id === templateId) return
+    const edited = text !== rendered
+    if (edited && !(await confirm({ title: t('yaml.templateReplace'), description: t('yaml.templateReplaceHint'), confirmLabel: t('yaml.templateReplaceConfirm') }))) return
+    setTemplateId(id)
+    const next = renderTemplate(id, templateNamespace)
+    setText(next)
+    setRendered(next)
+    setPreview(null)
+    setError(null)
+    setApplied(null)
+  }
 
   function reset() {
     setText(query.data ?? '')
@@ -180,8 +200,52 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
       messages
     ) : undefined
 
+  // Gateway API templates only where the cluster serves the type (older
+  // servers do not report the list: then whenever the API is there).
+  const clusterEntry = clustersQuery.data?.find((c) => c.id === clusterId)
+  const clusterStatus = clusterEntry?.status as
+    | (ClusterStatus & { gatewayAPI?: boolean; gatewayKinds?: string[] })
+    | undefined
+  // The template in the editor is always among the options: before the
+  // cluster list loads the selector would otherwise show another one.
+  // Gateways and GatewayClasses are infrastructure: the impersonated editor
+  // role may not write them (deploy/rbac), so only admins of this cluster
+  // are offered their templates.
+  const adminOnly = (id: string) => ADMIN_ONLY_TEMPLATES.has(id)
+  // Opened from the Gateways or GatewayClasses tab by someone who is not an
+  // admin of this cluster: start from the default template instead of one
+  // they cannot apply (only while the text is still the untouched template).
+  const notAdmin = clusterEntry !== undefined && clusterEntry.role !== 'admin'
+  useEffect(() => {
+    if (isNew && notAdmin && adminOnly(templateId) && text === rendered) {
+      const id = templateIdFor(undefined)
+      const next = renderTemplate(id, templateNamespace)
+      setTemplateId(id)
+      setText(next)
+      setRendered(next)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notAdmin, templateId])
+  const templates = templatesFor(
+    (id) =>
+      id === templateId ||
+      ((!adminOnly(id) || clusterEntry?.role === 'admin') && !!clusterStatus?.gatewayAPI && (!clusterStatus.gatewayKinds || clusterStatus.gatewayKinds.includes(id))),
+  ).filter((tpl) => tpl.id === templateId || !adminOnly(tpl.id) || clusterEntry?.role === 'admin')
+
   const toolbar = (
       <div className="flex shrink-0 items-center justify-end gap-1 border-b border-border px-4 py-2">
+        {isNew && editing && (
+          <label className="mr-auto flex items-center gap-2 text-xs text-fg-muted">
+            {t('yaml.template')}
+            <Select value={templateId} onChange={(e) => void pickTemplate(e.target.value)} className="h-8 w-56 text-sm">
+              {templates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.kind}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         {!inline && (
         <Button
           variant="ghost"
@@ -255,7 +319,9 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
       // CodeMirror itself handles scrolling.
 
       bodyClassName="flex flex-col overflow-hidden p-0"
-      className={fullscreen ? 'max-w-none' : undefined}
+      variant="center"
+      size="editor"
+      className={fullscreen ? 'h-full max-w-none' : undefined}
       footer={footer}
     >
       {toolbar}
@@ -263,3 +329,6 @@ export function YamlEditor({ clusterId, kind, namespace, name, defaultNamespace,
     </Modal>
   )
 }
+
+/** Templates of kinds the impersonated editor role cannot write (deploy/rbac: everything else it can). */
+const ADMIN_ONLY_TEMPLATES = new Set(['gateways', 'gatewayclasses'])

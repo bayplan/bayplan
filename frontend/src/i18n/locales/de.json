@@ -921,7 +921,11 @@
       "created": "erstellen",
       "configured": "ändern",
       "pendingCrd": "wartet auf CRD"
-    }
+    },
+    "template": "Vorlage",
+    "templateReplace": "YAML durch die Vorlage ersetzen?",
+    "templateReplaceHint": "Ihre Änderungen im Editor gehen verloren.",
+    "templateReplaceConfirm": "Ersetzen"
   },
   "table": {
     "range": "{{from}}–{{to}} von {{total}}",

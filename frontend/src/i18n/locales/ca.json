@@ -921,7 +921,11 @@
       "created": "crear",
       "configured": "modificar",
       "pendingCrd": "pendent del CRD"
-    }
+    },
+    "template": "Plantilla",
+    "templateReplace": "Voleu substituir el YAML per la plantilla?",
+    "templateReplaceHint": "Es perdran els canvis de l'editor.",
+    "templateReplaceConfirm": "Substitueix"
   },
   "table": {
     "range": "{{from}}–{{to}} de {{total}}",

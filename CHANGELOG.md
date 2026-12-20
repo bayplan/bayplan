@@ -27,6 +27,10 @@ All published versions are listed here. The format follows
 
 ### Changed
 
+- The YAML editor (viewing or editing a resource, and creating a new one) opens as a wide
+  centered window (85% of the height, growing with the screen) instead of a side panel and keeps
+  the fullscreen toggle. A new resource starts from a template for the tab's kind (Deployment,
+  Service, HTTPRoute, Gateway…), with a selector to switch templates.
 - Dependencies: Alpine 3.25.1 in the server and agent images, AWS SDK, go-git 5.19.5,
   `golang.org/x/crypto` 0.62.0 and the frontend packages (Vite 8.4.4, radix-ui 1.9, lucide,
   TanStack Query, React Router, i18next).
