@@ -92,8 +92,14 @@ instalaciones sin conexión a internet, copias de seguridad y actualizaciones:
 
 - **Autenticación**: login local (bcrypt, rate limit, cambio de contraseña forzado en el primer
   acceso) + SSO opcional con cualquier proveedor OIDC (Entra ID, Keycloak, Okta, Google…;
-  Authorization Code + PKCE, configurado desde Ajustes). Sesiones en el servidor revocables,
-  cookie `HttpOnly`, CSRF por double-submit.
+  Authorization Code + PKCE, configurado desde Ajustes) + **login con directorio LDAP** opcional
+  (Active Directory, OpenLDAP, FreeIPA; búsqueda y bind sobre LDAPS o StartTLS, roles a partir
+  de los grupos del directorio, grupos anidados de AD) en el mismo formulario de acceso. Los
+  proveedores de identidad SAML pueden ir detrás de un bróker OIDC como Dex o Keycloak.
+  **Verificación en dos pasos** opcional para quienes entran con contraseña, que un admin puede
+  hacer obligatoria: **passkeys** (huella, cara o llave de seguridad, resistentes al phishing) o
+  apps de autenticación TOTP, con códigos de recuperación de un solo uso. Sesiones en el
+  servidor revocables, cookie `HttpOnly`, CSRF por double-submit.
 - **RBAC por ámbito**: roles `admin`/`editor`/`readonly`, asignables de forma global o por
   clúster concreto (un usuario puede ser admin en staging y readonly en producción). Gestión de
   usuarios y roles desde la propia UI (`/admin/users`): crear, deshabilitar/rehabilitar (baja
@@ -102,9 +108,10 @@ instalaciones sin conexión a internet, copias de seguridad y actualizaciones:
   deshabilitar ni degradar. El detalle de cada usuario muestra sus **permisos efectivos**: qué
   rol tiene realmente en cada clúster y **de dónde le viene** (rol global, asignación de clúster
   o ambas), que es lo que hay que saber para quitárselo.
-- **Mapeo de grupos SSO** desde la UI (`/admin/group-mappings`): traduce la pertenencia a un
-  grupo del proveedor de identidad en un rol de Bayplan. Junto con las asignaciones manuales es
-  la única fuente de permisos de los usuarios SSO, así que la pantalla avisa si el SSO está
+- **Mapeo de grupos** desde la UI (**Usuarios y acceso → Grupos**, `/admin/users/groups`):
+  traduce la pertenencia a un grupo del proveedor de identidad o a un grupo del directorio LDAP
+  (por DN) en un rol de Bayplan. Junto con las asignaciones manuales es la única fuente de
+  permisos de los usuarios de SSO y de directorio, así que la pantalla avisa si el SSO está
   activo y no hay ningún mapeo.
 - **Multiclúster**: cada clúster gestionado tiene su propio `SharedInformerFactory` en el
   backend — las lecturas (pods, deployments, statefulsets, daemonsets, services, nodos,
@@ -175,8 +182,17 @@ instalaciones sin conexión a internet, copias de seguridad y actualizaciones:
   OCIRepositories, HelmRepositories, Kustomizations y HelmReleases con formularios, con las
   credenciales del repositorio guardadas en un Secret, y borrar una Kustomization o un
   HelmRelease conservando lo que desplegó.
-- **Topología** por clúster: Ingress → Service → carga de trabajo → pods → volúmenes, en vivo,
-  con lo que está roto resaltado y toda la cadena de dependencias de cualquier objeto.
+- **Topología** por clúster: Gateway → Ingress o ruta → Service → carga de trabajo → pods →
+  volúmenes, en vivo, con lo que está roto resaltado y toda la cadena de dependencias de
+  cualquier objeto.
+- **Gateway API**: en los clústeres que la sirven, GatewayClasses, Gateways, HTTPRoutes y
+  GRPCRoutes con sus listeners, hosts, reglas y pesos, y por qué no llega el tráfico: una ruta
+  que su Gateway rechazó, un backend que no existe o que está en otro namespace sin
+  ReferenceGrant, un Gateway sin dirección. Todo eso aparece en «necesita atención», dispara
+  notificaciones y está disponible para las herramientas MCP. Las HTTPRoutes se crean y se
+  editan desde un formulario (Gateway y listener, hosts, coincidencias por ruta, método y
+  cabecera, backends con pesos para un canary) que conserva lo que no muestra, como los filtros
+  y los timeouts.
 - **Shell web de kubectl** por clúster (solo admin): kubectl real en el servidor con tu
   identidad, cada comando auditado, sin acceso al sistema del servidor.
 - **Cuotas de namespace**: ResourceQuota + LimitRange (y el namespace si no existe) desde un
@@ -223,10 +239,11 @@ instalaciones sin conexión a internet, copias de seguridad y actualizaciones:
   directo** en `users`/`role_assignments`/`group_role_mappings` (acciones `db.*`). Se consulta
   desde la UI (`/admin/audit`) con filtros combinables, paginación por cursor y exportación a
   CSV.
-- **Perfil y preferencias por usuario** (`/profile`): nombre y correo electrónico, tema
-  claro/oscuro/**del sistema**, idioma, densidad de las tablas, filas por página y página de
-  inicio. Se guardan en la cuenta, no en el navegador, así que acompañan al usuario en
-  cualquier equipo.
+- **Mi cuenta** (`/account`): perfil (foto, nombre y correo electrónico; la foto también puede
+  venir del directorio LDAP o del proveedor OIDC), preferencias (tema claro/oscuro/**del
+  sistema**, idioma, densidad de las tablas, filas por página y página de inicio, guardadas en
+  la cuenta para que acompañen al usuario en cualquier equipo), seguridad (contraseña, passkeys,
+  app de autenticación y códigos de recuperación) y tokens de API.
 - **i18n** y tema claro/oscuro. UI disponible en ocho idiomas: inglés (por defecto), español,
   catalán, alemán, francés, portugués de Brasil, chino simplificado y japonés.
 
@@ -234,7 +251,7 @@ instalaciones sin conexión a internet, copias de seguridad y actualizaciones:
 
 - **Backend**: Go, `net/http` (mux nativo de Go 1.22+), `client-go` (informers,
   `remotecommand` para exec), `pgx` (Postgres), `goose` (migraciones embebidas),
-  `coder/websocket`, `go-oidc`/`x/oauth2` (SSO OIDC), Helm SDK, `go-git`, `remotedialer`
+  `coder/websocket`, `go-oidc`/`x/oauth2` (SSO OIDC), `go-ldap` (login con directorio), Helm SDK, `go-git`, `remotedialer`
   (túnel del agente), `prometheus/client_golang`.
 - **Frontend**: React 19 + TypeScript + Vite, Tailwind CSS v4, TanStack Query,
   react-i18next, `xterm.js` (terminal), `lucide-react` (iconos). Se compila y se embebe dentro
@@ -269,6 +286,7 @@ bayplan/
 │       ├── helm/            # Helm SDK sin kubeconfig en disco
 │       ├── k8s/             # Manager multiclúster: informers, acciones, exec, logs, métricas
 │       ├── kubectl/         # shell web de kubectl (validador + proxy local)
+│       ├── ldap/            # login con directorio LDAP (búsqueda y bind, grupos)
 │       ├── mcp/             # servidor MCP para clientes de IA (cliente de la propia API)
 │       ├── metrics/         # /metrics (Prometheus)
 │       ├── middleware/      # auth, CSRF, rate limit, auditoría de denegaciones
