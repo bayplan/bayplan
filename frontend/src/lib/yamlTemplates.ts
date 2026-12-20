@@ -10,6 +10,8 @@ export interface YamlTemplate {
   kind: string
   /** Cluster-scoped kinds get no metadata.namespace. */
   clusterScoped?: boolean
+  /** A Gateway API type: offered only where the cluster serves it. */
+  gatewayAPI?: boolean
   body: string
 }
 
@@ -179,6 +181,7 @@ __NS__spec:
   {
     id: 'gatewayclasses',
     kind: 'GatewayClass',
+    gatewayAPI: true,
     clusterScoped: true,
     body: `apiVersion: gateway.networking.k8s.io/v1
 kind: GatewayClass
@@ -191,6 +194,7 @@ spec:
   {
     id: 'gateways',
     kind: 'Gateway',
+    gatewayAPI: true,
     body: `apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -209,6 +213,7 @@ __NS__spec:
   {
     id: 'httproutes',
     kind: 'HTTPRoute',
+    gatewayAPI: true,
     body: `apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -231,6 +236,7 @@ __NS__spec:
   {
     id: 'grpcroutes',
     kind: 'GRPCRoute',
+    gatewayAPI: true,
     body: `apiVersion: gateway.networking.k8s.io/v1
 kind: GRPCRoute
 metadata:
@@ -397,6 +403,11 @@ metadata:
 
 export const YAML_TEMPLATES: readonly YamlTemplate[] = TEMPLATES
 
+/** The templates a cluster can take: Gateway API ones only where it serves that type. */
+export function templatesFor(serves: (id: string) => boolean): readonly YamlTemplate[] {
+  return TEMPLATES.filter((tpl) => !tpl.gatewayAPI || serves(tpl.id))
+}
+
 const DEFAULT_TEMPLATE = 'configmaps'
 
 /** The template for a tab's kind, or the ConfigMap one for tabs without their own. */
@@ -407,6 +418,12 @@ export function templateIdFor(kind: string | undefined): string {
 /** Renders a template, with the namespace in view when there is one. */
 export function renderTemplate(id: string, namespace?: string): string {
   const tpl = TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0]
-  const ns = !tpl.clusterScoped && namespace ? `  namespace: ${namespace}\n` : ''
+  // Only a valid namespace name goes into the YAML: the namespace in view
+  // comes from the URL, and anything else (a line break, a "---") would
+  // write a manifest the user did not.
+  const ns = !tpl.clusterScoped && namespace && DNS_LABEL.test(namespace) ? `  namespace: ${namespace}\n` : ''
   return tpl.body.replace('__NS__', ns)
 }
+
+/** A Kubernetes namespace name (RFC 1123 label). */
+const DNS_LABEL = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/
