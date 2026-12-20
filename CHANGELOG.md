@@ -8,12 +8,18 @@ All published versions are listed here. The format follows
 
 ### Upgrading
 
+- Migration `0040` runs on start: users gain the `ldap` source and group mappings gain a
+  `provider` column (existing mappings become `oidc`).
 - Clusters with the Gateway API: reapply `deploy/rbac/serviceaccount.yaml` in direct clusters, and
   the agent manifest once in agent clusters (an older agent rejects the new rules before updating
   itself). Without it the Gateway API tabs answer 503 with the reason; nothing else changes.
 
 ### Added
 
+- LDAP directory login (Active Directory, OpenLDAP, FreeIPA) in the same login form, configured
+  under Settings → Sign-in with presets and "Test connection". Search-then-bind over LDAPS or
+  StartTLS, roles from directory groups through group mappings (by group DN), nested Active
+  Directory groups. Local accounts always take precedence.
 - Gateway API (standard channel, v1): GatewayClasses, Gateways, HTTPRoutes and GRPCRoutes tabs on
   clusters that serve the CRDs, with YAML, tags, delete and backups like any other kind. The
   topology draws Gateway → route → Service, and "needs attention" (and therefore notifications)
@@ -27,6 +33,10 @@ All published versions are listed here. The format follows
 
 ### Changed
 
+- Group mappings have a source (OIDC or LDAP): a group name from one source no longer grants
+  roles to the other.
+- LDAP users can be deleted from Users and roles, which resolves a `username_conflict` after the
+  directory entry is re-created.
 - The YAML editor (viewing or editing a resource, and creating a new one) opens as a wide
   centered window (85% of the height, growing with the screen) instead of a side panel and keeps
   the fullscreen toggle. A new resource starts from a template for the tab's kind (Deployment,

@@ -414,6 +414,54 @@ client empties that bucket for all, and `clientip` logs a one-time warning when 
 X-Forwarded-For from an untrusted address (NOTES.txt says it too). The `AZURE_*` variables are only read to migrate them ONCE into
 settings (`settings.MigrateLegacyEntra`); `/api/auth/entra/*` are aliases of the callback.
 
+### LDAP directory login (`internal/ldap`)
+
+Directory users (Active Directory, OpenLDAP, FreeIPA) sign in through the **same form and the
+same `POST /api/auth/login`** as local users, with the same IP and account limiters. A **local
+account always wins**: `AuthHandler.ldapFor` sends a name to the directory only when LDAP is
+active and no `source='local'` user has it, so the bootstrap admin keeps working while the
+directory is down and a directory entry cannot take over a local name. The flow is
+search-then-bind:
+1. The service account (`bindDN`, password encrypted in `settings.auth.ldap`) searches
+   `userBaseDN` with `userFilter`. `{username}` goes through `EscapeFilter`, so `*)(uid=*` is not
+   LDAP injection. The search must return **exactly one** entry.
+2. A bind as that DN with the typed password. **An empty password is refused before dialing**,
+   because a simple bind with a DN and no password is an anonymous bind that most servers accept.
+3. Groups are read from `memberOf`, or with a search (`groupFilter` with `{dn}`/`{username}`
+   escaped). AD nested groups use `LDAP_MATCHING_RULE_IN_CHAIN`. The group search runs as the
+   service account again, since the user's own rights may not cover it. Group DNs are compared
+   normalized (`ldap.NormalizeDN`: parsed, re-encoded and lowercased), both at login and when a
+   mapping is created.
+
+TLS is required: `ldaps://` or StartTLS, with an optional private CA (PEM) and TLS 1.2 or later
+(domain controllers in service often lack 1.3). Plain `ldap://` only with `allowPlaintext` set on
+purpose. Each operation has a 10 s timeout, and the request context closes the connection
+(`context.AfterFunc`). No connection pool: each login dials, so certificate or server changes
+need nothing to invalidate. `ldap.Manager` reloads on changes to the section, like `oidc.Manager`.
+
+From there the login ends exactly like OIDC, in `completeExternalLogin`
+(`api/externallogin.go`): validate the username, upsert the user keyed by `sso_subject`, check
+the disabled flag, sync roles from `group_role_mappings` and apply the last-admin guard, then
+`HasAnyAssignment`. The subject is `ldap:` plus the `uidAttr` value (`entryUUID`, `objectGUID`
+rendered in AD's GUID form, `ipaUniqueID`), so a renamed user keeps their account and it cannot
+collide with an OIDC subject. Without that attribute the DN stands in. `group_role_mappings`
+carries a `provider` (`oidc` | `ldap`, migration 0040, part of the unique keys): an OIDC group
+called `admins` does not grant anything to an LDAP group with the same name.
+
+Answers:
+- Wrong credentials: 401, the same text as a local login.
+- Refused after a good password (`no_role_mapped`, `account_disabled`, `username_conflict`): 403
+  with the reason code, which the login screen translates like the OIDC `?error=` codes.
+- Directory unreachable: 503 `directory_unavailable`, which does not count against the account
+  limiter because it says nothing about the password.
+
+LDAP users have no Bayplan password and their profile is the directory's. Unlike OIDC users
+they **can be deleted**: a restored or rebuilt directory hands out new `entryUUID`s, the stale row
+holds the name (`username_conflict`), and deleting it lets the next login create the user again.
+"Test connection" binds, finds a test user and lists their group DNs, which are the values to
+paste into group mappings. A stored bind password is only reused against the saved URL and bind
+DN (`sameDirectory`).
+
 ### Connection strategy
 
 (1) The cluster where the server runs is the **local cluster**: when

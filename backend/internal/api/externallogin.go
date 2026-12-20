@@ -1,0 +1,143 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/bayplan/bayplan/internal/audit"
+	"github.com/bayplan/bayplan/internal/auth"
+	"github.com/bayplan/bayplan/internal/rbac"
+)
+
+// externalIdentity is a user vouched for by an identity source other than
+// Bayplan's own passwords: an OIDC provider or an LDAP directory. Both end the
+// same way (completeExternalLogin), so a role, a disabled flag or the
+// last-admin guard can never behave differently depending on how the user
+// signed in.
+type externalIdentity struct {
+	Source   string // users.source and group_role_mappings.provider: "oidc" or "ldap"
+	Subject  string // stable id, unique across sources (LDAP ones carry "ldap:")
+	Username string
+	Name     string
+	Email    string
+	Groups   []string
+}
+
+// externalLoginError is a refused login: Reason is the code the UI maps to a
+// message (/login?error=… for OIDC, the JSON body for LDAP), Msg and Err go
+// to the log.
+type externalLoginError struct {
+	Reason string
+	Msg    string
+	Err    error
+}
+
+// completeExternalLogin materializes the user and their roles. The user row
+// is created first and the role resolved AFTERWARDS: a user may hold a role by
+// group (group_role_mappings) or assigned by hand by an admin
+// (role_assignments), and the latter requires the users row to exist. That
+// way a source that does not emit groups (Google) is still usable: the admin
+// grants the role after the first login attempt. Every refusal is audited
+// here as login.<source>.
+func completeExternalLogin(ctx context.Context, db *pgxpool.Pool, logger *slog.Logger, ip string, id externalIdentity) (int64, *externalLoginError) {
+	action := "login." + id.Source
+
+	// Same rule as a local username: the name is outside input, and it ends
+	// up in the Impersonate-User header, the logs and the audit CSV.
+	if err := auth.ValidateUsername(id.Username); err != nil {
+		audit.Log(ctx, db, logger, audit.Entry{
+			IP: ip, Action: action, Result: audit.ResultFailure,
+			Detail: map[string]any{"subject": id.Subject, "reason": "invalid username"},
+		})
+		return 0, &externalLoginError{Reason: "invalid_username", Msg: "the username from the identity source is empty, too long or has control characters"}
+	}
+
+	userID, disabled, err := upsertExternalUser(ctx, db, id)
+	if err != nil {
+		if errors.Is(err, errUsernameConflict) {
+			audit.Log(ctx, db, logger, audit.Entry{
+				IP: ip, Action: action, Result: audit.ResultFailure,
+				Detail: map[string]any{"subject": id.Subject, "username": id.Username},
+			})
+			return 0, &externalLoginError{Reason: "username_conflict", Msg: "the username is already taken by another user (local, or from another source or subject)", Err: err}
+		}
+		return 0, &externalLoginError{Reason: "sso_failed", Msg: "failed creating/updating user", Err: err}
+	}
+	if disabled {
+		audit.Log(ctx, db, logger, audit.Entry{
+			UserID: &userID, IP: ip, Action: action, Result: audit.ResultDenied,
+			Detail: map[string]any{"reason": "account disabled"},
+		})
+		return 0, &externalLoginError{Reason: "account_disabled", Msg: "user disabled"}
+	}
+
+	// The user's 'sso' assignments are replaced with what their groups map to
+	// TODAY, also when that is nothing: leaving the group has to take the role
+	// away. Manual assignments are not touched (rbac.SyncSSORoleAssignments).
+	grants, err := rbac.GrantsFromGroups(ctx, db, id.Source, id.Groups)
+	if err != nil {
+		return 0, &externalLoginError{Reason: "sso_failed", Msg: "failed querying group_role_mappings", Err: err}
+	}
+	keptLastAdmin, err := rbac.SyncSSORoleAssignments(ctx, db, userID, grants)
+	if err != nil {
+		return 0, &externalLoginError{Reason: "sso_failed", Msg: "failed syncing resolved roles", Err: err}
+	}
+	if keptLastAdmin {
+		// The login goes ahead with the admin role their groups no longer
+		// give, because they are the last global admin: it has to be left in
+		// the audit log.
+		audit.Log(ctx, db, logger, audit.Entry{
+			UserID: &userID, IP: ip, Action: "rbac.sync", Result: audit.ResultDenied,
+			Detail: map[string]any{"reason": "last_admin", "appliedRole": string(rbac.RoleAdmin), "grants": len(grants)},
+		})
+	}
+	// With no mapped group the login is still fine if an admin granted a
+	// role by hand, or a cluster-scoped mapping exists.
+	hasAny, err := rbac.HasAnyAssignment(ctx, db, userID)
+	if err != nil {
+		return 0, &externalLoginError{Reason: "sso_failed", Msg: "failed querying assignments", Err: err}
+	}
+	if !hasAny {
+		audit.Log(ctx, db, logger, audit.Entry{
+			UserID: &userID, IP: ip, Action: action, Result: audit.ResultDenied,
+			Detail: map[string]any{"subject": id.Subject, "reason": "no mapped group and no assigned role"},
+		})
+		return 0, &externalLoginError{Reason: "no_role_mapped", Msg: "none of the user's groups maps to a role and there is no manual assignment"}
+	}
+	return userID, nil
+}
+
+var errUsernameConflict = errors.New("username already in use by another user")
+
+// upsertExternalUser creates the user on their first login or updates them on
+// later ones, indexed by sso_subject (never by email or username, which can
+// change). Returns errUsernameConflict if the username collides with an
+// existing user of another origin (e.g. a local one with the same name). Name
+// and email are refreshed on EVERY login: the identity source is the source
+// of truth for these users (which is why PATCH /api/auth/profile rejects
+// them). They are stored as NULL when the source does not carry them.
+func upsertExternalUser(ctx context.Context, pool *pgxpool.Pool, id externalIdentity) (userID int64, disabled bool, err error) {
+	err = pool.QueryRow(ctx,
+		`INSERT INTO users (username, source, sso_subject, display_name, email)
+		 VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''))
+		 ON CONFLICT (sso_subject) DO UPDATE SET
+		     updated_at = now(),
+		     display_name = NULLIF($4, ''),
+		     email = NULLIF($5, '')
+		 RETURNING id, disabled`,
+		id.Username, id.Source, id.Subject, id.Name, id.Email,
+	).Scan(&userID, &disabled)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
+			return 0, false, fmt.Errorf("%w: %s", errUsernameConflict, id.Username)
+		}
+		return 0, false, fmt.Errorf("%s: user upsert failed: %w", id.Source, err)
+	}
+	return userID, disabled, nil
+}

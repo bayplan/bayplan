@@ -32,6 +32,7 @@ type Deps struct {
 	Keyring        *crypto.Keyring
 	K8sManager     *k8s.Manager
 	OIDC           *OIDCHandler    // SSO login; its routes respond 404 while SSO is disabled
+	LDAP           *LDAPHandler    // LDAP directory login settings; nil disables LDAP
 	LogsHandler    *ws.LogsHandler // built in main.go so that metrics.New can read its active streams counter
 	ExecHandler    *ws.ExecHandler // same, for the active terminal sessions gauge
 	Metrics        *metrics.Metrics
@@ -153,6 +154,9 @@ func NewRouter(d Deps) http.Handler {
 	authHandler := &AuthHandler{
 		DB: d.DB, Sessions: d.Sessions, Logger: d.Logger, LoginLimiter: d.LoginLimiter, AccountLimiter: d.AccountLimiter, Keyring: d.Keyring,
 		SSO: d.OIDC.Manager, Metrics: d.Metrics,
+	}
+	if d.LDAP != nil {
+		authHandler.LDAP = d.LDAP.Manager
 	}
 
 	mux.HandleFunc("POST /api/auth/login", authHandler.Login)
@@ -489,6 +493,10 @@ func NewRouter(d Deps) http.Handler {
 
 	// --- Instance configuration (global admin only) ---
 	settingsHandler := &SettingsHandler{DB: d.DB, Logger: d.Logger, Store: d.Settings, OIDC: d.OIDC, TLSMode: d.TLSMode, AgentCA: d.AgentCA}
+	if d.LDAP != nil {
+		settingsHandler.LDAP = d.LDAP
+		mux.Handle("POST /api/settings/ldap/test", requireAdminMutation(d.LDAP.TestSettings))
+	}
 	mux.Handle("GET /api/settings", requireAdmin(settingsHandler.Get))
 	// --- AI "Explain" (internal/ai) ---
 	// Explain is a POST that spends money and sends data out: CSRF and denial

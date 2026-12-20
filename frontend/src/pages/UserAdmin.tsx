@@ -265,7 +265,7 @@ export function UserAdmin() {
                     {u.disabled ? t('userAdmin.enable') : t('userAdmin.disable')}
                   </MenuItem>
                 )}
-                {!esUnoMismo && u.source === 'local' && (
+                {!esUnoMismo && u.source !== 'oidc' && (
                   <MenuItem
                     danger
                     disabled={deleteMutation.isPending}

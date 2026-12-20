@@ -16,7 +16,10 @@
     "errorNoRole": "El teu compte no té cap rol assignat. Contacta amb un administrador.",
     "errorDisabled": "El teu compte està deshabilitat. Contacta amb un administrador.",
     "errorUsernameConflict": "Ja existeix un usuari amb aquest nom (local o d'un altre compte SSO). Contacta amb un administrador.",
-    "errorInvalidUsername": "El proveïdor d'identitat ha enviat un nom d'usuari no vàlid (buit, massa llarg o amb caràcters de control). Contacta amb un administrador."
+    "errorInvalidUsername": "El proveïdor d'identitat ha enviat un nom d'usuari no vàlid (buit, massa llarg o amb caràcters de control). Contacta amb un administrador.",
+    "ldapHint": "Usuari local o de {{directory}}",
+    "ldapDefaultName": "directori",
+    "errorDirectory": "El directori d'usuaris no respon. Torneu-ho a provar d'aquí a uns minuts o contacteu amb un administrador."
   },
   "setup": {
     "title": "Configuració inicial",
@@ -678,7 +681,7 @@
   "groupMappings": {
     "navTitle": "Grups SSO",
     "title": "Mapatge de grups SSO",
-    "subtitle": "Tradueix la pertinença a un grup del proveïdor d'identitat (OIDC) en un rol de l'aplicació. És l'única font de permisos per a l'inici de sessió amb SSO.",
+    "subtitle": "Tradueix la pertinença a un grup del proveïdor d'identitat (OIDC) o del directori LDAP en un rol de l'aplicació. És l'única font de permisos per a l'accés amb SSO i amb directori.",
     "noMappingsWarning": "L'SSO està configurat però no hi ha cap mapatge: tots els inicis de sessió amb SSO d'usuaris sense una assignació de rol manual fallaran amb «no_role_mapped», encara que el proveïdor d'identitat n'accepti les credencials.",
     "empty": "No hi ha cap mapatge de grups",
     "addTitle": "Afegir mapatge",
@@ -690,7 +693,12 @@
     "confirmDelete": "Vols esborrar el mapatge del grup {{group}} amb el rol \"{{role}}\"? Els usuaris que només depenguin d'aquest mapatge perdran l'accés en el pròxim inici de sessió.",
     "createError": "No s'ha pogut crear el mapatge",
     "deleteError": "No s'ha pogut esborrar el mapatge",
-    "orphanCluster": "Clúster inexistent ({{ref}})"
+    "orphanCluster": "Clúster inexistent ({{ref}})",
+    "provider": "Origen",
+    "providerOidc": "Proveïdor OIDC",
+    "providerLdap": "Directori LDAP",
+    "ldapGroupDN": "DN del grup",
+    "ldapGroupDNHint": "El nom distingit complet del grup del directori, p. ex. cn=ops,ou=groups,dc=example,dc=com. Majúscules i espais no importen. «Prova la connexió» a Configuració mostra els grups d'un usuari."
   },
   "settings": {
     "title": "Configuració",
@@ -776,7 +784,7 @@
     "nav": {
       "general": "General",
       "agents": "Agents",
-      "auth": "Inici de sessió únic",
+      "auth": "Inici de sessió",
       "smtp": "Correu (SMTP)",
       "ai": "IA",
       "costs": "Costos",
@@ -816,6 +824,47 @@
         "admins": "Un administrador pot forçar un canvi en qualsevol objecte de Flux després de confirmar-ho; queda auditat i Flux el reverteix a la següent reconciliació.",
         "nobody": "Ningú força canvis sobre el que aplica Flux, ni tan sols un administrador: es canvia a Git, o se suspèn abans l'objecte Flux des de la vista Flux. No cobreix el shell de kubectl."
       }
+    },
+    "ldap": {
+      "title": "Accés amb directori (LDAP)",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Els usuaris del directori entren amb el mateix formulari que els locals; els rols surten dels seus grups a «Grups SSO». Els comptes locals sempre tenen prioritat.",
+      "enabled": "Activa l'accés amb aquest directori",
+      "enabledHint": "En desar es comprova que el directori respon i que el compte de servei es pot autenticar.",
+      "displayName": "Nom",
+      "displayNameHint": "Es mostra a la pantalla d'accés.",
+      "url": "URL del servidor",
+      "startTLS": "Utilitza StartTLS (URL ldap://)",
+      "bindDN": "DN del compte de servei",
+      "bindDNHint": "Compte de només lectura per cercar usuaris i els seus grups. Buit = cerca anònima.",
+      "bindPassword": "Contrasenya del compte de servei",
+      "userBaseDN": "DN base d'usuaris",
+      "userFilter": "Filtre d'usuaris",
+      "userFilterHint": "{username} se substitueix, escapat, pel que escriu l'usuari.",
+      "advanced": "Atributs, grups i TLS",
+      "usernameAttr": "Atribut del nom d'usuari",
+      "uidAttr": "Atribut d'identificador únic",
+      "uidAttrHint": "No ha de canviar en reanomenar l'usuari: objectGUID a AD, entryUUID a OpenLDAP, ipaUniqueID a FreeIPA.",
+      "displayNameAttr": "Atribut del nom visible",
+      "emailAttr": "Atribut del correu",
+      "groupMode": "Com es llegeixen els grups",
+      "groupModeMemberOf": "Atribut memberOf de l'usuari",
+      "groupModeSearch": "Cerca grups amb un filtre",
+      "groupBaseDN": "DN base de grups",
+      "groupBaseDNHint": "On cercar els grups. Buit = el DN base d'usuaris.",
+      "groupFilter": "Filtre de grups",
+      "groupFilterHint": "{dn} és el DN de l'usuari i {username} el seu nom, tots dos escapats. P. ex. (member={dn}) o (memberUid={username}).",
+      "nestedGroups": "Inclou grups niats (Active Directory)",
+      "nestedGroupsHint": "Grups als quals l'usuari pertany a través d'altres grups. Utilitza el DN base de grups.",
+      "caCert": "Certificat de la CA (PEM)",
+      "caCertHint": "Només si el certificat del directori el signa una CA privada.",
+      "insecure": "No verifiquis el certificat del servidor (només laboratori)",
+      "allowPlaintext": "Permet ldap:// sense StartTLS",
+      "allowPlaintextHint": "Aleshores les contrasenyes viatgen en clar. Només per a un laboratori o un directori a la mateixa màquina.",
+      "insecureWarning": "Amb aquesta opció no es protegeixen les contrasenyes o la identitat del servidor. No la feu servir en producció.",
+      "testUser": "Usuari de prova (opcional)",
+      "testUserHint": "«Prova la connexió» cerca aquest usuari i mostra els seus grups, sense la seva contrasenya.",
+      "validating": "S'està comprovant el directori…",
+      "inactive": "L'accés amb directori està activat però no funciona: {{error}}"
     }
   },
   "audit": {
@@ -1633,7 +1682,8 @@
     "shortcutPalette": "Cerca (clústers, recursos, pàgines)",
     "shortcutNavigate": "Moure's i obrir a la cerca",
     "shortcutClose": "Tanca un diàleg o menú",
-    "shortcutTags": "A la cerca, cercar per etiqueta (p. ex. #env=prod)"
+    "shortcutTags": "A la cerca, cercar per etiqueta (p. ex. #env=prod)",
+    "sourceLdap": "Compte del directori (LDAP)"
   },
   "tags": {
     "title": "Etiquetes",

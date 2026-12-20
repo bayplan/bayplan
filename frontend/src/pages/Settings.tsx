@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as settingsApi from '../api/settings'
 import { Alert, Button, Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from '../components/ui'
 import { OIDCSettingsCard } from '../components/settings/OIDCSettingsCard'
+import { LDAPSettingsCard } from '../components/settings/LDAPSettingsCard'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
 import { GitOpsSettingsCard } from '../components/settings/GitOpsSettingsCard'
 import { apiErrorText } from '../lib/errors'
@@ -36,7 +37,7 @@ export function Settings() {
         { id: 'general', configured: data.server.publicURL.trim() !== '' },
         // Works with the defaults (same-version image, system CAs).
         { id: 'agents', configured: true },
-        ...(data.oidc ? [{ id: 'auth' as const, configured: data.oidc.enabled }] : []),
+        ...(data.oidc || data.ldap ? [{ id: 'auth' as const, configured: !!data.oidc?.enabled || !!data.ldap?.enabled }] : []),
         { id: 'smtp', configured: data.smtp.host.trim() !== '' },
         { id: 'ai', configured: data.ai.enabled && data.ai.model !== '' },
         // Works with the defaults (no team or platform namespaces: everything Flux applies is "Flux").
@@ -100,15 +101,28 @@ export function Settings() {
             {active === 'agents' && (
               <AgentsCard initial={data.server} serverVersion={data.serverVersion} defaultAgentImage={data.defaultAgentImage} agentCAAuto={data.agentCAAuto} onSaved={onSaved} />
             )}
-            {active === 'auth' && data.oidc && (
-              <OIDCSettingsCard
-                initial={data.oidc}
-                publicURL={data.server.publicURL}
-                onSaved={() => {
-                  onSaved()
-                  void queryClient.invalidateQueries({ queryKey: ['auth-status'] })
-                }}
-              />
+            {active === 'auth' && (
+              <div className="space-y-4">
+                {data.oidc && (
+                  <OIDCSettingsCard
+                    initial={data.oidc}
+                    publicURL={data.server.publicURL}
+                    onSaved={() => {
+                      onSaved()
+                      void queryClient.invalidateQueries({ queryKey: ['auth-status'] })
+                    }}
+                  />
+                )}
+                {data.ldap && (
+                  <LDAPSettingsCard
+                    initial={data.ldap}
+                    onSaved={() => {
+                      onSaved()
+                      void queryClient.invalidateQueries({ queryKey: ['auth-status'] })
+                    }}
+                  />
+                )}
+              </div>
             )}
             {active === 'smtp' && <SMTPCard initial={data.smtp} onSaved={onSaved} />}
             {active === 'ai' && <AISettingsCard initial={data.ai} onSaved={onSaved} />}

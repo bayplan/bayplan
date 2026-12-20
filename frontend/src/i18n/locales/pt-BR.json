@@ -16,7 +16,10 @@
     "errorNoRole": "Sua conta não tem nenhum papel atribuído. Entre em contato com um administrador.",
     "errorDisabled": "Sua conta está desativada. Entre em contato com um administrador.",
     "errorUsernameConflict": "Já existe um usuário com esse nome (local ou de outra conta SSO). Entre em contato com um administrador.",
-    "errorInvalidUsername": "O provedor de identidade enviou um nome de usuário inválido (vazio, longo demais ou com caracteres de controle). Entre em contato com um administrador."
+    "errorInvalidUsername": "O provedor de identidade enviou um nome de usuário inválido (vazio, longo demais ou com caracteres de controle). Entre em contato com um administrador.",
+    "ldapHint": "Usuário local ou do {{directory}}",
+    "ldapDefaultName": "diretório",
+    "errorDirectory": "O diretório de usuários não está respondendo. Tente novamente em alguns minutos ou fale com um administrador."
   },
   "setup": {
     "title": "Configuração inicial",
@@ -678,7 +681,7 @@
   "groupMappings": {
     "navTitle": "Grupos SSO",
     "title": "Mapeamento de grupos SSO",
-    "subtitle": "Traduz a participação em um grupo do provedor de identidade (OIDC) em um papel da aplicação. É a única fonte de permissões para o login via SSO.",
+    "subtitle": "Traduz a participação em um grupo do provedor de identidade (OIDC) ou do diretório LDAP em uma função da aplicação. É a única fonte de permissões para o acesso com SSO e com diretório.",
     "noMappingsWarning": "O SSO está configurado, mas não há mapeamentos: todo login via SSO de um usuário sem atribuição manual de papel vai falhar com \"no_role_mapped\", mesmo que o provedor de identidade aceite as credenciais.",
     "empty": "Não há mapeamentos de grupos",
     "addTitle": "Adicionar mapeamento",
@@ -690,7 +693,12 @@
     "confirmDelete": "Excluir o mapeamento do grupo {{group}} com o papel \"{{role}}\"? Os usuários que dependem só dele perderão o acesso no próximo login.",
     "createError": "Não foi possível criar o mapeamento",
     "deleteError": "Não foi possível excluir o mapeamento",
-    "orphanCluster": "Cluster inexistente ({{ref}})"
+    "orphanCluster": "Cluster inexistente ({{ref}})",
+    "provider": "Origem",
+    "providerOidc": "Provedor OIDC",
+    "providerLdap": "Diretório LDAP",
+    "ldapGroupDN": "DN do grupo",
+    "ldapGroupDNHint": "O nome distinto completo do grupo do diretório, ex.: cn=ops,ou=groups,dc=example,dc=com. Maiúsculas e espaços não importam. \"Testar conexão\" em Configurações lista os grupos de um usuário."
   },
   "settings": {
     "title": "Configurações",
@@ -776,7 +784,7 @@
     "nav": {
       "general": "Geral",
       "agents": "Agentes",
-      "auth": "Login único",
+      "auth": "Acesso",
       "smtp": "E-mail (SMTP)",
       "ai": "IA",
       "costs": "Custos",
@@ -816,6 +824,47 @@
         "admins": "Um administrador pode forçar uma alteração em qualquer objeto do Flux após confirmar; fica auditada e o Flux a reverte na próxima reconciliação.",
         "nobody": "Ninguém força alterações no que o Flux aplica, nem mesmo um administrador: altere no Git, ou suspenda antes o objeto Flux na visão Flux. O shell do kubectl não é coberto."
       }
+    },
+    "ldap": {
+      "title": "Acesso com diretório (LDAP)",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Usuários do diretório entram com o mesmo formulário dos locais; as funções vêm dos grupos em \"Grupos SSO\". Contas locais sempre têm prioridade.",
+      "enabled": "Ativar o acesso com este diretório",
+      "enabledHint": "Ao salvar, verifica-se que o diretório responde e que a conta de serviço consegue se autenticar.",
+      "displayName": "Nome",
+      "displayNameHint": "Exibido na tela de acesso.",
+      "url": "URL do servidor",
+      "startTLS": "Usar StartTLS (URLs ldap://)",
+      "bindDN": "DN da conta de serviço",
+      "bindDNHint": "Conta somente leitura para buscar usuários e seus grupos. Vazio = busca anônima.",
+      "bindPassword": "Senha da conta de serviço",
+      "userBaseDN": "DN base de usuários",
+      "userFilter": "Filtro de usuários",
+      "userFilterHint": "{username} é substituído, com escape, pelo que o usuário digita.",
+      "advanced": "Atributos, grupos e TLS",
+      "usernameAttr": "Atributo do nome de usuário",
+      "uidAttr": "Atributo de identificador único",
+      "uidAttrHint": "Não deve mudar quando o usuário é renomeado: objectGUID no AD, entryUUID no OpenLDAP, ipaUniqueID no FreeIPA.",
+      "displayNameAttr": "Atributo do nome de exibição",
+      "emailAttr": "Atributo do e-mail",
+      "groupMode": "Como ler os grupos",
+      "groupModeMemberOf": "Atributo memberOf do usuário",
+      "groupModeSearch": "Buscar grupos com um filtro",
+      "groupBaseDN": "DN base de grupos",
+      "groupBaseDNHint": "Onde buscar os grupos. Vazio = o DN base de usuários.",
+      "groupFilter": "Filtro de grupos",
+      "groupFilterHint": "{dn} é o DN do usuário e {username} o nome dele, ambos com escape. Ex.: (member={dn}) ou (memberUid={username}).",
+      "nestedGroups": "Incluir grupos aninhados (Active Directory)",
+      "nestedGroupsHint": "Grupos dos quais o usuário faz parte por meio de outros grupos. Usa o DN base de grupos.",
+      "caCert": "Certificado da CA (PEM)",
+      "caCertHint": "Apenas se o certificado do diretório for assinado por uma CA privada.",
+      "insecure": "Não verificar o certificado do servidor (só laboratório)",
+      "allowPlaintext": "Permitir ldap:// sem StartTLS",
+      "allowPlaintextHint": "As senhas trafegam então em texto claro. Só para um laboratório ou um diretório na mesma máquina.",
+      "insecureWarning": "Com esta opção, as senhas ou a identidade do servidor não ficam protegidas. Não use em produção.",
+      "testUser": "Usuário de teste (opcional)",
+      "testUserHint": "\"Testar conexão\" busca este usuário e lista os grupos dele, sem a senha.",
+      "validating": "Verificando o diretório…",
+      "inactive": "O acesso com diretório está ativado, mas não funciona: {{error}}"
     }
   },
   "audit": {
@@ -1633,7 +1682,8 @@
     "shortcutPalette": "Buscar (clusters, recursos, páginas)",
     "shortcutNavigate": "Mover-se e abrir na busca",
     "shortcutClose": "Fechar um diálogo ou menu",
-    "shortcutTags": "Na busca, buscar por tag (ex.: #env=prod)"
+    "shortcutTags": "Na busca, buscar por tag (ex.: #env=prod)",
+    "sourceLdap": "Conta do diretório (LDAP)"
   },
   "tags": {
     "title": "Tags",

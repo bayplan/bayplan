@@ -16,7 +16,10 @@
     "errorNoRole": "Tu cuenta no tiene ningún rol asignado. Contacta con un administrador.",
     "errorDisabled": "Tu cuenta está deshabilitada. Contacta con un administrador.",
     "errorUsernameConflict": "Ya existe un usuario con ese nombre (local o de otra cuenta SSO). Contacta con un administrador.",
-    "errorInvalidUsername": "El proveedor de identidad ha enviado un nombre de usuario no válido (vacío, demasiado largo o con caracteres de control). Contacta con un administrador."
+    "errorInvalidUsername": "El proveedor de identidad ha enviado un nombre de usuario no válido (vacío, demasiado largo o con caracteres de control). Contacta con un administrador.",
+    "ldapHint": "Usuario local o de {{directory}}",
+    "ldapDefaultName": "directorio",
+    "errorDirectory": "El directorio de usuarios no responde. Inténtalo de nuevo en unos minutos o contacta con un administrador."
   },
   "setup": {
     "title": "Configuración inicial",
@@ -678,7 +681,7 @@
   "groupMappings": {
     "navTitle": "Grupos SSO",
     "title": "Mapeo de grupos SSO",
-    "subtitle": "Traduce la pertenencia a un grupo del proveedor de identidad (OIDC) en un rol de la aplicación. Es la única fuente de permisos para el inicio de sesión con SSO.",
+    "subtitle": "Traduce la pertenencia a un grupo del proveedor de identidad (OIDC) o del directorio LDAP en un rol de la aplicación. Es la única fuente de permisos para el acceso con SSO y con directorio.",
     "noMappingsWarning": "El SSO está configurado pero no hay ningún mapeo: todo inicio de sesión con SSO de un usuario sin una asignación de rol manual fallará con «no_role_mapped», aunque el proveedor de identidad acepte sus credenciales.",
     "empty": "No hay ningún mapeo de grupos",
     "addTitle": "Añadir mapeo",
@@ -690,7 +693,12 @@
     "confirmDelete": "¿Borrar el mapeo del grupo {{group}} con rol \"{{role}}\"? Los usuarios que dependan solo de él perderán el acceso en su próximo inicio de sesión.",
     "createError": "No se pudo crear el mapeo",
     "deleteError": "No se pudo borrar el mapeo",
-    "orphanCluster": "Clúster inexistente ({{ref}})"
+    "orphanCluster": "Clúster inexistente ({{ref}})",
+    "provider": "Origen",
+    "providerOidc": "Proveedor OIDC",
+    "providerLdap": "Directorio LDAP",
+    "ldapGroupDN": "DN del grupo",
+    "ldapGroupDNHint": "El nombre distinguido completo del grupo del directorio, p. ej. cn=ops,ou=groups,dc=example,dc=com. Mayúsculas y espacios dan igual. «Probar conexión» en Ajustes muestra los grupos de un usuario."
   },
   "settings": {
     "title": "Ajustes",
@@ -776,7 +784,7 @@
     "nav": {
       "general": "General",
       "agents": "Agentes",
-      "auth": "Inicio de sesión único",
+      "auth": "Inicio de sesión",
       "smtp": "Correo (SMTP)",
       "ai": "IA",
       "costs": "Costes",
@@ -816,6 +824,47 @@
         "admins": "Un administrador puede forzar un cambio en cualquier objeto de Flux tras confirmarlo; queda auditado y Flux lo revierte en la siguiente reconciliación.",
         "nobody": "Nadie fuerza cambios sobre lo que aplica Flux, ni siquiera un administrador: se cambia en Git, o se suspende antes el objeto Flux desde la vista Flux. No cubre el shell de kubectl."
       }
+    },
+    "ldap": {
+      "title": "Acceso con directorio (LDAP)",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Los usuarios del directorio entran con el mismo formulario que los locales; los roles salen de sus grupos en «Grupos SSO». Las cuentas locales siempre tienen prioridad.",
+      "enabled": "Activar el acceso con este directorio",
+      "enabledHint": "Al guardar se comprueba que el directorio responde y que la cuenta de servicio puede autenticarse.",
+      "displayName": "Nombre",
+      "displayNameHint": "Se muestra en la pantalla de acceso.",
+      "url": "URL del servidor",
+      "startTLS": "Usar StartTLS (URL ldap://)",
+      "bindDN": "DN de la cuenta de servicio",
+      "bindDNHint": "Cuenta de solo lectura para buscar usuarios y sus grupos. Vacío = búsqueda anónima.",
+      "bindPassword": "Contraseña de la cuenta de servicio",
+      "userBaseDN": "DN base de usuarios",
+      "userFilter": "Filtro de usuarios",
+      "userFilterHint": "{username} se sustituye, escapado, por lo que escribe el usuario.",
+      "advanced": "Atributos, grupos y TLS",
+      "usernameAttr": "Atributo del nombre de usuario",
+      "uidAttr": "Atributo de identificador único",
+      "uidAttrHint": "No debe cambiar al renombrar al usuario: objectGUID en AD, entryUUID en OpenLDAP, ipaUniqueID en FreeIPA.",
+      "displayNameAttr": "Atributo del nombre visible",
+      "emailAttr": "Atributo del correo",
+      "groupMode": "Cómo leer los grupos",
+      "groupModeMemberOf": "Atributo memberOf del usuario",
+      "groupModeSearch": "Buscar grupos con un filtro",
+      "groupBaseDN": "DN base de grupos",
+      "groupBaseDNHint": "Dónde buscar los grupos. Vacío = el DN base de usuarios.",
+      "groupFilter": "Filtro de grupos",
+      "groupFilterHint": "{dn} es el DN del usuario y {username} su nombre, ambos escapados. P. ej. (member={dn}) o (memberUid={username}).",
+      "nestedGroups": "Incluir grupos anidados (Active Directory)",
+      "nestedGroupsHint": "Grupos a los que el usuario pertenece a través de otros grupos. Usa el DN base de grupos.",
+      "caCert": "Certificado de la CA (PEM)",
+      "caCertHint": "Solo si el certificado del directorio lo firma una CA privada.",
+      "insecure": "No verificar el certificado del servidor (solo laboratorio)",
+      "allowPlaintext": "Permitir ldap:// sin StartTLS",
+      "allowPlaintextHint": "Las contraseñas viajan entonces en claro. Solo para un laboratorio o un directorio en la misma máquina.",
+      "insecureWarning": "Con esta opción no se protegen las contraseñas o la identidad del servidor. No la uses en producción.",
+      "testUser": "Usuario de prueba (opcional)",
+      "testUserHint": "«Probar conexión» busca este usuario y muestra sus grupos, sin su contraseña.",
+      "validating": "Comprobando el directorio…",
+      "inactive": "El acceso con directorio está activado pero no funciona: {{error}}"
     }
   },
   "audit": {
@@ -1633,7 +1682,8 @@
     "shortcutPalette": "Buscar (clústeres, recursos, páginas)",
     "shortcutNavigate": "Moverse y abrir en la búsqueda",
     "shortcutClose": "Cerrar un diálogo o menú",
-    "shortcutTags": "En la búsqueda, buscar por etiqueta (p. ej. #env=prod)"
+    "shortcutTags": "En la búsqueda, buscar por etiqueta (p. ej. #env=prod)",
+    "sourceLdap": "Cuenta del directorio (LDAP)"
   },
   "tags": {
     "title": "Etiquetas",

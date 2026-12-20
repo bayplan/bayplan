@@ -16,7 +16,10 @@
     "errorNoRole": "Votre compte n'a aucun rôle attribué. Contactez un administrateur.",
     "errorDisabled": "Votre compte est désactivé. Contactez un administrateur.",
     "errorUsernameConflict": "Un utilisateur portant ce nom existe déjà (local ou issu d'un autre compte SSO). Contactez un administrateur.",
-    "errorInvalidUsername": "Le fournisseur d'identité a envoyé un nom d'utilisateur non valide (vide, trop long ou avec des caractères de contrôle). Contactez un administrateur."
+    "errorInvalidUsername": "Le fournisseur d'identité a envoyé un nom d'utilisateur non valide (vide, trop long ou avec des caractères de contrôle). Contactez un administrateur.",
+    "ldapHint": "Identifiant local ou {{directory}}",
+    "ldapDefaultName": "de l'annuaire",
+    "errorDirectory": "L'annuaire des utilisateurs ne répond pas. Réessayez dans quelques minutes ou contactez un administrateur."
   },
   "setup": {
     "title": "Configuration initiale",
@@ -678,7 +681,7 @@
   "groupMappings": {
     "navTitle": "Groupes SSO",
     "title": "Correspondance des groupes SSO",
-    "subtitle": "Traduit l'appartenance à un groupe du fournisseur d'identité (OIDC) en rôle applicatif. C'est la seule source de permissions pour la connexion SSO.",
+    "subtitle": "Traduit l'appartenance à un groupe du fournisseur d'identité (OIDC) ou de l'annuaire LDAP en un rôle de l'application. C'est la seule source de permissions pour la connexion SSO et annuaire.",
     "noMappingsWarning": "Le SSO est configuré mais il n'y a aucune correspondance : toute connexion SSO d'un utilisateur sans attribution de rôle manuelle échouera avec « no_role_mapped », même si le fournisseur d'identité accepte ses identifiants.",
     "empty": "Il n'y a aucune correspondance de groupe",
     "addTitle": "Ajouter une correspondance",
@@ -690,7 +693,12 @@
     "confirmDelete": "Supprimer la correspondance du groupe {{group}} avec le rôle « {{role}} » ? Les utilisateurs qui ne dépendent que d'elle perdront l'accès à leur prochaine connexion.",
     "createError": "La correspondance n'a pas pu être créée",
     "deleteError": "La correspondance n'a pas pu être supprimée",
-    "orphanCluster": "Cluster inexistant ({{ref}})"
+    "orphanCluster": "Cluster inexistant ({{ref}})",
+    "provider": "Source",
+    "providerOidc": "Fournisseur OIDC",
+    "providerLdap": "Annuaire LDAP",
+    "ldapGroupDN": "DN du groupe",
+    "ldapGroupDNHint": "Le nom distinctif complet du groupe de l'annuaire, p. ex. cn=ops,ou=groups,dc=example,dc=com. La casse et les espaces n'ont pas d'importance. « Tester la connexion » dans Paramètres liste les groupes d'un utilisateur."
   },
   "settings": {
     "title": "Paramètres",
@@ -776,7 +784,7 @@
     "nav": {
       "general": "Général",
       "agents": "Agents",
-      "auth": "Authentification unique",
+      "auth": "Connexion",
       "smtp": "E-mail (SMTP)",
       "ai": "IA",
       "costs": "Coûts",
@@ -816,6 +824,47 @@
         "admins": "Un administrateur peut forcer une modification sur n'importe quel objet Flux après confirmation ; elle est auditée et Flux la rétablit à la réconciliation suivante.",
         "nobody": "Personne ne force de modifications sur ce que Flux applique, même pas un administrateur : on modifie dans Git, ou on suspend d'abord l'objet Flux depuis la vue Flux. Le shell kubectl n'est pas couvert."
       }
+    },
+    "ldap": {
+      "title": "Connexion par annuaire (LDAP)",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Les utilisateurs de l'annuaire se connectent avec le même formulaire que les locaux ; leurs rôles viennent de leurs groupes dans « Groupes SSO ». Les comptes locaux sont toujours prioritaires.",
+      "enabled": "Activer la connexion avec cet annuaire",
+      "enabledHint": "L'enregistrement vérifie que l'annuaire répond et que le compte de service peut s'authentifier.",
+      "displayName": "Nom",
+      "displayNameHint": "Affiché sur l'écran de connexion.",
+      "url": "URL du serveur",
+      "startTLS": "Utiliser StartTLS (URL ldap://)",
+      "bindDN": "DN du compte de service",
+      "bindDNHint": "Compte en lecture seule pour trouver les utilisateurs et leurs groupes. Vide = recherche anonyme.",
+      "bindPassword": "Mot de passe du compte de service",
+      "userBaseDN": "DN de base des utilisateurs",
+      "userFilter": "Filtre des utilisateurs",
+      "userFilterHint": "{username} est remplacé, échappé, par ce que saisit l'utilisateur.",
+      "advanced": "Attributs, groupes et TLS",
+      "usernameAttr": "Attribut du nom d'utilisateur",
+      "uidAttr": "Attribut d'identifiant unique",
+      "uidAttrHint": "Ne doit pas changer quand l'utilisateur est renommé : objectGUID dans AD, entryUUID dans OpenLDAP, ipaUniqueID dans FreeIPA.",
+      "displayNameAttr": "Attribut du nom affiché",
+      "emailAttr": "Attribut de l'e-mail",
+      "groupMode": "Lecture des groupes",
+      "groupModeMemberOf": "Attribut memberOf de l'utilisateur",
+      "groupModeSearch": "Rechercher les groupes avec un filtre",
+      "groupBaseDN": "DN de base des groupes",
+      "groupBaseDNHint": "Où chercher les groupes. Vide = le DN de base des utilisateurs.",
+      "groupFilter": "Filtre des groupes",
+      "groupFilterHint": "{dn} est le DN de l'utilisateur et {username} son nom, tous deux échappés. P. ex. (member={dn}) ou (memberUid={username}).",
+      "nestedGroups": "Inclure les groupes imbriqués (Active Directory)",
+      "nestedGroupsHint": "Groupes dont l'utilisateur est membre via d'autres groupes. Utilise le DN de base des groupes.",
+      "caCert": "Certificat de l'AC (PEM)",
+      "caCertHint": "Seulement si le certificat de l'annuaire est signé par une AC privée.",
+      "insecure": "Ne pas vérifier le certificat du serveur (labo uniquement)",
+      "allowPlaintext": "Autoriser ldap:// sans StartTLS",
+      "allowPlaintextHint": "Les mots de passe circulent alors en clair. Uniquement pour un labo ou un annuaire sur la même machine.",
+      "insecureWarning": "Avec ce réglage, les mots de passe ou l'identité du serveur ne sont pas protégés. Ne l'utilisez pas en production.",
+      "testUser": "Utilisateur de test (facultatif)",
+      "testUserHint": "« Tester la connexion » recherche cet utilisateur et liste ses groupes, sans son mot de passe.",
+      "validating": "Vérification de l'annuaire…",
+      "inactive": "La connexion par annuaire est activée mais ne fonctionne pas : {{error}}"
     }
   },
   "audit": {
@@ -1633,7 +1682,8 @@
     "shortcutPalette": "Rechercher (clusters, ressources, pages)",
     "shortcutNavigate": "Se déplacer et ouvrir dans la recherche",
     "shortcutClose": "Fermer une boîte de dialogue ou un menu",
-    "shortcutTags": "Dans la recherche, rechercher par étiquette (ex. #env=prod)"
+    "shortcutTags": "Dans la recherche, rechercher par étiquette (ex. #env=prod)",
+    "sourceLdap": "Compte de l'annuaire (LDAP)"
   },
   "tags": {
     "title": "Étiquettes",

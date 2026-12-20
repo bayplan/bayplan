@@ -24,6 +24,8 @@ export function GroupMappings() {
   const clustersQuery = useQuery({ queryKey: ['clusters'], queryFn: clustersApi.listClusters })
   const statusQuery = useQuery({ queryKey: ['auth-status'], queryFn: getAuthStatus })
 
+  const ldapEnabled = statusQuery.data?.ldapEnabled ?? false
+  const [provider, setProvider] = useState<api.GroupProvider>('oidc')
   const [adGroupId, setAdGroupId] = useState('')
   const [role, setRole] = useState<Role>('readonly')
   const [scopeType, setScopeType] = useState<'global' | 'cluster'>('global')
@@ -68,6 +70,7 @@ export function GroupMappings() {
     e.preventDefault()
     setCreateError(null)
     createMutation.mutate({
+      provider: ldapEnabled ? provider : 'oidc',
       adGroupId,
       role,
       scopeType,
@@ -75,7 +78,21 @@ export function GroupMappings() {
     })
   }
 
+  // The source column only appears once LDAP is in play (enabled, or
+  // mappings left from it): with OIDC alone it would repeat one value.
+  const showProvider = ldapEnabled || mappings.some((m) => m.provider === 'ldap')
+
   const columns: DataTableColumn<api.GroupMapping>[] = [
+    ...(showProvider
+      ? [
+          {
+            key: 'provider',
+            header: t('groupMappings.provider'),
+            render: (m: api.GroupMapping) => <Badge tone="neutral">{m.provider === 'ldap' ? 'LDAP' : 'OIDC'}</Badge>,
+            sortValue: (m: api.GroupMapping) => m.provider,
+          },
+        ]
+      : []),
     {
       key: 'group',
       header: t('groupMappings.adGroupId'),
@@ -197,14 +214,25 @@ export function GroupMappings() {
         >
           <form id={createFormId} onSubmit={handleSubmit} className="space-y-3">
             {createError && <Alert tone="danger">{createError}</Alert>}
-            <Field label={t('groupMappings.adGroupId')} hint={t('groupMappings.adGroupIdHint')}>
+            {ldapEnabled && (
+              <Field label={t('groupMappings.provider')}>
+                <Select value={provider} onChange={(e) => setProvider(e.target.value as api.GroupProvider)}>
+                  <option value="oidc">{t('groupMappings.providerOidc')}</option>
+                  <option value="ldap">{t('groupMappings.providerLdap')}</option>
+                </Select>
+              </Field>
+            )}
+            <Field
+              label={ldapEnabled && provider === 'ldap' ? t('groupMappings.ldapGroupDN') : t('groupMappings.adGroupId')}
+              hint={ldapEnabled && provider === 'ldap' ? t('groupMappings.ldapGroupDNHint') : t('groupMappings.adGroupIdHint')}
+            >
               <Input
                 mono
                 value={adGroupId}
                 onChange={(e) => setAdGroupId(e.target.value)}
                 required
                 maxLength={256}
-                placeholder="00000000-0000-0000-0000-000000000000"
+                placeholder={ldapEnabled && provider === 'ldap' ? 'cn=ops,ou=groups,dc=example,dc=com' : '00000000-0000-0000-0000-000000000000'}
               />
             </Field>
 

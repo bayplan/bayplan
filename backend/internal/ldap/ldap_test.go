@@ -1,0 +1,151 @@
+package ldap
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	goldap "github.com/go-ldap/ldap/v3"
+)
+
+func validSettings() Settings {
+	return Settings{
+		Enabled:    true,
+		URL:        "ldaps://dc1.example.com",
+		BindDN:     "cn=svc,dc=example,dc=com",
+		UserBaseDN: "ou=people,dc=example,dc=com",
+	}.Normalize().WithDefaults()
+}
+
+func TestUserFilterEscapesInjection(t *testing.T) {
+	got := UserFilter("(&(objectClass=person)(uid={username}))", "*)(uid=*")
+	if strings.Contains(got, "(uid=*)") || !strings.Contains(got, `\2a\29\28uid=\2a`) {
+		t.Fatalf("username not escaped: %s", got)
+	}
+	if _, err := goldap.CompileFilter(got); err != nil {
+		t.Fatalf("escaped filter does not compile: %v", err)
+	}
+}
+
+func TestGroupFilterEscapesDN(t *testing.T) {
+	got := GroupFilter("(|(member={dn})(memberUid={username}))", "cn=a(b),dc=x", "ana")
+	if !strings.Contains(got, `cn=a\28b\29,dc=x`) || !strings.Contains(got, "memberUid=ana") {
+		t.Fatalf("unexpected filter: %s", got)
+	}
+}
+
+func TestValidate(t *testing.T) {
+	cases := map[string]struct {
+		mut  func(*Settings)
+		want string
+	}{
+		"ok ldaps":             {func(*Settings) {}, ""},
+		"ok starttls":          {func(s *Settings) { s.URL = "ldap://dc1:389"; s.StartTLS = true }, ""},
+		"plaintext refused":    {func(s *Settings) { s.URL = "ldap://dc1" }, "in the clear"},
+		"plaintext opted in":   {func(s *Settings) { s.URL = "ldap://dc1"; s.AllowPlaintext = true }, ""},
+		"starttls on ldaps":    {func(s *Settings) { s.StartTLS = true }, "startTLS only"},
+		"bad scheme":           {func(s *Settings) { s.URL = "https://dc1" }, "url must be"},
+		"path in url":          {func(s *Settings) { s.URL = "ldaps://dc1/dc=example" }, "path"},
+		"no base":              {func(s *Settings) { s.UserBaseDN = "" }, "userBaseDN is required"},
+		"bad base":             {func(s *Settings) { s.UserBaseDN = "not a dn" }, "userBaseDN is not a valid DN"},
+		"filter without user":  {func(s *Settings) { s.UserFilter = "(uid=ana)" }, "{username}"},
+		"broken filter":        {func(s *Settings) { s.UserFilter = "(uid={username}" }, "not a valid LDAP filter"},
+		"bad group mode":       {func(s *Settings) { s.GroupMode = "other" }, "groupMode"},
+		"search without ref":   {func(s *Settings) { s.GroupMode = GroupModeSearch; s.GroupFilter = "(cn=ops)" }, "{dn} or {username}"},
+		"search with username": {func(s *Settings) { s.GroupMode = GroupModeSearch; s.GroupFilter = "(memberUid={username})" }, ""},
+		"ca not pem":           {func(s *Settings) { s.CACert = "garbage" }, "PEM"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := validSettings()
+			c.mut(&s)
+			err := s.Validate()
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("got %v, want error containing %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestNormalizeDN(t *testing.T) {
+	a := NormalizeDN("CN=Ops Team, OU=Groups,DC=Example,DC=com")
+	b := NormalizeDN("cn=ops team,ou=groups,dc=example,dc=com")
+	if a != b {
+		t.Fatalf("%q != %q", a, b)
+	}
+	if got := NormalizeDN("  Not A DN  "); got != "not a dn" {
+		t.Fatalf("fallback = %q", got)
+	}
+}
+
+func TestUIDValue(t *testing.T) {
+	// objectGUID bytes as AD stores them, rendered the way AD tools show it.
+	raw := []byte{0x78, 0x56, 0x34, 0x12, 0x34, 0x12, 0x78, 0x56, 0x9a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56, 0x78}
+	if got := uidValue("objectGUID", raw); got != "12345678-1234-5678-9abc-def012345678" {
+		t.Fatalf("objectGUID = %s", got)
+	}
+	if got := uidValue("entryUUID", []byte("4c7d2b1e-0000-1111-2222-333344445555")); got != "4c7d2b1e-0000-1111-2222-333344445555" {
+		t.Fatalf("entryUUID = %s", got)
+	}
+	if got := uidValue("ipaUniqueID", []byte{0x00, 0xff}); got != "00ff" {
+		t.Fatalf("binary = %s", got)
+	}
+	if got := uidValue("entryUUID", nil); got != "" {
+		t.Fatalf("empty = %s", got)
+	}
+}
+
+func TestIdentityFromEntry(t *testing.T) {
+	s := validSettings()
+	e := goldap.NewEntry("uid=ana,ou=people,dc=example,dc=com", map[string][]string{
+		"uid": {"ana"}, "cn": {"Ana García"}, "mail": {"ana@example.com"}, "entryUUID": {"u-1"},
+	})
+	id := identityFromEntry(s, e, "ANA")
+	if id.Username != "ana" || id.DisplayName != "Ana García" || id.Email != "ana@example.com" || id.Subject != "ldap:u-1" {
+		t.Fatalf("identity = %+v", id)
+	}
+	// Without the uid attribute the DN stands in, and the typed name fills
+	// a missing username attribute.
+	e = goldap.NewEntry("uid=bob,ou=people,dc=example,dc=com", map[string][]string{})
+	id = identityFromEntry(s, e, "bob")
+	if id.Username != "bob" || id.Subject != "ldap:dn:uid=bob,ou=people,dc=example,dc=com" {
+		t.Fatalf("fallback identity = %+v", id)
+	}
+}
+
+func TestNormalizeGroups(t *testing.T) {
+	got := normalizeGroups([]string{"CN=B,DC=x", "cn=a,dc=x", "cn=b, dc=x", ""})
+	if strings.Join(got, "|") != "cn=a,dc=x|cn=b,dc=x" {
+		t.Fatalf("groups = %v", got)
+	}
+}
+
+// An empty password must never reach the directory: a simple bind with a DN
+// and no password is an unauthenticated bind that most servers accept.
+func TestAuthenticateRejectsEmptyPasswordWithoutDialing(t *testing.T) {
+	cfg := Config{Settings: validSettings()}
+	cfg.URL = "ldaps://192.0.2.1:1" // TEST-NET: dialing it would time out, not fail fast
+	_, err := Authenticate(context.Background(), cfg, "ana", "")
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestTLSConfig(t *testing.T) {
+	s := validSettings()
+	cfg, err := TLSConfig(s)
+	if err != nil || cfg.ServerName != "dc1.example.com" || cfg.InsecureSkipVerify {
+		t.Fatalf("cfg = %+v, err = %v", cfg, err)
+	}
+	s.CACert = "-----BEGIN CERTIFICATE-----\nbroken\n-----END CERTIFICATE-----"
+	if _, err := TLSConfig(s); err == nil {
+		t.Fatal("broken CA accepted")
+	}
+}
