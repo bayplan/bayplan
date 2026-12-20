@@ -8,6 +8,7 @@ import * as resources from '../api/resources'
 import { listClusters } from '../api/clusters'
 import { YamlEditor } from '../components/YamlEditor'
 import { NamespaceQuotaModal } from '../components/NamespaceQuotaModal'
+import { HTTPRouteModal } from '../components/HTTPRouteModal'
 import { SearchInput } from '../components/SearchInput'
 import { TagChips } from '../components/TagChips'
 import { TagFilterInput } from '../components/TagFilterInput'
@@ -92,6 +93,85 @@ const ingressColumns: KindColumns<resources.IngressSummary> = (t) => [
   },
   { key: 'tls', header: 'TLS', render: (r) => (r.tls ? <Badge tone="success">TLS</Badge> : '—'), sortValue: (r) => (r.tls ? 1 : 0) },
   { key: 'address', header: t('resources.columns.address'), cellClassName: 'font-mono text-xs', render: (r) => r.addresses.join(', ') || '—' },
+]
+
+/** Gateway API condition: True is fine, False broken, Unknown not processed yet. */
+function conditionTone(status: resources.ConditionStatus): BadgeTone {
+  if (status === 'True') return 'success'
+  if (status === 'False') return 'danger'
+  return 'warning'
+}
+
+/** The condition badge, with the controller's reason and message on hover when it is not True. */
+function conditionBadge(label: string, status: resources.ConditionStatus, reason?: string, message?: string) {
+  const title = status !== 'True' ? [reason, message].filter(Boolean).join(': ') || undefined : undefined
+  return (
+    <span title={title}>
+      <Badge tone={conditionTone(status)}>{status === 'True' ? label : `${label}: ${reason || status}`}</Badge>
+    </span>
+  )
+}
+
+const monoList = (values: string[]) => (
+  <div className="font-mono text-xs">
+    {/* Lines can repeat (two rules with the same summary): keyed by position. */}
+    {values.length > 0 ? values.map((v, i) => <div key={`${i}-${v}`}>{v}</div>) : '—'}
+  </div>
+)
+
+const gatewayClassColumns: KindColumns<resources.GatewayClassSummary> = (t) => [
+  {
+    key: 'status',
+    header: t('cluster.columns.status'),
+    primary: true,
+    render: (r) => conditionBadge(t('gatewayapi.accepted'), r.accepted, r.reason, r.message),
+    sortValue: (r) => r.accepted,
+  },
+  { key: 'controller', header: t('gatewayapi.columns.controller'), cellClassName: 'font-mono text-xs', render: (r) => r.controller, sortValue: (r) => r.controller },
+  { key: 'description', header: t('gatewayapi.columns.description'), render: (r) => r.description || '—' },
+]
+
+const gatewayColumns: KindColumns<resources.GatewaySummary> = (t) => [
+  {
+    key: 'status',
+    header: t('cluster.columns.status'),
+    primary: true,
+    // Accepted first: a refused spec explains why it is not programmed either.
+    render: (r) =>
+      r.accepted === 'False'
+        ? conditionBadge(t('gatewayapi.accepted'), r.accepted, r.reason, r.message)
+        : conditionBadge(t('gatewayapi.programmed'), r.programmed, r.reason, r.message),
+    sortValue: (r) => `${r.accepted}${r.programmed}`,
+  },
+  { key: 'class', header: t('resources.columns.class'), render: (r) => r.class, sortValue: (r) => r.class },
+  { key: 'listeners', header: t('gatewayapi.columns.listeners'), render: (r) => monoList(r.listeners), sortValue: (r) => r.listeners.length },
+  { key: 'address', header: t('resources.columns.address'), cellClassName: 'font-mono text-xs', render: (r) => r.addresses.join(', ') || '—' },
+  { key: 'routes', header: t('gatewayapi.columns.routes'), render: (r) => r.attachedRoutes, sortValue: (r) => r.attachedRoutes },
+]
+
+/** A route is as healthy as its worst parent: the first refusal or unresolved reference wins. */
+function routeStatus(t: TFunction, r: resources.RouteSummary) {
+  if (r.parents.length === 0) return <Badge tone="warning">{t('gatewayapi.noParent')}</Badge>
+  const refused = r.parents.find((p) => p.accepted === 'False')
+  if (refused) return conditionBadge(t('gatewayapi.accepted'), 'False', refused.reason, refused.message)
+  const unresolved = r.parents.find((p) => p.resolvedRefs === 'False')
+  if (unresolved) return conditionBadge(t('gatewayapi.resolvedRefs'), 'False', unresolved.reason, unresolved.message)
+  const pending = r.parents.find((p) => p.accepted !== 'True')
+  if (pending) return conditionBadge(t('gatewayapi.accepted'), 'Unknown', pending.reason, pending.message)
+  return conditionBadge(t('gatewayapi.accepted'), 'True')
+}
+
+function routeSeverity(r: resources.RouteSummary): number {
+  if (r.parents.some((p) => p.accepted === 'False' || p.resolvedRefs === 'False')) return 0
+  if (r.parents.length === 0 || r.parents.some((p) => p.accepted !== 'True')) return 1
+  return 2
+}
+
+const routeColumns: KindColumns<resources.RouteSummary> = (t) => [
+  { key: 'status', header: t('cluster.columns.status'), primary: true, render: (r) => routeStatus(t, r), sortValue: (r) => routeSeverity(r) },
+  { key: 'parents', header: t('gatewayapi.columns.gateways'), render: (r) => monoList(r.parents.map((p) => p.parent)), sortValue: (r) => r.parents.map((p) => p.parent).join(',') },
+  { key: 'hosts', header: t('gatewayapi.columns.hostnames'), render: (r) => monoList(r.hostnames), sortValue: (r) => r.hostnames.join(',') },
+  { key: 'rules', header: t('gatewayapi.columns.rules'), render: (r) => monoList(r.rules), sortValue: (r) => r.rules.length },
 ]
 
 const networkPolicyColumns: KindColumns<resources.NetworkPolicySummary> = (t) => [
@@ -226,6 +306,10 @@ const KIND_COLUMNS: Record<resources.OptionalKind, KindColumns<BaseRow>> = {
   horizontalpodautoscalers: hpaColumns as KindColumns<BaseRow>,
   resourcequotas: resourceQuotaColumns as KindColumns<BaseRow>,
   limitranges: limitRangeColumns as KindColumns<BaseRow>,
+  gatewayclasses: gatewayClassColumns as KindColumns<BaseRow>,
+  gateways: gatewayColumns as KindColumns<BaseRow>,
+  httproutes: routeColumns as KindColumns<BaseRow>,
+  grpcroutes: routeColumns as KindColumns<BaseRow>,
 }
 
 
@@ -262,6 +346,9 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
   // Namespace quota form: only on the quotas and LimitRanges tabs.
   const quotaKind = kind === 'resourcequotas' || kind === 'limitranges'
   const [quotaTarget, setQuotaTarget] = useState<{ namespace?: string } | null>(null)
+  // HTTPRoute form: only on the HTTPRoutes tab. `existing` absent = a new route.
+  const routeKind = kind === 'httproutes'
+  const [routeTarget, setRouteTarget] = useState<{ existing?: { namespace: string; name: string } } | null>(null)
   const [tagTarget, setTagTarget] = useState<BaseRow | null>(null)
   const quotasQuery = useQuery({ queryKey: ['resourcequotas', clusterId, ''], queryFn: () => resources.listKind<resources.ResourceQuotaSummary>(clusterId, 'resourcequotas', []), enabled: validCluster && quotaTarget !== null, retry: false })
   const limitRangesQuery = useQuery({ queryKey: ['limitranges', clusterId, ''], queryFn: () => resources.listKind<resources.LimitRangeSummary>(clusterId, 'limitranges', []), enabled: validCluster && quotaTarget !== null, retry: false })
@@ -352,6 +439,12 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
           {t('quota.edit')}
         </MenuItem>
       )}
+      {routeKind && canWrite && (
+        <MenuItem onSelect={() => setRouteTarget({ existing: { namespace: r.namespace ?? '', name: r.name } })}>
+          <Pencil className={ICON} aria-hidden="true" />
+          {t('routeForm.edit')}
+        </MenuItem>
+      )}
       <MenuItem to={detailHref(r, 'yaml')}>
         <FileCode className={ICON} aria-hidden="true" />
         {t('cluster.viewYaml')}
@@ -414,6 +507,18 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
           }}
         />
       )}
+      {routeTarget && (
+        <HTTPRouteModal
+          clusterId={clusterId}
+          existing={routeTarget.existing}
+          defaultNamespace={namespaces.length === 1 ? namespaces[0] : undefined}
+          onClose={() => setRouteTarget(null)}
+          onSaved={() => {
+            setRouteTarget(null)
+            void queryClient.invalidateQueries({ queryKey: [kind, clusterId] })
+          }}
+        />
+      )}
       {quotaTarget && (
         <NamespaceQuotaModal
           clusterId={clusterId}
@@ -437,13 +542,19 @@ export function ClusterResources({ kind }: { kind: resources.OptionalKind }) {
         actions={
           canWrite ? (
             <span className="inline-flex gap-2">
+              {routeKind && (
+                <Button variant="primary" size="sm" onClick={() => setRouteTarget({})}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('routeForm.new')}
+                </Button>
+              )}
               {quotaKind && (
                 <Button variant="primary" size="sm" onClick={() => setQuotaTarget({ namespace: namespaces.length === 1 ? namespaces[0] : undefined })}>
                   <Gauge className="h-3.5 w-3.5" aria-hidden="true" />
                   {t('quota.action')}
                 </Button>
               )}
-              <Button variant={quotaKind ? 'secondary' : 'primary'} size="sm" onClick={() => setYamlTarget({ namespace: namespaces.length === 1 ? namespaces[0] : undefined })}>
+              <Button variant={quotaKind || routeKind ? 'secondary' : 'primary'} size="sm" onClick={() => setYamlTarget({ namespace: namespaces.length === 1 ? namespaces[0] : undefined })}>
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('yaml.newResource')}
               </Button>

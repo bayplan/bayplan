@@ -52,6 +52,10 @@ import {
   Sparkles,
   Tags,
   type LucideIcon,
+  Route,
+  Router,
+  Shapes,
+  Cable,
 } from 'lucide-react'
 import { ThemeToggle } from './ThemeToggle'
 import { LanguageToggle } from './LanguageToggle'
@@ -88,6 +92,7 @@ const NAMESPACE_FREE_TABS: ReadonlySet<string> = new Set([
   'registries',
   'backups',
   'flux',
+  'gatewayclasses',
 ])
 
 interface SidebarContext {
@@ -264,6 +269,9 @@ export function Layout() {
   // adds no request.
   const clustersQuery = useQuery({ queryKey: ['clusters'], queryFn: clustersApi.listClusters })
   const activeCluster = clustersQuery.data?.find((c) => c.id === activeClusterId)
+  // A Gateway API type gets its tab only where the cluster serves it (older
+  // clusters may not report the list: then every type is shown).
+  const servesGateway = (kind: string) => !activeCluster?.status.gatewayKinds || activeCluster.status.gatewayKinds.includes(kind)
   const inCluster = activeClusterId !== undefined
   const clusterKindKnown = activeCluster !== undefined
 
@@ -498,6 +506,15 @@ export function Layout() {
                 <NavSection id="network" label={t('nav.sectionNetwork')} {...sectionProps}>
                   <NavItem to={clusterHref('services')} icon={Network} label={t('cluster.tabs.services')} sidebar={sidebar} />
                   <NavItem to={clusterHref('ingresses')} icon={Globe} label={t('cluster.tabs.ingresses')} sidebar={sidebar} />
+                  {/* Gateway API: only where the cluster serves its CRDs (the backend detects them). */}
+                  {activeCluster.status.gatewayAPI && (
+                    <>
+                      {servesGateway('gateways') && <NavItem to={clusterHref('gateways')} icon={Router} label={t('cluster.tabs.gateways')} sidebar={sidebar} />}
+                      {servesGateway('httproutes') && <NavItem to={clusterHref('httproutes')} icon={Route} label={t('cluster.tabs.httproutes')} sidebar={sidebar} />}
+                      {servesGateway('grpcroutes') && <NavItem to={clusterHref('grpcroutes')} icon={Cable} label={t('cluster.tabs.grpcroutes')} sidebar={sidebar} />}
+                      {servesGateway('gatewayclasses') && <NavItem to={clusterHref('gatewayclasses')} icon={Shapes} label={t('cluster.tabs.gatewayclasses')} sidebar={sidebar} />}
+                    </>
+                  )}
                   <NavItem to={clusterHref('networkpolicies')} icon={Shield} label={t('cluster.tabs.networkpolicies')} sidebar={sidebar} />
                 </NavSection>
                 <NavSection id="config" label={t('nav.sectionConfig')} {...sectionProps}>

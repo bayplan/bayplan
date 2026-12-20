@@ -1,8 +1,8 @@
 import type { TopologyEdge, TopologyNode } from '../api/topology'
 
 // Deterministic layered layout, computed here instead of with a generic graph
-// engine (elkjs, dagre): the graph always has the same shape (Ingress →
-// Service → workload → pods → volumes), so fixed columns read better than any
+// engine (elkjs, dagre): the graph always has the same shape (Gateway →
+// Ingress/route → Service → workload → pods → volumes), so fixed columns read better than any
 // heuristic, cost nothing to bundle, and — above all — a node does not jump
 // around when the 5-second refresh brings one more pod. Pure, so the order
 // only depends on names.
@@ -17,9 +17,13 @@ const GROUP_PAD_BOTTOM = 16
 const GROUP_GAP = 24
 
 const WORKLOAD_KINDS = ['Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet']
+// An Ingress and a Gateway API route play the same part: they send traffic to
+// Services. The Gateway they attach to comes before them.
+const ROUTE_KINDS = ['Ingress', 'HTTPRoute', 'GRPCRoute']
 
 function column(kind: string): number {
-  if (kind === 'Ingress') return 0
+  if (kind === 'Gateway') return -1
+  if (ROUTE_KINDS.includes(kind)) return 0
   if (kind === 'Service') return 1
   if (WORKLOAD_KINDS.includes(kind)) return 2
   if (kind === 'Pod') return 3
@@ -101,7 +105,7 @@ export function layoutTopology(nodes: TopologyNode[], edges: TopologyEdge[], sho
     podCounts = folded.podCounts
   }
 
-  // Columns no node uses (no Ingress, no PVC) are dropped so the graph does
+  // Columns no node uses (no Gateway, no Ingress, no PVC) are dropped so the graph does
   // not open with an empty band on the left.
   const used = [...new Set(nodes.map((n) => column(n.kind)))].sort((a, b) => a - b)
   const xOf = (kind: string) => GROUP_PAD_X + used.indexOf(column(kind)) * (NODE_WIDTH + COLUMN_GAP)
@@ -145,7 +149,8 @@ export function layoutTopology(nodes: TopologyNode[], edges: TopologyEdge[], sho
       for (const [id, r] of settle(items, 0)) row.set(id, r)
     }
     place((n) => n.kind === 'Service', (n) => outgoing.get(n.id) ?? [])
-    place((n) => n.kind === 'Ingress', (n) => outgoing.get(n.id) ?? [])
+    place((n) => ROUTE_KINDS.includes(n.kind), (n) => outgoing.get(n.id) ?? [])
+    place((n) => n.kind === 'Gateway', (n) => outgoing.get(n.id) ?? [])
     place((n) => column(n.kind) === 4, (n) => incoming.get(n.id) ?? [])
 
     const rows = Math.max(1, ...[...row.values()].map((r) => r + 1))

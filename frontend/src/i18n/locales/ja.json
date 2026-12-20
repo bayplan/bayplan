@@ -148,7 +148,11 @@
       "horizontalpodautoscalers": "HPA",
       "resourcequotas": "クォータ",
       "limitranges": "LimitRange",
-      "costs": "コスト"
+      "costs": "コスト",
+      "gatewayclasses": "Gateway クラス",
+      "gateways": "Gateway",
+      "httproutes": "HTTP ルート",
+      "grpcroutes": "gRPC ルート"
     },
     "events": {
       "allTypes": "すべての種類",
@@ -510,7 +514,10 @@
       "PIDPressure": "PID 逼迫",
       "NetworkUnavailable": "ネットワーク利用不可",
       "FluxNotReady": "Flux オブジェクトが失敗",
-      "GitOpsSyncFailed": "GitOps 同期の失敗"
+      "GitOpsSyncFailed": "GitOps 同期の失敗",
+      "GatewayNotProgrammed": "Gateway が未プログラム",
+      "RouteNotAccepted": "ルートが受理されていません",
+      "RouteRefsNotResolved": "ルートの参照が未解決"
     },
     "usageTitle": "実際の使用量",
     "usageHint": "metrics-server、30 秒ごとに更新",
@@ -1356,7 +1363,7 @@
   },
   "topology": {
     "title": "トポロジー",
-    "hint": "オブジェクト間の関係：Ingress → Service → ワークロード → Pod → ボリューム。設定上の関係であり、観測されたトラフィックではありません。",
+    "hint": "オブジェクト間の関係：Gateway → Ingress/HTTPRoute → Service → ワークロード → Pod → ボリューム。設定上の関係であり、観測されたトラフィックではありません。",
     "live": "ライブ · 5 秒ごと",
     "stale": "更新されていません",
     "error": "トポロジーを読み込めませんでした",
@@ -1395,7 +1402,8 @@
       "EndpointsNotReady": "一部のエンドポイントが未準備",
       "BackendNotFound": "宛先の Service が存在しません",
       "ClaimPending": "ボリューム保留中",
-      "ClaimLost": "ボリューム喪失"
+      "ClaimLost": "ボリューム喪失",
+      "RefNotPermitted": "ReferenceGrant のない別 namespace のバックエンド"
     }
   },
   "explain": {
@@ -1671,5 +1679,79 @@
     "failed": "接続に失敗しました",
     "smtpTo": "テストメールの送信先",
     "smtpToHint": "空欄 = 自分のアドレス。テストでは何も保存されません。"
+  },
+  "gatewayapi": {
+    "accepted": "受理済み",
+    "programmed": "プログラム済み",
+    "resolvedRefs": "参照",
+    "noParent": "Gateway なし",
+    "columns": {
+      "controller": "コントローラー",
+      "description": "説明",
+      "listeners": "リスナー",
+      "routes": "ルート",
+      "gateways": "Gateway",
+      "rules": "ルール",
+      "hostnames": "ホスト"
+    }
+  },
+  "routeForm": {
+    "new": "新しい HTTPRoute",
+    "edit": "編集",
+    "createTitle": "新しい HTTPRoute",
+    "editTitle": "HTTPRoute {{name}} を編集",
+    "create": "作成",
+    "save": "保存",
+    "check": "確認",
+    "checked": "API サーバーが受け付けました（ドライラン）。まだ何も変更されていません。",
+    "error": "ルートを適用できませんでした",
+    "namespace": "Namespace",
+    "name": "名前",
+    "gateways": "Gateway",
+    "gateway": "Gateway",
+    "listener": "リスナー",
+    "allListeners": "すべてのリスナー",
+    "addGateway": "Gateway を追加",
+    "noGateways": "このクラスターに Gateway がありません。先に作成してください（または YAML を適用）。",
+    "keptParent": "Gateway ではありません：そのまま保持",
+    "hostnames": "ホスト名",
+    "hostnamesHint": "カンマ区切り。選択したリスナーが受け付けるホスト：{{hosts}}",
+    "hostnamesEmpty": "カンマ区切り。空 = Gateway が受け付けるすべてのホスト。",
+    "rules": "ルール",
+    "rule": "ルール {{n}}",
+    "addRule": "ルールを追加",
+    "removeRule": "ルールを削除",
+    "keptFields": "{{fields}} も含まれます：そのまま保持されます（YAML で編集）。",
+    "matches": "一致条件（いずれか）",
+    "matchAll": "一致条件なし：このルールはすべてのリクエストを受け取ります。",
+    "addMatch": "一致条件を追加",
+    "method": "メソッド",
+    "anyMethod": "任意のメソッド",
+    "pathType": "パスの一致方法",
+    "path": "パス",
+    "header": "ヘッダー",
+    "query": "クエリパラメーター",
+    "conditionWhere": "条件の対象",
+    "conditionName": "名前",
+    "conditionType": "一致の種類",
+    "conditionValue": "値",
+    "equals": "等しい",
+    "regex": "正規表現に一致",
+    "addCondition": "条件を追加",
+    "backends": "バックエンド",
+    "service": "Service",
+    "port": "ポート",
+    "weight": "重み",
+    "weightHint": "重みでバックエンド間のトラフィックを分配します（例：カナリアなら 90 と 10）。0 はトラフィックなしで保持します。",
+    "addBackend": "バックエンドを追加",
+    "keptBackend": "Service ではありません：そのまま保持",
+    "filtersKept": "フィルターは保持",
+    "filtersDropped": "フィルターは削除されます",
+    "remove": "削除",
+    "pathTypes": {
+      "PathPrefix": "プレフィックス",
+      "Exact": "完全一致",
+      "RegularExpression": "正規表現"
+    }
   }
 }
