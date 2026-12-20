@@ -12,6 +12,7 @@ import { useUrlState } from '../hooks/useUrlState'
 import { SearchInput } from '../components/SearchInput'
 import { apiErrorText } from '../lib/errors'
 import { UserAccessPanel } from '../components/UserAccessPanel'
+import { AccessTabs } from '../components/AccessTabs'
 
 export function UserAdmin() {
   const { t } = useTranslation()
@@ -209,8 +210,8 @@ export function UserAdmin() {
   return (
     <div>
       <PageHeader
-        title={t('userAdmin.title')}
-        breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('userAdmin.title') }]}
+        title={t('access.title')}
+        breadcrumb={[{ label: t('nav.dashboard'), to: '/' }, { label: t('nav.sectionAdmin') }, { label: t('access.title') }]}
         actions={
           <>
             <Button size="sm" onClick={() => openGrant('')}>
@@ -232,6 +233,7 @@ export function UserAdmin() {
           </>
         }
       />
+      <AccessTabs active="users" />
       {error && (
         <Alert tone="danger" className="mb-4">
           {error}

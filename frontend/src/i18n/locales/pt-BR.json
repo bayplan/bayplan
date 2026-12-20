@@ -722,7 +722,7 @@
     },
     "oidc": {
       "title": "Login único (OIDC)",
-      "hint": "Qualquer provedor OpenID Connect: Entra ID, Keycloak, Okta, Google… Os papéis são concedidos por grupo em “Grupos SSO”.",
+      "hint": "Qualquer provedor OpenID Connect: Entra ID, Keycloak, Okta, Google… Os papéis são concedidos por grupo em “Usuários e acesso → Grupos”.",
       "preset": "Predefinição",
       "presetGeneric": "Genérico",
       "enabled": "Ativar login com este provedor",
@@ -791,7 +791,10 @@
       "smtp": "E-mail (SMTP)",
       "ai": "IA",
       "costs": "Custos",
-      "gitops": "Origem GitOps"
+      "gitops": "Origem GitOps",
+      "sso": "Login único (OIDC)",
+      "ldap": "Diretório (LDAP)",
+      "mfa": "Verificação em duas etapas"
     },
     "sectionsLabel": "Seções de configurações",
     "configured": "Configurado",
@@ -830,7 +833,7 @@
     },
     "ldap": {
       "title": "Acesso com diretório (LDAP)",
-      "hint": "Active Directory, OpenLDAP, FreeIPA… Usuários do diretório entram com o mesmo formulário dos locais; as funções vêm dos grupos em \"Grupos SSO\". Contas locais sempre têm prioridade.",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Usuários do diretório entram com o mesmo formulário dos locais; as funções vêm dos grupos em \"Usuários e acesso → Grupos\". Contas locais sempre têm prioridade.",
       "enabled": "Ativar o acesso com este diretório",
       "enabledHint": "Ao salvar, verifica-se que o diretório responde e que a conta de serviço consegue se autenticar.",
       "displayName": "Nome",
@@ -871,9 +874,25 @@
     },
     "mfa": {
       "title": "Verificação em duas etapas",
-      "hint": "Usuários com senha (locais e LDAP) podem adicionar um código de um app autenticador. Usuários de SSO usam o do provedor de identidade.",
+      "hint": "Usuários com senha (locais e LDAP) confirmam seus acessos com uma passkey ou um app autenticador. Usuários de SSO usam o do provedor de identidade.",
       "require": "Exigir a verificação em duas etapas",
-      "requireHint": "Quem não tiver vai configurá-la no próximo acesso e não poderá desativá-la."
+      "requireHint": "Quem não tiver vai configurá-la no próximo acesso e não poderá desativá-la.",
+      "seeUsers": "Ver usuários",
+      "methodsTitle": "Métodos disponíveis",
+      "passkeysMethod": "Digital, rosto, Windows Hello ou chave de segurança. Resistente a phishing; o método preferido.",
+      "passkeysNeedURL": "Em produção, as passkeys precisam da URL pública com HTTPS:",
+      "appMethod": "Códigos de seis dígitos do Google Authenticator, Microsoft Authenticator, 1Password…",
+      "recoveryNote": "Cada usuário também recebe códigos de recuperação de uso único. Você pode redefinir a verificação de um usuário em Usuários e acesso.",
+      "ownTitle": "Configure sua verificação em duas etapas",
+      "ownHint": "Passkeys, app autenticador e códigos de recuperação da sua conta.",
+      "summary_one": "{{count}} de {{total}} usuários com senha a ativaram",
+      "summary_other": "{{count}} de {{total}} usuários com senha a ativaram"
+    },
+    "group": {
+      "auth": "Autenticação",
+      "integrations": "Integrações",
+      "other": "Outros",
+      "instance": "Instância"
     }
   },
   "audit": {
@@ -1879,5 +1898,31 @@
     "methodPasskey": "Passkey",
     "methodApp": "App",
     "activate": "Ativar"
+  },
+  "account": {
+    "title": "Minha conta",
+    "nav": {
+      "profile": "Perfil",
+      "preferences": "Preferências",
+      "security": "Segurança",
+      "tokens": "Tokens de API"
+    },
+    "securityAttention": "Verificação em duas etapas exigida",
+    "passwordChanged": "Senha alterada. Suas outras sessões foram encerradas.",
+    "requiredByAdmin": "Exigida pelo seu administrador.",
+    "recoveryTitle": "Códigos de recuperação",
+    "recoveryLeft_one": "Resta {{count}}",
+    "recoveryLeft_other": "Restam {{count}}",
+    "recoveryHint": "Códigos de uso único para entrar se você perder suas passkeys e o app autenticador.",
+    "recoveryLow": "Restam poucos códigos de recuperação: gere novos e guarde-os em um lugar seguro.",
+    "oidcManaged": "Seu acesso e o segundo fator são gerenciados por {{provider}}.",
+    "ldapPassword": "Sua senha é a da conta do diretório: altere-a lá."
+  },
+  "access": {
+    "title": "Usuários e acesso",
+    "tabs": {
+      "users": "Usuários",
+      "groups": "Grupos"
+    }
   }
 }

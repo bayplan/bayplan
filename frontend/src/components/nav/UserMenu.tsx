@@ -21,7 +21,6 @@ import {
   Ticket,
   User as UserIcon,
   Users,
-  UsersRound,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { getSettings } from '../../api/settings'
@@ -100,21 +99,21 @@ export function UserMenu() {
           <MenuSeparator />
 
           <MenuLabel>{t('userMenu.account')}</MenuLabel>
-          <MenuItem to="/profile">
+          <MenuItem to="/account/profile">
             <UserIcon aria-hidden="true" />
-            {t('profile.title')}
+            {t('account.nav.profile')}
           </MenuItem>
-          <MenuItem to="/profile#api-tokens">
+          {/* Password, passkeys, authenticator app and recovery codes. The dot
+              flags a second factor the admin requires and the user lacks. */}
+          <MenuItem to="/account/security">
+            <KeyRound aria-hidden="true" />
+            {t('account.nav.security')}
+            {user.mfaRequired && !user.mfaEnabled && <span className="ml-auto h-2 w-2 rounded-full bg-warning" aria-label={t('account.securityAttention')} />}
+          </MenuItem>
+          <MenuItem to="/account/tokens">
             <Ticket aria-hidden="true" />
             {t('tokens.title')}
           </MenuItem>
-          {/* SSO users have no local password to change (same rule as the profile page). */}
-          {user.source === 'local' && (
-            <MenuItem to="/change-password">
-              <KeyRound aria-hidden="true" />
-              {t('changePassword.title')}
-            </MenuItem>
-          )}
 
           {isAdmin && (
             <>
@@ -130,11 +129,7 @@ export function UserMenu() {
               </MenuItem>
               <MenuItem to="/admin/users">
                 <Users aria-hidden="true" />
-                {t('nav.users')}
-              </MenuItem>
-              <MenuItem to="/admin/group-mappings">
-                <UsersRound aria-hidden="true" />
-                {t('groupMappings.navTitle')}
+                {t('access.title')}
               </MenuItem>
               {/* A submenu opens to the side; on a phone there is no room on
                   either side of the right-aligned menu, so the integrations

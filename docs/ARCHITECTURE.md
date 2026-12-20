@@ -492,7 +492,7 @@ server-side (`rsc.io/qr`) as a PNG data URL, so the key never goes through a bro
 - **Self-service and recovery.** From the profile: set up, regenerate the recovery codes or turn
   it off. The last two need a current code, so a stolen session cannot remove the factor.
   Turning it off is refused while the policy requires it. An admin can reset any user's 2FA
-  under **Users and roles** (`POST /api/users/{id}/mfa/reset`, which also closes their sessions).
+  under **Users and access** (`POST /api/users/{id}/mfa/reset`, which also closes their sessions).
   `bayplan reset-mfa <user>` (CLI, same binary) is the way back for the only admin.
 - **Keys.** The key is stored in `users.totp_secret_encrypted`/`totp_key_id`, is listed in
   `rotate.Tables` and is re-encrypted by `bayplan reencrypt`. API tokens are not affected: they
@@ -1749,6 +1749,14 @@ There are **two sources** of entries, deliberately redundant:
   adding a resource type, it goes in the sidebar; tabs are **not** reintroduced inside
   `ClusterView`, which would duplicate the same navigation in two places to keep in sync
   (`ui/Tabs` is still there for sub-tabs within a view).
+- **Settings and My account are pages of sections with a side menu** (`ui/SectionNav`: a grouped
+  side list on desktop, a `<select>` on a phone, one section at a time). Settings keeps the section
+  in `?section=`; the old `auth` maps to `sso`. My account uses one route per section
+  (`/account/profile|preferences|security|tokens`), so a notice or Settings can link straight to
+  Security. `/profile` and its old anchors (`#api-tokens`, `#two-step`) redirect there.
+  `/change-password` remains only as the forced change screen kept by `ProtectedRoute`; a voluntary
+  change lives in Security. Users and the group → role mappings are two tabs of **Users and
+  access** (`/admin/users`, `/admin/users/groups`); `/admin/group-mappings` redirects.
 - **Create and edit forms open in a centered `Modal`** (`variant="center"`), from a primary
   "+ Add…" button in the `PageHeader` actions (or the tab's `Toolbar` when tabs share a header);
   the table keeps the full width. The form's error is shown inside the modal (a page-level alert

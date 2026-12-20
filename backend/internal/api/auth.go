@@ -80,6 +80,9 @@ type userResponse struct {
 	// the server has a public URL to bind passkeys to (or this is localhost).
 	MFAMethods        []string `json:"mfaMethods"`
 	PasskeysAvailable bool     `json:"passkeysAvailable"`
+	// RecoveryCodesLeft: unused recovery codes, so the security page can warn
+	// before the user runs out.
+	RecoveryCodesLeft int `json:"recoveryCodesLeft"`
 	// ViaToken: the request came with an API token (Role already reflects the
 	// read-only cap if it has one). Scripts use it to know what they are
 	// operating with; the frontend never sees it as true.
@@ -116,6 +119,11 @@ func (h *AuthHandler) currentUserResponse(r *http.Request, userID int64, usernam
 			return userResponse{}, err
 		}
 		resp.MFAEnabled, resp.MFAMethods = f.Any(), f.Methods()
+		if f.Any() {
+			if n, err := h.MFA.RemainingRecoveryCodes(r.Context(), userID); err == nil {
+				resp.RecoveryCodesLeft = n
+			}
+		}
 		_, rpErr := h.relyingParty(r)
 		resp.PasskeysAvailable = rpErr == nil
 	}

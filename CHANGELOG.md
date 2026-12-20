@@ -20,11 +20,11 @@ All published versions are listed here. The format follows
 ### Added
 
 - LDAP directory login (Active Directory, OpenLDAP, FreeIPA) in the same login form, configured
-  under Settings → Sign-in with presets and "Test connection". Search-then-bind over LDAPS or
+  under Settings → Authentication with presets and "Test connection". Search-then-bind over LDAPS or
   StartTLS, roles from directory groups through group mappings (by group DN), nested Active
   Directory groups. Local accounts always take precedence.
 - Two-step verification (TOTP) for local and LDAP users, with single-use recovery codes: turned on
-  from the profile, or required for everyone under Settings → Sign-in. Admins can reset it per
+  from My account → Security, or required for everyone under Settings → Authentication. Admins can reset it per
   user, and `bayplan reset-mfa <user>` recovers a locked-out admin.
 - Passkeys (WebAuthn) as the preferred second factor: after the password, a fingerprint, face,
   Windows Hello or security key instead of a code. Several per user, managed from the profile;
@@ -42,9 +42,18 @@ All published versions are listed here. The format follows
 
 ### Changed
 
+- My account replaces the Profile page: Profile, Preferences, Security (password, passkeys,
+  authenticator app and recovery codes, each in its own card) and API tokens, each with its own URL
+  (`/account/...`). Old `/profile` links redirect.
+- Settings groups its sections (General, Authentication, Integrations), with sign-in split into
+  Single sign-on (OIDC), Directory (LDAP) and Two-step verification. The last shows how many users
+  have it on and links to your own setup.
+- Users and group mappings are now two tabs of **Users and access**; the separate "SSO groups"
+  menu entry is gone.
+
 - Group mappings have a source (OIDC or LDAP): a group name from one source no longer grants
   roles to the other.
-- LDAP users can be deleted from Users and roles, which resolves a `username_conflict` after the
+- LDAP users can be deleted from Users and access, which resolves a `username_conflict` after the
   directory entry is re-created.
 - The YAML editor (viewing or editing a resource, and creating a new one) opens as a wide
   centered window (85% of the height, growing with the screen) instead of a side panel and keeps

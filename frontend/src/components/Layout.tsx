@@ -46,7 +46,6 @@ import {
   Shield,
   UserCog,
   Users,
-  UsersRound,
   Menu,
   X,
   Sparkles,
@@ -120,19 +119,17 @@ function NavSection({ id, label, sidebar, collapsedSections, onToggle, children 
   }
   return (
     <div>
-      {/* A label, not a control people look at: lighter than the items it
-          groups, and the fold chevron only when it is useful (hover, folded). */}
+      {/* Every section starts open and folds on a click of its title. The
+          chevron is always there, so it is plain that the sections fold;
+          the folded ones are remembered in the user's preferences. */}
       <button
         type="button"
         onClick={() => onToggle(id)}
         aria-expanded={!folded}
-        className="group mb-1 flex w-full items-center justify-between rounded-md px-3 py-0.5 text-[11px] font-medium tracking-wider text-fg-subtle uppercase hover:text-fg-muted"
+        className="group mb-1 flex w-full items-center justify-between rounded-md px-3 py-1 text-xs font-bold tracking-wider text-fg uppercase hover:bg-sidebar-hover"
       >
         <span className="truncate">{label}</span>
-        <ChevronDown
-          className={cn('h-3 w-3 transition-[transform,opacity]', folded ? '-rotate-90 opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100')}
-          aria-hidden="true"
-        />
+        <ChevronDown className={cn('h-3.5 w-3.5 text-fg-muted transition-transform group-hover:text-fg', folded && '-rotate-90')} aria-hidden="true" />
       </button>
       {!folded && <div className="space-y-px">{children}</div>}
     </div>
@@ -228,7 +225,7 @@ export function Layout() {
   // The path (and hash) and not location.key: filters written to the URL (replace
   // navigations, e.g. the saved namespaces) must not close it under the user.
   // Adjusting state during render on a path change, React's pattern.
-  // The hash counts too (/profile → /profile#api-tokens from the user menu).
+  // The hash counts too (anchors within a page).
   const { pathname, hash } = useLocation()
   const page = pathname + hash
   const [drawerPage, setDrawerPage] = useState(page)
@@ -440,8 +437,7 @@ export function Layout() {
                   <>
                     <NavSection id="admin" label={t('nav.sectionAdmin')} {...sectionProps}>
                       <NavItem to="/admin/clusters" icon={Server} label={t('nav.clusters')} sidebar={sidebar} />
-                      <NavItem to="/admin/users" icon={Users} label={t('nav.users')} sidebar={sidebar} />
-                      <NavItem to="/admin/group-mappings" icon={UsersRound} label={t('groupMappings.navTitle')} sidebar={sidebar} />
+                      <NavItem to="/admin/users" icon={Users} label={t('access.title')} sidebar={sidebar} />
                     </NavSection>
                     <NavSection id="integrations" label={t('nav.sectionIntegrations')} {...sectionProps}>
                       <NavItem to="/admin/helm-repos" icon={PackageSearch} label={t('helm.reposTitle')} sidebar={sidebar} />

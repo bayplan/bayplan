@@ -1,19 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as settingsApi from '../api/settings'
-import { Alert, Button, Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from '../components/ui'
+import { Alert, Button, Card, Checkbox, Field, Input, PageHeader, SectionNav, Textarea, type SectionNavGroup } from '../components/ui'
 import { OIDCSettingsCard } from '../components/settings/OIDCSettingsCard'
 import { LDAPSettingsCard } from '../components/settings/LDAPSettingsCard'
 import { MFAPolicyCard } from '../components/settings/MFAPolicyCard'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
 import { GitOpsSettingsCard } from '../components/settings/GitOpsSettingsCard'
 import { apiErrorText } from '../lib/errors'
+import { Bot, Coins, GitBranch, Globe, LibraryBig, LogIn, Mail, ShieldCheck, Sparkles } from 'lucide-react'
 import { useConnectionTest } from '../components/ConnectionTest'
 import { useUrlState } from '../hooks/useUrlState'
-import { cn } from '../lib/cn'
 
-type SectionId = 'general' | 'agents' | 'auth' | 'smtp' | 'ai' | 'gitops' | 'costs'
+type SectionId = 'general' | 'agents' | 'sso' | 'ldap' | 'mfa' | 'smtp' | 'ai' | 'gitops' | 'costs'
 
 /**
  * Instance settings. What used to require environment variables and a
@@ -33,21 +33,58 @@ export function Settings() {
   const data = settingsQuery.data
   const onSaved = () => void queryClient.invalidateQueries({ queryKey: ['settings'] })
 
-  const sections: { id: SectionId; configured: boolean }[] = data
+  const status = (on: boolean) => ({ status: on ? ('ok' as const) : ('off' as const), statusLabel: on ? t('settings.configured') : t('settings.notConfigured') })
+  const ICONS: Record<SectionId, ReactNode> = {
+    general: <Globe />,
+    agents: <Bot />,
+    sso: <LogIn />,
+    ldap: <LibraryBig />,
+    mfa: <ShieldCheck />,
+    smtp: <Mail />,
+    ai: <Sparkles />,
+    gitops: <GitBranch />,
+    costs: <Coins />,
+  }
+  const item = (id: SectionId, on: boolean) => ({ id, label: t(`settings.nav.${id}`), icon: ICONS[id], ...status(on) })
+  const groups: SectionNavGroup<SectionId>[] = data
     ? [
-        { id: 'general', configured: data.server.publicURL.trim() !== '' },
-        // Works with the defaults (same-version image, system CAs).
-        { id: 'agents', configured: true },
-        ...(data.oidc || data.ldap ? [{ id: 'auth' as const, configured: !!data.oidc?.enabled || !!data.ldap?.enabled || data.mfa.require }] : []),
-        { id: 'smtp', configured: data.smtp.host.trim() !== '' },
-        { id: 'ai', configured: data.ai.enabled && data.ai.model !== '' },
-        // Works with the defaults (no team or platform namespaces: everything Flux applies is "Flux").
-        { id: 'gitops', configured: true },
-        { id: 'costs', configured: data.costs.cpuCoreHour > 0 || data.costs.memoryGiBHour > 0 },
+        {
+          label: t('settings.group.instance'),
+          items: [
+            item('general', data.server.publicURL.trim() !== ''),
+            // Works with the defaults (same-version image, system CAs).
+            item('agents', true),
+          ],
+        },
+        {
+          label: t('settings.group.auth'),
+          items: [
+            ...(data.oidc ? [item('sso', data.oidc.enabled)] : []),
+            ...(data.ldap ? [item('ldap', data.ldap.enabled)] : []),
+            item('mfa', data.mfa.require),
+          ],
+        },
+        {
+          label: t('settings.group.integrations'),
+          items: [
+            item('smtp', data.smtp.host.trim() !== ''),
+            item('ai', data.ai.enabled && data.ai.model !== ''),
+            // Works with the defaults (no team or platform namespaces: everything Flux applies is "Flux").
+            item('gitops', true),
+          ],
+        },
+        { label: t('settings.group.other'), items: [item('costs', data.costs.cpuCoreHour > 0 || data.costs.memoryGiBHour > 0)] },
       ]
     : []
-  // A value from the URL is user input: an unknown one falls back to the first.
-  const active: SectionId = sections.some((s) => s.id === filters.section) ? (filters.section as SectionId) : 'general'
+  const ids = groups.flatMap((g) => g.items.map((i) => i.id))
+  // A value from the URL is user input: an unknown one falls back to the
+  // first. "auth" is the single sign-in section this page used to have.
+  const wanted = filters.section === 'auth' ? 'sso' : filters.section
+  const active: SectionId = ids.includes(wanted as SectionId) ? (wanted as SectionId) : 'general'
+  const onAuthSaved = () => {
+    onSaved()
+    void queryClient.invalidateQueries({ queryKey: ['auth-status'] })
+  }
 
   return (
     <div>
@@ -61,77 +98,19 @@ export function Settings() {
       {settingsQuery.isError && <Alert tone="danger">{apiErrorText(settingsQuery.error, t('common.error'))}</Alert>}
 
       {data && (
-        <div className="flex flex-col gap-6 md:flex-row md:items-start">
-          {/* Phone: a select instead of a side column that would push the form down. */}
-          <div className="md:hidden">
-            <Select value={active} onChange={(e) => setFilters({ section: e.target.value })} aria-label={t('settings.sectionsLabel')}>
-              {sections.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {t(`settings.nav.${s.id}`)} · {s.configured ? t('settings.configured') : t('settings.notConfigured')}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <nav aria-label={t('settings.sectionsLabel')} className="hidden w-56 shrink-0 md:block">
-            <ul className="space-y-0.5">
-              {sections.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    onClick={() => setFilters({ section: s.id === 'general' ? '' : s.id })}
-                    aria-current={active === s.id ? 'page' : undefined}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-fg-muted hover:bg-surface-hover hover:text-fg',
-                      active === s.id && 'bg-primary-soft font-medium text-fg',
-                    )}
-                  >
-                    <span className="flex-1">{t(`settings.nav.${s.id}`)}</span>
-                    <span
-                      className={cn('h-2 w-2 shrink-0 rounded-full', s.configured ? 'bg-success' : 'border border-border-strong')}
-                      title={s.configured ? t('settings.configured') : t('settings.notConfigured')}
-                    />
-                    <span className="sr-only">{s.configured ? t('settings.configured') : t('settings.notConfigured')}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
-          <div className="min-w-0 max-w-3xl flex-1">
+        <SectionNav groups={groups} active={active} onSelect={(id) => setFilters({ section: id === 'general' ? '' : id })} label={t('settings.sectionsLabel')}>
             {active === 'general' && <GeneralCard initial={data.server} onSaved={onSaved} />}
             {active === 'agents' && (
               <AgentsCard initial={data.server} serverVersion={data.serverVersion} defaultAgentImage={data.defaultAgentImage} agentCAAuto={data.agentCAAuto} onSaved={onSaved} />
             )}
-            {active === 'auth' && (
-              <div className="space-y-4">
-                {data.oidc && (
-                  <OIDCSettingsCard
-                    initial={data.oidc}
-                    publicURL={data.server.publicURL}
-                    onSaved={() => {
-                      onSaved()
-                      void queryClient.invalidateQueries({ queryKey: ['auth-status'] })
-                    }}
-                  />
-                )}
-                <MFAPolicyCard initial={data.mfa} onSaved={onSaved} />
-                {data.ldap && (
-                  <LDAPSettingsCard
-                    initial={data.ldap}
-                    onSaved={() => {
-                      onSaved()
-                      void queryClient.invalidateQueries({ queryKey: ['auth-status'] })
-                    }}
-                  />
-                )}
-              </div>
-            )}
+            {active === 'sso' && data.oidc && <OIDCSettingsCard initial={data.oidc} publicURL={data.server.publicURL} onSaved={onAuthSaved} />}
+            {active === 'ldap' && data.ldap && <LDAPSettingsCard initial={data.ldap} onSaved={onAuthSaved} />}
+            {active === 'mfa' && <MFAPolicyCard initial={data.mfa} publicURL={data.server.publicURL} onSaved={onSaved} />}
             {active === 'smtp' && <SMTPCard initial={data.smtp} onSaved={onSaved} />}
             {active === 'ai' && <AISettingsCard initial={data.ai} onSaved={onSaved} />}
             {active === 'gitops' && <GitOpsSettingsCard initial={data.gitops} onSaved={onSaved} />}
             {active === 'costs' && <CostsCard initial={data.costs} onSaved={onSaved} />}
-          </div>
-        </div>
+        </SectionNav>
       )}
     </div>
   )
@@ -174,8 +153,8 @@ function GeneralCard({ initial, onSaved }: { initial: settingsApi.ServerSettings
 
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('settings.server.title')}</h2>
-      <p className="mt-1 text-xs text-fg-muted">{t('settings.server.hint')}</p>
+      <h2 className="text-base font-semibold">{t('settings.server.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t('settings.server.hint')}</p>
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <Field label={t('settings.server.publicURL')} hint={t('settings.server.publicURLHint')}>
           <Input mono type="url" value={publicURL} onChange={(e) => setPublicURL(e.target.value)} placeholder={window.location.origin} />
@@ -208,8 +187,8 @@ function AgentsCard({ initial, onSaved, serverVersion, defaultAgentImage, agentC
 
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('settings.agents.title')}</h2>
-      <p className="mt-1 text-xs text-fg-muted">{t('settings.agents.hint')}</p>
+      <h2 className="text-base font-semibold">{t('settings.agents.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t('settings.agents.hint')}</p>
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <Field label={t('settings.server.agentImage')} hint={t('settings.server.agentImageHint', { version: serverVersion, image: defaultAgentImage })}>
           <Input mono value={agentImage} onChange={(e) => setAgentImage(e.target.value)} placeholder={defaultAgentImage} />
@@ -264,8 +243,8 @@ function SMTPCard({ initial, onSaved }: { initial: settingsApi.SMTPSettings; onS
   }
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('settings.smtp.title')}</h2>
-      <p className="mt-1 text-xs text-fg-muted">{t('settings.smtp.hint')}</p>
+      <h2 className="text-base font-semibold">{t('settings.smtp.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t('settings.smtp.hint')}</p>
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
           <Field label={t('settings.smtp.host')}>
@@ -334,8 +313,8 @@ function CostsCard({ initial, onSaved }: { initial: settingsApi.CostSettings; on
   }
   return (
     <Card className="p-5">
-      <h2 className="text-sm font-semibold">{t('settings.costs.title')}</h2>
-      <p className="mt-1 text-xs text-fg-muted">{t('settings.costs.hint')}</p>
+      <h2 className="text-base font-semibold">{t('settings.costs.title')}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{t('settings.costs.hint')}</p>
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={t('settings.costs.cpu')}>

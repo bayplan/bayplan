@@ -722,7 +722,7 @@
     },
     "oidc": {
       "title": "Inici de sessió únic (OIDC)",
-      "hint": "Qualsevol proveïdor compatible amb OpenID Connect: Entra ID, Keycloak, Okta, Google… Els rols s'assignen per grup a «Grups SSO».",
+      "hint": "Qualsevol proveïdor compatible amb OpenID Connect: Entra ID, Keycloak, Okta, Google… Els rols s'assignen per grup a «Usuaris i accés → Grups».",
       "preset": "Plantilla",
       "presetGeneric": "Genèric",
       "enabled": "Habilitar l'inici de sessió amb aquest proveïdor",
@@ -791,7 +791,10 @@
       "smtp": "Correu (SMTP)",
       "ai": "IA",
       "costs": "Costos",
-      "gitops": "Origen GitOps"
+      "gitops": "Origen GitOps",
+      "sso": "Inici de sessió únic (OIDC)",
+      "ldap": "Directori (LDAP)",
+      "mfa": "Verificació en dos passos"
     },
     "sectionsLabel": "Seccions de configuració",
     "configured": "Configurat",
@@ -830,7 +833,7 @@
     },
     "ldap": {
       "title": "Accés amb directori (LDAP)",
-      "hint": "Active Directory, OpenLDAP, FreeIPA… Els usuaris del directori entren amb el mateix formulari que els locals; els rols surten dels seus grups a «Grups SSO». Els comptes locals sempre tenen prioritat.",
+      "hint": "Active Directory, OpenLDAP, FreeIPA… Els usuaris del directori entren amb el mateix formulari que els locals; els rols surten dels seus grups a «Usuaris i accés → Grups». Els comptes locals sempre tenen prioritat.",
       "enabled": "Activa l'accés amb aquest directori",
       "enabledHint": "En desar es comprova que el directori respon i que el compte de servei es pot autenticar.",
       "displayName": "Nom",
@@ -871,9 +874,25 @@
     },
     "mfa": {
       "title": "Verificació en dos passos",
-      "hint": "Els usuaris amb contrasenya (locals i LDAP) poden afegir un codi d'una app d'autenticació. Els d'SSO el tenen al seu proveïdor d'identitat.",
+      "hint": "Els usuaris amb contrasenya (locals i LDAP) confirmen els inicis de sessió amb una passkey o una app d'autenticació. Els d'SSO el tenen al seu proveïdor d'identitat.",
       "require": "Exigeix la verificació en dos passos",
-      "requireHint": "Qui no la tingui la configurarà en el proper inici de sessió i no la podrà desactivar."
+      "requireHint": "Qui no la tingui la configurarà en el proper inici de sessió i no la podrà desactivar.",
+      "seeUsers": "Mostra els usuaris",
+      "methodsTitle": "Mètodes disponibles",
+      "passkeysMethod": "Empremta, cara, Windows Hello o clau de seguretat. Resisteix el phishing; és el mètode preferit.",
+      "passkeysNeedURL": "En producció, les passkeys necessiten la URL pública amb HTTPS:",
+      "appMethod": "Codis de sis dígits de Google Authenticator, Microsoft Authenticator, 1Password…",
+      "recoveryNote": "Cada usuari rep a més codis de recuperació d'un sol ús. Podeu restablir la verificació d'un usuari a Usuaris i accés.",
+      "ownTitle": "Configureu la vostra verificació en dos passos",
+      "ownHint": "Passkeys, app d'autenticació i codis de recuperació del vostre compte.",
+      "summary_one": "{{count}} de {{total}} usuaris amb contrasenya la tenen activada",
+      "summary_other": "{{count}} de {{total}} usuaris amb contrasenya la tenen activada"
+    },
+    "group": {
+      "auth": "Autenticació",
+      "integrations": "Integracions",
+      "other": "Altres",
+      "instance": "Instància"
     }
   },
   "audit": {
@@ -1879,5 +1898,31 @@
     "methodPasskey": "Passkey",
     "methodApp": "App",
     "activate": "Activa"
+  },
+  "account": {
+    "title": "El meu compte",
+    "nav": {
+      "profile": "Perfil",
+      "preferences": "Preferències",
+      "security": "Seguretat",
+      "tokens": "Tokens d'API"
+    },
+    "securityAttention": "Verificació en dos passos exigida",
+    "passwordChanged": "Contrasenya canviada. S'han tancat les altres sessions.",
+    "requiredByAdmin": "Exigida pel vostre administrador.",
+    "recoveryTitle": "Codis de recuperació",
+    "recoveryLeft_one": "En queda {{count}}",
+    "recoveryLeft_other": "En queden {{count}}",
+    "recoveryHint": "Codis d'un sol ús per entrar si perdeu les passkeys i l'app d'autenticació.",
+    "recoveryLow": "Us queden pocs codis de recuperació: genereu-ne de nous i deseu-los en un lloc segur.",
+    "oidcManaged": "El vostre inici de sessió i el segon factor els gestiona {{provider}}.",
+    "ldapPassword": "La contrasenya és la del compte del directori: es canvia allà."
+  },
+  "access": {
+    "title": "Usuaris i accés",
+    "tabs": {
+      "users": "Usuaris",
+      "groups": "Grups"
+    }
   }
 }

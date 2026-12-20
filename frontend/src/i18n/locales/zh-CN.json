@@ -722,7 +722,7 @@
     },
     "oidc": {
       "title": "单点登录（OIDC）",
-      "hint": "任何 OpenID Connect 提供商：Entra ID、Keycloak、Okta、Google 等。角色在“SSO 组”中按组授予。",
+      "hint": "任何 OpenID Connect 提供商：Entra ID、Keycloak、Okta、Google 等。角色在“用户和访问 → 组”中按组授予。",
       "preset": "预设",
       "presetGeneric": "通用",
       "enabled": "启用此提供商登录",
@@ -791,7 +791,10 @@
       "smtp": "邮件（SMTP）",
       "ai": "AI",
       "costs": "成本",
-      "gitops": "GitOps 来源"
+      "gitops": "GitOps 来源",
+      "sso": "单点登录 (OIDC)",
+      "ldap": "目录 (LDAP)",
+      "mfa": "两步验证"
     },
     "sectionsLabel": "设置分区",
     "configured": "已配置",
@@ -830,7 +833,7 @@
     },
     "ldap": {
       "title": "目录登录 (LDAP)",
-      "hint": "Active Directory、OpenLDAP、FreeIPA 等。目录用户使用与本地用户相同的表单登录；角色来自其在“SSO 组”中的组。本地账户始终优先。",
+      "hint": "Active Directory、OpenLDAP、FreeIPA 等。目录用户使用与本地用户相同的表单登录；角色来自其在“用户和访问 → 组”中的组。本地账户始终优先。",
       "enabled": "启用此目录登录",
       "enabledHint": "保存时会检查目录是否响应以及服务账户能否绑定。",
       "displayName": "名称",
@@ -871,9 +874,25 @@
     },
     "mfa": {
       "title": "两步验证",
-      "hint": "使用密码登录的用户（本地和 LDAP）可以添加身份验证器应用的验证码。SSO 用户由其身份提供商提供。",
+      "hint": "使用密码登录的用户（本地和 LDAP）通过通行密钥或身份验证器应用确认登录。SSO 用户由其身份提供商提供。",
       "require": "要求两步验证",
-      "requireHint": "未设置的用户将在下次登录时设置，且无法关闭。"
+      "requireHint": "未设置的用户将在下次登录时设置，且无法关闭。",
+      "seeUsers": "查看用户",
+      "methodsTitle": "可用方式",
+      "passkeysMethod": "指纹、面容、Windows Hello 或安全密钥。可防钓鱼，是首选方式。",
+      "passkeysNeedURL": "在生产环境中，通行密钥需要使用 HTTPS 的公共 URL：",
+      "appMethod": "来自 Google Authenticator、Microsoft Authenticator、1Password 等应用的六位验证码。",
+      "recoveryNote": "每个用户还会获得一次性恢复码。可在“用户和访问”中重置用户的两步验证。",
+      "ownTitle": "设置您自己的两步验证",
+      "ownHint": "您账户的通行密钥、身份验证器应用和恢复码。",
+      "summary_one": "{{total}} 个密码用户中有 {{count}} 个已启用",
+      "summary_other": "{{total}} 个密码用户中有 {{count}} 个已启用"
+    },
+    "group": {
+      "auth": "身份验证",
+      "integrations": "集成",
+      "other": "其他",
+      "instance": "实例"
     }
   },
   "audit": {
@@ -1879,5 +1898,31 @@
     "methodPasskey": "通行密钥",
     "methodApp": "应用",
     "activate": "启用"
+  },
+  "account": {
+    "title": "我的账户",
+    "nav": {
+      "profile": "个人资料",
+      "preferences": "偏好设置",
+      "security": "安全",
+      "tokens": "API 令牌"
+    },
+    "securityAttention": "需要两步验证",
+    "passwordChanged": "密码已更改。您的其他会话已结束。",
+    "requiredByAdmin": "管理员要求启用。",
+    "recoveryTitle": "恢复码",
+    "recoveryLeft_one": "剩余 {{count}} 个",
+    "recoveryLeft_other": "剩余 {{count}} 个",
+    "recoveryHint": "一次性代码，用于在同时丢失通行密钥和身份验证器应用时登录。",
+    "recoveryLow": "恢复码所剩无几：请生成新的恢复码并妥善保存。",
+    "oidcManaged": "您的登录及其第二因素由 {{provider}} 管理。",
+    "ldapPassword": "您的密码是目录账户的密码：请在目录中修改。"
+  },
+  "access": {
+    "title": "用户和访问",
+    "tabs": {
+      "users": "用户",
+      "groups": "组"
+    }
   }
 }

@@ -119,12 +119,12 @@ export function OIDCSettingsCard({ initial, publicURL, onSaved }: Props) {
     <Card className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold">{t('settings.oidc.title')}</h2>
-          <p className="mt-1 text-xs text-fg-muted">{t('settings.oidc.hint')}</p>
+          <h2 className="text-base font-semibold">{t('settings.oidc.title')}</h2>
+          <p className="mt-1 text-sm text-fg-muted">{t('settings.oidc.hint')}</p>
         </div>
-        <label className="flex items-center text-xs text-fg-muted">
+        <label className="flex items-center text-sm text-fg-muted">
           {t('settings.oidc.preset')}
-          <Select defaultValue="generic" onChange={(e) => applyPreset(e.target.value as Preset)} className="ml-2 h-7 w-auto text-xs">
+          <Select defaultValue="generic" onChange={(e) => applyPreset(e.target.value as Preset)} className="ml-2 h-8 w-auto text-sm">
             <option value="generic">{t('settings.oidc.presetGeneric')}</option>
             <option value="entra">Microsoft Entra ID</option>
             <option value="keycloak">Keycloak</option>
