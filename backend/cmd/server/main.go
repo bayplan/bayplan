@@ -24,6 +24,7 @@ import (
 	"github.com/bayplan/bayplan/internal/agent"
 	"github.com/bayplan/bayplan/internal/ai"
 	"github.com/bayplan/bayplan/internal/api"
+	"github.com/bayplan/bayplan/internal/audit"
 	"github.com/bayplan/bayplan/internal/auth"
 	"github.com/bayplan/bayplan/internal/backup"
 	"github.com/bayplan/bayplan/internal/clientip"
@@ -40,6 +41,7 @@ import (
 	"github.com/bayplan/bayplan/internal/kubectl"
 	"github.com/bayplan/bayplan/internal/ldap"
 	"github.com/bayplan/bayplan/internal/metrics"
+	"github.com/bayplan/bayplan/internal/mfa"
 	"github.com/bayplan/bayplan/internal/middleware"
 	"github.com/bayplan/bayplan/internal/notify"
 	"github.com/bayplan/bayplan/internal/oidc"
@@ -110,8 +112,10 @@ func run() error {
 			return runBackup(cfg, logger, os.Args[2:])
 		case "restore":
 			return runRestore(cfg, logger, os.Args[2:])
+		case "reset-mfa":
+			return runResetMFA(cfg, logger, os.Args[2:])
 		default:
-			return fmt.Errorf("unknown subcommand %q (available: reencrypt, backup, restore)", os.Args[1])
+			return fmt.Errorf("unknown subcommand %q (available: reencrypt, backup, restore, reset-mfa)", os.Args[1])
 		}
 	}
 
@@ -687,6 +691,47 @@ func runReencrypt(cfg *config.Config, logger *slog.Logger) error {
 
 // runBackup writes a dump of the database to a file ("-" = stdout), the same
 // one the UI downloads: `docker exec bayplan bayplan backup - > bayplan.dump`.
+// runResetMFA turns off two-step verification for one user and closes their
+// sessions: the way back in for the only admin when their phone and their
+// recovery codes are both gone (any other user can be reset from the UI).
+// It needs database access, which is already the keys to the instance.
+func runResetMFA(cfg *config.Config, logger *slog.Logger, args []string) error {
+	if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
+		return errors.New("usage: bayplan reset-mfa <username>")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	stopDB, err := openDatabase(ctx, cfg, logger)
+	if err != nil {
+		return err
+	}
+	defer stopDB()
+	if err := db.Migrate(cfg.DatabaseURL); err != nil {
+		return err
+	}
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	var userID int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE username = $1`, args[0]).Scan(&userID); err != nil {
+		return fmt.Errorf("user %q not found", args[0])
+	}
+	if err := (&mfa.Store{DB: pool}).Disable(ctx, userID); err != nil {
+		return err
+	}
+	if err := session.RevokeAllForUser(ctx, pool, userID); err != nil {
+		return err
+	}
+	audit.Log(ctx, pool, logger, audit.Entry{
+		UserID: &userID, ActorUsername: "bayplan reset-mfa", Action: "user.mfa_reset", Result: audit.ResultSuccess,
+		Detail: map[string]any{"username": args[0], "via": "cli"},
+	})
+	fmt.Printf("Two-step verification removed for %s; their sessions were closed.\n", args[0])
+	return nil
+}
+
 func runBackup(cfg *config.Config, logger *slog.Logger, args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: bayplan backup <file|->")

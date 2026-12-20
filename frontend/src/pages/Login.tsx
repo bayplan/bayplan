@@ -2,7 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
-import { getAuthStatus, goToSsoLogin } from '../api/auth'
+import { getAuthStatus, goToSsoLogin, isMFAChallenge, type MFAEnrollment } from '../api/auth'
+import type { CurrentUser } from '../hooks/useAuth'
+import { CodeField, EnrollmentQR, RecoveryCodes } from '../components/mfa/MFAParts'
 import { LanguageToggle } from '../components/LanguageToggle'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { Brand } from '../components/Brand'
@@ -33,7 +35,7 @@ function loginErrorKey(err: unknown): string {
 
 export function Login() {
   const { t } = useTranslation()
-  const { login } = useAuth()
+  const { login, verifyMFA } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -46,6 +48,13 @@ export function Login() {
   const [ssoName, setSsoName] = useState('')
   const [ldapEnabled, setLdapEnabled] = useState(false)
   const [ldapName, setLdapName] = useState('')
+  // Second step: 'verify' asks for a code, 'enroll' sets up the app first
+  // (policy), 'codes' shows the recovery codes of a fresh enrollment.
+  const [step, setStep] = useState<'password' | 'verify' | 'enroll' | 'codes'>('password')
+  const [enrollment, setEnrollment] = useState<MFAEnrollment | null>(null)
+  const [code, setCode] = useState('')
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
+  const [signedIn, setSignedIn] = useState<CurrentUser | null>(null)
 
   useEffect(() => {
     // First boot: until the admin has completed /setup with the
@@ -70,21 +79,63 @@ export function Login() {
     if (ssoError) setError(Object.hasOwn(SSO_ERROR_KEYS, ssoError) ? SSO_ERROR_KEYS[ssoError] : 'login.errorSso')
   }, [searchParams])
 
+  // Initial view according to the user's preference (landing page). It is read from the login response and not from the
+  // preferences context, which in this render still has the previous values.
+  // A deep link that sent here wins over the landing page. With a forced
+  // password change ProtectedRoute bounces to /change-password and passes
+  // it along again.
+  function enter(user: CurrentUser | null) {
+    const back = safeReturnPath(location.state)
+    navigate(back ?? (user?.preferences?.landingPage === 'fleet' ? '/fleet/attention' : '/'), { replace: true })
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
     setSubmitting(true)
     try {
-      const user = await login(username, password)
-      // Initial view according to the user's preference (landing page). It is read from the login response and not from the
-      // preferences context, which in this render still has the previous values.
-      // A deep link that sent here wins over the landing page. With a forced
-      // password change ProtectedRoute bounces to /change-password and passes
-      // it along again.
-      const back = safeReturnPath(location.state)
-      navigate(back ?? (user?.preferences?.landingPage === 'fleet' ? '/fleet/attention' : '/'), { replace: true })
+      const result = await login(username, password)
+      if (isMFAChallenge(result)) {
+        setCode('')
+        setPassword('')
+        setEnrollment(result.mfa === 'enroll' ? result.enrollment : null)
+        setStep(result.mfa)
+        return
+      }
+      enter(result)
     } catch (err) {
       setError(loginErrorKey(err))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleCode(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setSubmitting(true)
+    try {
+      const result = await verifyMFA(code)
+      if (result.recoveryCodes?.length) {
+        setSignedIn(result)
+        setRecoveryCodes(result.recoveryCodes)
+        setStep('codes')
+        return
+      }
+      enter(result)
+    } catch (err) {
+      setCode('')
+      const reason = apiErrorText(err, '')
+      if (reason === 'mfa_expired') {
+        // The challenge lapsed (5 minutes) or was reset: back to the password.
+        setStep('password')
+        setError('mfa.errorExpired')
+      } else if (httpStatus(err) === 403 && Object.hasOwn(SSO_ERROR_KEYS, reason)) {
+        setStep('password')
+        setError(SSO_ERROR_KEYS[reason])
+      } else {
+        setError(httpStatus(err) === 429 ? 'mfa.errorTooMany' : 'mfa.errorInvalid')
+      }
     } finally {
       setSubmitting(false)
     }
@@ -107,57 +158,99 @@ export function Login() {
         </div>
 
         <div className="p-8">
-          <h1 className="text-xl font-semibold text-fg">{t('login.title')}</h1>
+          {step === 'password' && (
+            <>
+            <h1 className="text-xl font-semibold text-fg">{t('login.title')}</h1>
 
-          <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-            <Field
-              label={t('login.username')}
-              hint={ldapEnabled ? t('login.ldapHint', { directory: ldapName || t('login.ldapDefaultName') }) : undefined}
+            <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+              <Field
+                label={t('login.username')}
+                hint={ldapEnabled ? t('login.ldapHint', { directory: ldapName || t('login.ldapDefaultName') }) : undefined}
+              >
+                <Input
+                  id="username"
+                  name="username"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                />
+              </Field>
+              <Field label={t('login.password')}>
+                <Input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </Field>
+
+              {error && <Alert tone="danger">{t(error)}</Alert>}
+
+              <Button type="submit" variant="primary" disabled={submitting} className="w-full">
+                {t('login.submit')}
+              </Button>
+            </form>
+
+            <div className="my-4 flex items-center gap-2 text-xs text-fg-muted">
+              <div className="h-px flex-1 bg-border" />
+              {t('login.or')}
+              <div className="h-px flex-1 bg-border" />
+            </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!ssoEnabled}
+              title={ssoEnabled ? undefined : t('login.ssoComingSoon')}
+              onClick={() => goToSsoLogin()}
+              className="w-full"
             >
-              <Input
-                id="username"
-                name="username"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-              />
-            </Field>
-            <Field label={t('login.password')}>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </Field>
-
-            {error && <Alert tone="danger">{t(error)}</Alert>}
-
-            <Button type="submit" variant="primary" disabled={submitting} className="w-full">
-              {t('login.submit')}
+              {t('login.sso', { provider: ssoName || 'SSO' })}
             </Button>
-          </form>
+            </>
+          )}
 
-          <div className="my-4 flex items-center gap-2 text-xs text-fg-muted">
-            <div className="h-px flex-1 bg-border" />
-            {t('login.or')}
-            <div className="h-px flex-1 bg-border" />
-          </div>
+          {(step === 'verify' || step === 'enroll') && (
+            <>
+              <h1 className="text-xl font-semibold text-fg">{step === 'enroll' ? t('mfa.enrollTitle') : t('mfa.verifyTitle')}</h1>
+              <p className="mt-1 text-sm text-fg-muted">{step === 'enroll' ? t('mfa.enrollHint') : t('mfa.verifyHint')}</p>
+              <form className="mt-6 space-y-4" onSubmit={handleCode}>
+                {step === 'enroll' && enrollment && <EnrollmentQR enrollment={enrollment} />}
+                <CodeField value={code} onChange={setCode} allowRecovery={step === 'verify'} autoFocus />
+                {error && <Alert tone="danger">{t(error)}</Alert>}
+                <Button type="submit" variant="primary" disabled={submitting} className="w-full">
+                  {step === 'enroll' ? t('mfa.enrollSubmit') : t('mfa.verifySubmit')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full"
+                  onClick={() => {
+                    setStep('password')
+                    setError(null)
+                  }}
+                >
+                  {t('mfa.back')}
+                </Button>
+              </form>
+            </>
+          )}
 
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!ssoEnabled}
-            title={ssoEnabled ? undefined : t('login.ssoComingSoon')}
-            onClick={() => goToSsoLogin()}
-            className="w-full"
-          >
-            {t('login.sso', { provider: ssoName || 'SSO' })}
-          </Button>
+          {step === 'codes' && (
+            <>
+              <h1 className="text-xl font-semibold text-fg">{t('mfa.codesTitle')}</h1>
+              <div className="mt-4 space-y-4">
+                <RecoveryCodes codes={recoveryCodes} />
+                <Button type="button" variant="primary" className="w-full" onClick={() => enter(signedIn)}>
+                  {t('mfa.codesContinue')}
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

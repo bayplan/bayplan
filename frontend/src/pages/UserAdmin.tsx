@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Eye, KeyRound, Plus, Power, Trash2, X } from 'lucide-react'
+import { Eye, KeyRound, Plus, Power, ShieldOff, Trash2, X } from 'lucide-react'
 import * as usersApi from '../api/users'
 import * as clustersApi from '../api/clusters'
 import { useAuth } from '../hooks/useAuth'
@@ -97,6 +97,15 @@ export function UserAdmin() {
     onError: (err) => setError(apiErrorText(err, t('userAdmin.actionError'))),
   })
 
+  const resetMFAMutation = useMutation({
+    mutationFn: (userId: number) => usersApi.resetUserMFA(userId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+      setError(null)
+    },
+    onError: (err) => setError(apiErrorText(err, t('userAdmin.actionError'))),
+  })
+
   const disableMutation = useMutation({
     mutationFn: ({ userId, disabled }: { userId: number; disabled: boolean }) =>
       usersApi.setUserDisabled(userId, disabled),
@@ -145,6 +154,11 @@ export function UserAdmin() {
         <>
           {u.username}
           {u.disabled && <span className="ml-1 text-xs font-normal text-danger">({t('userAdmin.disabled')})</span>}
+          {u.mfaEnabled && (
+            <Badge tone="success" className="ml-1.5 align-middle">
+              {t('userAdmin.mfaBadge')}
+            </Badge>
+          )}
         </>
       ),
     },
@@ -263,6 +277,18 @@ export function UserAdmin() {
                   <MenuItem disabled={disableMutation.isPending} onSelect={() => disableMutation.mutate({ userId: u.id, disabled: !u.disabled })}>
                     <Power className="h-4 w-4" aria-hidden="true" />
                     {u.disabled ? t('userAdmin.enable') : t('userAdmin.disable')}
+                  </MenuItem>
+                )}
+                {u.mfaEnabled && (
+                  <MenuItem
+                    disabled={resetMFAMutation.isPending}
+                    onSelect={async () => {
+                      if (!(await confirm({ title: t('userAdmin.mfaReset'), description: t('userAdmin.mfaResetConfirm', { username: u.username }), danger: true, confirmLabel: t('userAdmin.mfaReset') }))) return
+                      resetMFAMutation.mutate(u.id)
+                    }}
+                  >
+                    <ShieldOff className="h-4 w-4" aria-hidden="true" />
+                    {t('userAdmin.mfaReset')}
                   </MenuItem>
                 )}
                 {!esUnoMismo && u.source !== 'oidc' && (

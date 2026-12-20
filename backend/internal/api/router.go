@@ -14,6 +14,7 @@ import (
 	"github.com/bayplan/bayplan/internal/k8s"
 	"github.com/bayplan/bayplan/internal/mcp"
 	"github.com/bayplan/bayplan/internal/metrics"
+	"github.com/bayplan/bayplan/internal/mfa"
 	"github.com/bayplan/bayplan/internal/middleware"
 	"github.com/bayplan/bayplan/internal/rbac"
 	"github.com/bayplan/bayplan/internal/session"
@@ -158,10 +159,21 @@ func NewRouter(d Deps) http.Handler {
 	if d.LDAP != nil {
 		authHandler.LDAP = d.LDAP.Manager
 	}
+	authHandler.Settings = d.Settings
+	if d.Keyring != nil {
+		authHandler.MFA = &mfa.Store{DB: d.DB, Keyring: d.Keyring}
+	}
 
 	mux.HandleFunc("POST /api/auth/login", authHandler.Login)
 	mux.HandleFunc("POST /api/auth/setup", authHandler.Setup)
 	mux.HandleFunc("GET /api/auth/status", authHandler.Status)
+	// Second step of a password sign-in: public like the login, the sealed
+	// challenge cookie it sets is what identifies the user (mfa.go).
+	mux.HandleFunc("POST /api/auth/mfa/verify", authHandler.MFAVerify)
+	mux.Handle("POST /api/auth/mfa/setup", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.MFASetup))))
+	mux.Handle("POST /api/auth/mfa/enable", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.MFAEnable))))
+	mux.Handle("POST /api/auth/mfa/disable", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.MFADisable))))
+	mux.Handle("POST /api/auth/mfa/recovery-codes", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.MFARecoveryCodes))))
 
 	mux.Handle("GET /api/auth/me", requireSession(http.HandlerFunc(authHandler.Me)))
 	mux.Handle("POST /api/auth/logout", requireSession(middleware.RequireCSRF(http.HandlerFunc(authHandler.Logout))))
@@ -351,6 +363,7 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("POST /api/users", requireAdminMutation(usersHandler.Create))
 	mux.Handle("PATCH /api/users/{id}", requireAdminMutation(usersHandler.SetDisabled))
 	mux.Handle("DELETE /api/users/{id}", requireAdminMutation(usersHandler.Delete))
+	mux.Handle("POST /api/users/{id}/mfa/reset", requireAdminMutation(usersHandler.ResetMFA))
 	mux.Handle("GET /api/users/{id}/access", requireAdmin(usersHandler.Access))
 	mux.Handle("POST /api/users/{id}/roles", requireAdminMutation(usersHandler.GrantRole))
 	mux.Handle("DELETE /api/users/{id}/roles/{assignmentId}", requireAdminMutation(usersHandler.RevokeRole))

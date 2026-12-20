@@ -462,6 +462,46 @@ holds the name (`username_conflict`), and deleting it lets the next login create
 paste into group mappings. A stored bind password is only reused against the saved URL and bind
 DN (`sameDirectory`).
 
+### Two-step verification (`internal/mfa`)
+
+TOTP (RFC 6238: HMAC-SHA1, 6 digits, 30 s, ±1 period) for users who sign in with a password,
+local and LDAP. OIDC users do not get it, because their identity provider owns their second factor.
+Implemented with the standard library, with no TOTP dependency. The QR code is rendered
+server-side (`rsc.io/qr`) as a PNG data URL, so the key never goes through a browser script.
+
+- **No half-open sessions.** A correct password with a second step due answers
+  `{"mfa":"verify"}`, or `{"mfa":"enroll", enrollment}` when `settings.auth.mfa.require` is on and
+  the user has no key yet. It also sets a **challenge cookie** sealed with the keyring like the
+  device cookie: context-prefixed, `SameSite=Strict`, path `/api/auth/mfa`, 5 minutes. The
+  cookie carries the user, the source and, when enrolling, the key being set up.
+  `POST /api/auth/mfa/verify` is the only thing that accepts it. No session exists until the code
+  is checked, so no route needs a "password OK but no code yet" exception. A pending key is
+  stored only once a code proves the app holds it.
+- **Single use.** `users.totp_last_step` records the step of the last accepted code. A code for
+  that step or an earlier one is refused, so a code read over a shoulder or phished cannot be
+  replayed inside its 90 s window. `mfa.Store.Check` reads the row `FOR UPDATE` and advances it
+  in the same transaction, so two racing requests cannot both pass.
+- **Recovery codes.** There are 10 of them, 12 symbols each from an alphabet without look-alikes,
+  drawn by rejection sampling. They are stored as SHA-256, since they are random and not
+  passwords. Each works once, and the same field takes them (told apart by length). They are
+  shown once, at enrollment or when regenerated.
+- **Limits.** The second step uses the per-IP login limiter plus an account bucket
+  `mfa:<user>`, and only wrong codes are charged. Profile changes use only the account bucket,
+  so they do not drain the shared IP limiter for colleagues behind a NAT. The device cookie
+  never skips the second step: it only exempts the password step from the shared limiters.
+- **Self-service and recovery.** From the profile: set up, regenerate the recovery codes or turn
+  it off. The last two need a current code, so a stolen session cannot remove the factor.
+  Turning it off is refused while the policy requires it. An admin can reset any user's 2FA
+  under **Users and roles** (`POST /api/users/{id}/mfa/reset`, which also closes their sessions).
+  `bayplan reset-mfa <user>` (CLI, same binary) is the way back for the only admin.
+- **Keys.** The key is stored in `users.totp_secret_encrypted`/`totp_key_id`, is listed in
+  `rotate.Tables` and is re-encrypted by `bayplan reencrypt`. API tokens are not affected: they
+  are created from a session that already passed the second step.
+- **Audit.** `login.local`/`login.ldap` record the password step and `login.mfa` the code
+  (method `totp` or `recovery`). Also audited: `auth.mfa_enabled`, `auth.mfa_disabled`,
+  `auth.mfa_recovery_used` (with the remaining count), `auth.mfa_recovery_regenerated` and
+  `user.mfa_reset`.
+
 ### Connection strategy
 
 (1) The cluster where the server runs is the **local cluster**: when

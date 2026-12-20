@@ -5,6 +5,7 @@ import * as settingsApi from '../api/settings'
 import { Alert, Button, Card, Checkbox, Field, Input, PageHeader, Select, Textarea } from '../components/ui'
 import { OIDCSettingsCard } from '../components/settings/OIDCSettingsCard'
 import { LDAPSettingsCard } from '../components/settings/LDAPSettingsCard'
+import { MFAPolicyCard } from '../components/settings/MFAPolicyCard'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
 import { GitOpsSettingsCard } from '../components/settings/GitOpsSettingsCard'
 import { apiErrorText } from '../lib/errors'
@@ -37,7 +38,7 @@ export function Settings() {
         { id: 'general', configured: data.server.publicURL.trim() !== '' },
         // Works with the defaults (same-version image, system CAs).
         { id: 'agents', configured: true },
-        ...(data.oidc || data.ldap ? [{ id: 'auth' as const, configured: !!data.oidc?.enabled || !!data.ldap?.enabled }] : []),
+        ...(data.oidc || data.ldap ? [{ id: 'auth' as const, configured: !!data.oidc?.enabled || !!data.ldap?.enabled || data.mfa.require }] : []),
         { id: 'smtp', configured: data.smtp.host.trim() !== '' },
         { id: 'ai', configured: data.ai.enabled && data.ai.model !== '' },
         // Works with the defaults (no team or platform namespaces: everything Flux applies is "Flux").
@@ -113,6 +114,7 @@ export function Settings() {
                     }}
                   />
                 )}
+                <MFAPolicyCard initial={data.mfa} onSaved={onSaved} />
                 {data.ldap && (
                   <LDAPSettingsCard
                     initial={data.ldap}

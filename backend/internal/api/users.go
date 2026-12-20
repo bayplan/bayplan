@@ -42,16 +42,18 @@ type roleAssignmentResponse struct {
 }
 
 type userWithRolesResponse struct {
-	ID       int64                    `json:"id"`
-	Username string                   `json:"username"`
-	Source   string                   `json:"source"`
-	Disabled bool                     `json:"disabled"`
-	Roles    []roleAssignmentResponse `json:"roles"`
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
+	Source   string `json:"source"`
+	// MFAEnabled: two-step verification is on (the admin can reset it).
+	MFAEnabled bool                     `json:"mfaEnabled"`
+	Disabled   bool                     `json:"disabled"`
+	Roles      []roleAssignmentResponse `json:"roles"`
 }
 
 // List returns every user with their current role assignments.
 func (h *UsersHandler) List(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.DB.Query(r.Context(), `SELECT id, username, source, disabled FROM users ORDER BY username`)
+	rows, err := h.DB.Query(r.Context(), `SELECT id, username, source, disabled, totp_enabled_at IS NOT NULL FROM users ORDER BY username`)
 	if err != nil {
 		h.Logger.Error("users.list: failed querying users", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -61,7 +63,7 @@ func (h *UsersHandler) List(w http.ResponseWriter, r *http.Request) {
 	order := []int64{}
 	for rows.Next() {
 		var u userWithRolesResponse
-		if err := rows.Scan(&u.ID, &u.Username, &u.Source, &u.Disabled); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.Source, &u.Disabled, &u.MFAEnabled); err != nil {
 			rows.Close()
 			h.Logger.Error("users.list: failed reading user", "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)

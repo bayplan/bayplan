@@ -676,7 +676,10 @@
       "admin": "todo, incluido borrar, drenar y terminal",
       "editor": "desplegar, escalar, reiniciar y aplicar YAML",
       "readonly": "solo lectura y logs"
-    }
+    },
+    "mfaBadge": "2FA",
+    "mfaReset": "Restablecer la verificación en dos pasos",
+    "mfaResetConfirm": "¿Quitar la verificación en dos pasos de {{username}} y cerrar sus sesiones? Si es obligatoria, la configurará de nuevo en su próximo inicio de sesión."
   },
   "groupMappings": {
     "navTitle": "Grupos SSO",
@@ -865,6 +868,12 @@
       "testUserHint": "«Probar conexión» busca este usuario y muestra sus grupos, sin su contraseña.",
       "validating": "Comprobando el directorio…",
       "inactive": "El acceso con directorio está activado pero no funciona: {{error}}"
+    },
+    "mfa": {
+      "title": "Verificación en dos pasos",
+      "hint": "Los usuarios con contraseña (locales y LDAP) pueden añadir un código de una app de autenticación. Los de SSO lo tienen en su proveedor de identidad.",
+      "require": "Exigir la verificación en dos pasos",
+      "requireHint": "Quien no la tenga la configurará en su próximo inicio de sesión y no podrá desactivarla."
     }
   },
   "audit": {
@@ -1803,5 +1812,42 @@
       "Exact": "Exacta",
       "RegularExpression": "Regex"
     }
+  },
+  "mfa": {
+    "qrAlt": "Código QR para la app de autenticación",
+    "scanHint": "Escanea el código QR con una app de autenticación (Google Authenticator, Microsoft Authenticator, 1Password, Aegis…).",
+    "manualHint": "¿No puedes escanearlo? Escribe esta clave en la app:",
+    "code": "Código de seis dígitos",
+    "codeOrRecovery": "Código de la app o código de recuperación",
+    "codeOrRecoveryHint": "Si has perdido el móvil, escribe uno de tus códigos de recuperación.",
+    "recoveryWarning": "Guarda estos códigos de recuperación en un lugar seguro. Cada uno sirve una vez si pierdes el acceso a tu app de autenticación. No se volverán a mostrar.",
+    "download": "Descargar",
+    "enrollTitle": "Configurar la verificación en dos pasos",
+    "enrollHint": "Tu administrador exige la verificación en dos pasos. Añade Bayplan a tu app de autenticación y escribe el código que muestre.",
+    "verifyTitle": "Verificación en dos pasos",
+    "verifyHint": "Escribe el código de tu app de autenticación.",
+    "enrollSubmit": "Activar y entrar",
+    "verifySubmit": "Verificar",
+    "back": "Volver",
+    "codesTitle": "Códigos de recuperación",
+    "codesContinue": "Continuar",
+    "errorExpired": "La verificación ha caducado. Vuelve a iniciar sesión.",
+    "errorTooMany": "Demasiados intentos. Espera un minuto y vuelve a probar.",
+    "errorInvalid": "El código no es válido. Comprueba la hora del móvil y vuelve a probar.",
+    "errorRequired": "Tu administrador exige la verificación en dos pasos: no se puede desactivar.",
+    "setupTitle": "Activar la verificación en dos pasos",
+    "disableTitle": "Desactivar la verificación en dos pasos",
+    "regenerateTitle": "Nuevos códigos de recuperación",
+    "codesDone": "Hecho",
+    "title": "Verificación en dos pasos",
+    "on": "Activada",
+    "off": "Desactivada",
+    "onHint": "Al entrar se pide, tras la contraseña, un código de tu app de autenticación.",
+    "offHint": "Añade a tu contraseña un código de una app de autenticación, para que una contraseña robada no baste para entrar.",
+    "requiredHint": "Tu administrador exige la verificación en dos pasos. Configúrala ahora o se te pedirá en tu próximo inicio de sesión.",
+    "enable": "Activar",
+    "regenerate": "Nuevos códigos de recuperación",
+    "disable": "Desactivar",
+    "confirmWithCode": "Confirma con un código de tu app o un código de recuperación."
   }
 }

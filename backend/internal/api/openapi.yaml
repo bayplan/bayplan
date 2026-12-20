@@ -174,8 +174,8 @@ paths:
     post:
       tags:
       - Auth
-      summary: Local login (session cookie + CSRF cookie)
-      description: No authentication.
+      summary: Password login, local or LDAP (session cookie + CSRF cookie)
+      description: 'No authentication. With two-step verification due it answers {"mfa":"verify"} or {"mfa":"enroll","enrollment":{...}} and no session yet: the code goes to POST /api/auth/mfa/verify.'
       responses:
         '200':
           description: OK
@@ -186,6 +186,95 @@ paths:
               type: object
               properties:
                 username: {}
+  /api/auth/mfa/verify:
+    post:
+      tags:
+      - Auth
+      summary: Second sign-in step: TOTP or recovery code
+      description: 'No session: the challenge cookie set by /api/auth/login identifies the user. 200 opens the session (with recoveryCodes after an enrollment); 401 invalid_code or mfa_expired.'
+      responses:
+        '200':
+          description: OK
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: {}
+  /api/auth/mfa/setup:
+    post:
+      tags:
+      - Auth
+      summary: New TOTP key for the profile (secret, otpauth URI, QR)
+      description: 'With a cookie session only (not an API token); requires the X-CSRF-Token header.'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+  /api/auth/mfa/enable:
+    post:
+      tags:
+      - Auth
+      summary: Turn two-step verification on with the first code; returns the recovery codes
+      description: 'With a cookie session only (not an API token); requires the X-CSRF-Token header.'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: {}
+  /api/auth/mfa/disable:
+    post:
+      tags:
+      - Auth
+      summary: Turn two-step verification off (needs a current code; refused while the policy requires it)
+      description: 'With a cookie session only (not an API token); requires the X-CSRF-Token header.'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: {}
+  /api/auth/mfa/recovery-codes:
+    post:
+      tags:
+      - Auth
+      summary: New recovery codes (needs a current code)
+      description: 'With a cookie session only (not an API token); requires the X-CSRF-Token header.'
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: No session
+      security:
+      - cookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: {}
   /api/auth/logout:
     post:
       tags:
@@ -4466,6 +4555,22 @@ paths:
           application/json:
             schema:
               type: object
+  /api/users/{id}/mfa/reset:
+    post:
+      tags:
+      - Users
+      summary: Reset a user's two-step verification and close their sessions
+      description: Global admin. With a cookie, requires the X-CSRF-Token header (value of the bayplan_csrf cookie); not with an API token.
+      responses:
+        '204':
+          description: Reset
+        '401':
+          description: No session
+        '403':
+          description: Forbidden
+      security:
+      - cookieAuth: []
+      - bearerAuth: []
   /api/users/{id}:
     patch:
       tags:

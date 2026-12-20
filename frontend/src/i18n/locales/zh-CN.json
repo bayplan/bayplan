@@ -676,7 +676,10 @@
       "admin": "所有操作，包括删除、排空和终端",
       "editor": "部署、扩缩容、重启和应用 YAML",
       "readonly": "只读和日志"
-    }
+    },
+    "mfaBadge": "2FA",
+    "mfaReset": "重置两步验证",
+    "mfaResetConfirm": "删除 {{username}} 的两步验证并结束其会话？如果为必需，用户将在下次登录时重新设置。"
   },
   "groupMappings": {
     "navTitle": "SSO 组",
@@ -865,6 +868,12 @@
       "testUserHint": "“测试连接”会查找此用户并列出其组，无需其密码。",
       "validating": "正在检查目录…",
       "inactive": "目录登录已启用但无法工作：{{error}}"
+    },
+    "mfa": {
+      "title": "两步验证",
+      "hint": "使用密码登录的用户（本地和 LDAP）可以添加身份验证器应用的验证码。SSO 用户由其身份提供商提供。",
+      "require": "要求两步验证",
+      "requireHint": "未设置的用户将在下次登录时设置，且无法关闭。"
     }
   },
   "audit": {
@@ -1803,5 +1812,42 @@
       "Exact": "精确",
       "RegularExpression": "正则"
     }
+  },
+  "mfa": {
+    "qrAlt": "身份验证器应用的二维码",
+    "scanHint": "使用身份验证器应用（Google Authenticator、Microsoft Authenticator、1Password、Aegis 等）扫描二维码。",
+    "manualHint": "无法扫描？请在应用中输入此密钥：",
+    "code": "六位验证码",
+    "codeOrRecovery": "应用中的验证码或恢复码",
+    "codeOrRecoveryHint": "如果手机丢失，请输入一个恢复码。",
+    "recoveryWarning": "请将这些恢复码保存在安全的地方。如果无法使用身份验证器应用，每个恢复码可使用一次。它们不会再次显示。",
+    "download": "下载",
+    "enrollTitle": "设置两步验证",
+    "enrollHint": "管理员要求启用两步验证。请将 Bayplan 添加到身份验证器应用并输入显示的验证码。",
+    "verifyTitle": "两步验证",
+    "verifyHint": "请输入身份验证器应用中的验证码。",
+    "enrollSubmit": "启用并登录",
+    "verifySubmit": "验证",
+    "back": "返回",
+    "codesTitle": "恢复码",
+    "codesContinue": "继续",
+    "errorExpired": "验证已过期。请重新登录。",
+    "errorTooMany": "尝试次数过多。请等待一分钟后重试。",
+    "errorInvalid": "验证码无效。请检查手机时间后重试。",
+    "errorRequired": "管理员要求启用两步验证：无法关闭。",
+    "setupTitle": "启用两步验证",
+    "disableTitle": "关闭两步验证",
+    "regenerateTitle": "新的恢复码",
+    "codesDone": "完成",
+    "title": "两步验证",
+    "on": "已启用",
+    "off": "未启用",
+    "onHint": "登录时，在输入密码后需要提供身份验证器应用中的验证码。",
+    "offHint": "在密码之外添加身份验证器应用的验证码，这样仅凭被盗的密码无法登录。",
+    "requiredHint": "管理员要求启用两步验证。请立即设置，否则将在下次登录时要求设置。",
+    "enable": "启用",
+    "regenerate": "新的恢复码",
+    "disable": "关闭",
+    "confirmWithCode": "请使用应用中的验证码或恢复码确认。"
   }
 }
