@@ -417,6 +417,21 @@ export function ResourceDetail() {
 // Summary keys not listed as a field: they are already in the header.
 const HIDDEN_KEYS = new Set(['name', 'namespace', 'origin'])
 
+// Gateway API rows name their fields differently from the table columns: without
+// this the summary would show the raw key ("parents", "attachedRoutes").
+const GATEWAY_LABELS: Record<string, string> = {
+  parents: 'gatewayapi.columns.gateways',
+  hostnames: 'gatewayapi.columns.hostnames',
+  rules: 'gatewayapi.columns.rules',
+  listeners: 'gatewayapi.columns.listeners',
+  attachedRoutes: 'gatewayapi.columns.routes',
+  controller: 'gatewayapi.columns.controller',
+  description: 'gatewayapi.columns.description',
+  addresses: 'resources.columns.address',
+  accepted: 'gatewayapi.accepted',
+  programmed: 'gatewayapi.programmed',
+}
+
 function SummaryTab({ kind, row, clusterId }: { kind: string; row: Row; clusterId: number }) {
   const { t, i18n } = useTranslation()
   const items: DescriptionItem[] = Object.entries(row)
@@ -437,7 +452,7 @@ function SummaryTab({ kind, row, clusterId }: { kind: string; row: Row; clusterI
       return {
       // The column label if the table has one; otherwise the key as is:
       // better a field with a technical name than a field that is not shown.
-      label: t(`cluster.columns.${k}`, { defaultValue: t(`resources.columns.${k}`, { defaultValue: k }) }),
+      label: t(`cluster.columns.${k}`, { defaultValue: t(`resources.columns.${k}`, { defaultValue: GATEWAY_LABELS[k] ? t(GATEWAY_LABELS[k]) : k }) }),
       value: formatValue(k, v, t, i18n.resolvedLanguage),
       mono: typeof v === 'string' && (k.endsWith('IP') || k === 'node' || k === 'version' || k === 'image'),
       }
@@ -458,9 +473,18 @@ function formatValue(key: string, value: unknown, t: TFunction, locale: string |
     )
   }
   if (typeof value === 'boolean') return value ? t('detail.yes') : t('detail.no')
-  if (Array.isArray(value)) return value.length === 0 ? '—' : value.map(String).join(', ')
+  if (Array.isArray(value)) return value.length === 0 ? '—' : value.map(formatItem).join(', ')
   if (typeof value === 'object') return <code className="font-mono text-xs">{JSON.stringify(value)}</code>
   return String(value)
+}
+
+/** One element of a list field. A route's parents are objects: the Gateway, plus the reason when it refused the route. */
+function formatItem(item: unknown): string {
+  if (typeof item !== 'object' || item === null) return String(item)
+  const p = item as { parent?: unknown; accepted?: unknown; resolvedRefs?: unknown; reason?: unknown }
+  if (typeof p.parent !== 'string') return JSON.stringify(item)
+  const failed = p.accepted === 'False' || p.resolvedRefs === 'False'
+  return failed && typeof p.reason === 'string' && p.reason ? `${p.parent} (${p.reason})` : p.parent
 }
 
 function EventsTab({ clusterId, namespace, name }: { clusterId: number; namespace: string; name: string }) {

@@ -1,4 +1,9 @@
 {{- $fullname := include "bayplan.fullname" . -}}
+{{- /* The settings cache, the rate limiters, two-step challenges and agent tunnels live in the
+     process: a second replica would answer with a different state. */ -}}
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- fail "replicaCount must be 1: Bayplan runs a single instance per database" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
