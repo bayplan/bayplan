@@ -6,29 +6,27 @@ All published versions are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
 ### Upgrading
 
-- Usernames are now compared ignoring case: a new local user, or a first directory/SSO sign-in,
-  whose name differs from an existing user's only in case is refused. Existing pairs keep
-  working, and the server logs them at startup so one can be renamed or removed.
-- Changing the LDAP unique ID attribute re-keys the directory users already signed in, which needs
-  the directory to be reachable when the setting is saved.
-- Migration `0043` adds profile photos (`user_avatars`), `0044` records when an OIDC or LDAP
-  user's identity was last confirmed, `0045` keeps second-factor secrets out of the database
-  audit trail, and `0046` records spent two-step challenges so a restart does not make them
-  usable again, `0047` indexes usernames ignoring case, and `0048` adds second-factor
-  changes made with direct SQL to the database audit trail.
-- API tokens of LDAP users follow the directory (checked every 15 minutes: a removed or disabled
-  account stops them and group roles are re-synced). API tokens of OIDC users need an interactive
-  sign-in within the last 30 days.
-- Migrations `0040`, `0041` and `0042` run on start (`0042`: passkey credentials). Passkeys
-  need **Settings → General → Public URL** set, over HTTPS.
-- Migrations `0040` and `0041` details: users gain the `ldap` source and group mappings a
-  `provider` column (existing mappings become `oidc`); users gain the TOTP columns and a
-  `totp_recovery_codes` table.
+- Nine database migrations run on start, `0040` to `0048`: LDAP users and a source on group
+  mappings (existing mappings become `oidc`), two-step verification (TOTP, recovery codes,
+  passkeys and spent challenges), profile photos, the date an OIDC or LDAP identity was last
+  confirmed, a case-insensitive index on usernames, and second-factor changes in the database
+  audit trail without their secrets.
 - Clusters with the Gateway API: reapply `deploy/rbac/serviceaccount.yaml` in direct clusters, and
   the agent manifest once in agent clusters (an older agent rejects the new rules before updating
   itself). Without it the Gateway API tabs answer 503 with the reason; nothing else changes.
+- Passkeys need **Settings → General → Public URL** set, over HTTPS.
+- Usernames are now compared ignoring case: a new local user, or a first directory/SSO sign-in,
+  whose name differs from an existing user's only in case is refused. Existing pairs keep
+  working, and the server logs them at startup so one can be renamed or removed.
+- API tokens of LDAP users follow the directory (checked every 15 minutes: a removed or disabled
+  account stops them and group roles are re-synced). API tokens of OIDC users need an interactive
+  sign-in within the last 30 days.
+- Changing the LDAP unique ID attribute re-keys the directory users already signed in, which needs
+  the directory to be reachable when the setting is saved.
 
 ### Added
 
@@ -71,12 +69,12 @@ All published versions are listed here. The format follows
 - LDAP users can be deleted from Users and access, which resolves a `username_conflict` after the
   directory entry is re-created. A disabled LDAP user is kept (deleting them would let their next
   sign-in create them again).
-
-  directory entry is re-created.
 - The YAML editor (viewing or editing a resource, and creating a new one) opens as a wide
   centered window (85% of the height, growing with the screen) instead of a side panel and keeps
   the fullscreen toggle. A new resource starts from a template for the tab's kind (Deployment,
   Service, HTTPRoute, Gateway…), with a selector to switch templates.
+- Chart: a `replicaCount` above 1 is refused at install time instead of only being documented;
+  Bayplan runs a single instance per database.
 - Dependencies: Alpine 3.25.1 in the server and agent images, AWS SDK, go-git 5.19.5,
   `golang.org/x/crypto` 0.62.0 and the frontend packages (Vite 8.4.4, radix-ui 1.9, lucide,
   TanStack Query, React Router, i18next).
