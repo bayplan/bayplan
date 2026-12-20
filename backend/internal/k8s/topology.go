@@ -9,6 +9,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 )
 
@@ -30,10 +31,13 @@ const (
 // observed traffic: that needs a CNI/mesh that sees packets and would be a
 // different, clearly labeled kind.
 const (
-	EdgeRoutes  = "routes"  // Ingress -> Service
-	EdgeSelects = "selects" // Service -> workload or bare pod
-	EdgeOwns    = "owns"    // workload -> pod
-	EdgeMounts  = "mounts"  // pod -> PVC
+	EdgeRoutes = "routes" // Ingress or HTTPRoute/GRPCRoute -> Service
+	// EdgeAttaches: Gateway -> HTTPRoute/GRPCRoute, drawn in the direction the
+	// traffic flows although it is the route that names its Gateway.
+	EdgeAttaches = "attaches"
+	EdgeSelects  = "selects" // Service -> workload or bare pod
+	EdgeOwns     = "owns"    // workload -> pod
+	EdgeMounts   = "mounts"  // pod -> PVC
 )
 
 type TopologyNode struct {
@@ -84,6 +88,15 @@ type TopologyInput struct {
 	Services     []*corev1.Service
 	Ingresses    []*networkingv1.Ingress
 	PVCs         []*corev1.PersistentVolumeClaim
+	// Gateway API (unstructured: see gatewayapi.go). ReferenceGrants are
+	// not nodes: they only decide whether a cross-namespace backend is allowed.
+	Gateways        []*unstructured.Unstructured
+	HTTPRoutes      []*unstructured.Unstructured
+	GRPCRoutes      []*unstructured.Unstructured
+	ReferenceGrants []*unstructured.Unstructured
+	// ReferenceGrantsKnown: the grants were read. Without them a
+	// cross-namespace backend cannot be judged and is not flagged.
+	ReferenceGrantsKnown bool
 }
 
 func topoID(kind, namespace, name string) string {
@@ -308,6 +321,13 @@ func BuildTopology(in TopologyInput, now time.Time) Topology {
 		}
 	}
 
+	addGatewayAPI(in, serviceIDs, addNode, addEdge, func(id string) *TopologyNode {
+		if i, ok := nodes[id]; ok {
+			return &out.Nodes[i]
+		}
+		return nil
+	})
+
 	out.Total = len(out.Nodes)
 	if out.Total > maxTopologyNodes {
 		return Topology{Nodes: []TopologyNode{}, Edges: []TopologyEdge{}, Total: out.Total, TooLarge: true}
@@ -485,6 +505,8 @@ func (m *Manager) ClusterTopology(id int64, namespaces []string, now time.Time) 
 			return Topology{}, fmt.Errorf("k8s: failed to list persistentvolumeclaims for the topology: %w", err)
 		}
 	}
+
+	m.gatewayTopologyInput(conn, namespaces, &in, unavailable)
 
 	out := BuildTopology(in, now)
 	if len(unavailable) > 0 {

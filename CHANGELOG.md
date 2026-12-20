@@ -26,6 +26,9 @@ All published versions are listed here. The format follows
 - Migrations `0040` and `0041` details: users gain the `ldap` source and group mappings a
   `provider` column (existing mappings become `oidc`); users gain the TOTP columns and a
   `totp_recovery_codes` table.
+- Clusters with the Gateway API: reapply `deploy/rbac/serviceaccount.yaml` in direct clusters, and
+  the agent manifest once in agent clusters (an older agent rejects the new rules before updating
+  itself). Without it the Gateway API tabs answer 503 with the reason; nothing else changes.
 
 ### Added
 
@@ -39,7 +42,16 @@ All published versions are listed here. The format follows
 - Passkeys (WebAuthn) as the preferred second factor: after the password, a fingerprint, face,
   Windows Hello or security key instead of a code. Several per user, managed from the profile;
   phishing-resistant. When two-step verification is required, users choose a passkey or the app.
-
+- Gateway API (standard channel, v1): GatewayClasses, Gateways, HTTPRoutes and GRPCRoutes tabs on
+  clusters that serve the CRDs, with YAML, tags, delete and backups like any other kind. The
+  topology draws Gateway → route → Service, and "needs attention" (and therefore notifications)
+  reports a Gateway that is not accepted or programmed, a route its Gateway refused and one whose
+  backends do not resolve (a missing Service, another namespace without ReferenceGrant). The MCP
+  tools and "Explain" cover them too. Editors may write routes; Gateways and GatewayClasses are
+  for admins.
+- HTTPRoute form: create and edit routes without YAML (Gateway and listener, hostnames, matches by
+  path, method, header and query parameter, Service backends with weights for a canary), with a
+  dry-run "Check". Filters, timeouts and anything else the form does not show are kept.
 - Profile photos: upload one from My account → Profile (cropped and re-encoded by the server),
   or get it from the LDAP directory (`thumbnailPhoto`/`jpegPhoto`) or the OIDC `picture` claim.
   Shown in the user menu, My account and Users and access; admins can take down an uploaded one.
@@ -54,12 +66,27 @@ All published versions are listed here. The format follows
   have it on and links to your own setup.
 - Users and group mappings are now two tabs of **Users and access**; the separate "SSO groups"
   menu entry is gone.
-
 - Group mappings have a source (OIDC or LDAP): a group name from one source no longer grants
   roles to the other.
 - LDAP users can be deleted from Users and access, which resolves a `username_conflict` after the
   directory entry is re-created. A disabled LDAP user is kept (deleting them would let their next
   sign-in create them again).
+
+  directory entry is re-created.
+- The YAML editor (viewing or editing a resource, and creating a new one) opens as a wide
+  centered window (85% of the height, growing with the screen) instead of a side panel and keeps
+  the fullscreen toggle. A new resource starts from a template for the tab's kind (Deployment,
+  Service, HTTPRoute, Gateway…), with a selector to switch templates.
+- Dependencies: Alpine 3.25.1 in the server and agent images, AWS SDK, go-git 5.19.5,
+  `golang.org/x/crypto` 0.62.0 and the frontend packages (Vite 8.4.4, radix-ui 1.9, lucide,
+  TanStack Query, React Router, i18next).
+
+### Security
+
+- The Go `net/http`/`mime`/IDNA fixes of December (CVE-2026-97044, -97047, -97048, -97049, -97050,
+  -97053) are in Bayplan's own binaries (Go 1.27.5, `x/net` 0.65). The bundled kubectl v1.37.4 and
+  Trivy v0.77.0 are upstream builds not yet rebuilt with them: they are accepted until 2027-01-31
+  in `.trivyignore.yaml` and will be bumped as soon as kubectl v1.37.5 and a new Trivy release ship.
 
 ## [0.3.0] - 2026-12-11
 

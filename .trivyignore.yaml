@@ -2,4 +2,38 @@
 # security-scan workflow). Every entry carries WHY, the binary it applies to
 # (paths) and an expiry date: when it expires the scan fails again, so an
 # exception cannot be forgotten.
-vulnerabilities: []
+vulnerabilities:
+  # Go net/http, mime and IDNA fixes of 2026-12 (Go 1.26.12 / 1.27.5, x/net
+  # 0.64.0). Bayplan's own binaries already build with Go 1.27.5 and x/net
+  # 0.65.0; these two are upstream binaries with no rebuilt release yet:
+  # - kubectl v1.37.4 (latest 1.37 patch, Go 1.26.11 / x/net 0.62.0). It only
+  #   runs the web shell's commands against the local proxy (internal/kubectl).
+  #   v1.38.0 still carries x/net 0.63.0 and changes the supported skew.
+  # - Trivy v0.77.0 (latest release, Go 1.27.4 / x/net 0.62.0). It only talks
+  #   to the vulnerability DB mirror and the image registries being scanned.
+  # Remove when kubectl v1.37.5 and a Trivy release with the fixes are out, and
+  # bump KUBECTL_VERSION / TRIVY_VERSION in deploy/Containerfile.
+  - id: CVE-2026-97044
+    paths: [usr/local/bin/kubectl, usr/local/bin/trivy]
+    statement: Upstream binary not rebuilt with Go 1.27.5 / x/net 0.64 yet; latest release pinned.
+    expired_at: 2027-01-31
+  - id: CVE-2026-97047
+    paths: [usr/local/bin/kubectl, usr/local/bin/trivy]
+    statement: Upstream binary not rebuilt with Go 1.27.5 / x/net 0.64 yet; latest release pinned.
+    expired_at: 2027-01-31
+  - id: CVE-2026-97048
+    paths: [usr/local/bin/kubectl, usr/local/bin/trivy]
+    statement: Upstream binary not rebuilt with Go 1.27.5 / x/net 0.64 yet; latest release pinned.
+    expired_at: 2027-01-31
+  - id: CVE-2026-97049
+    paths: [usr/local/bin/kubectl, usr/local/bin/trivy]
+    statement: Upstream binary not rebuilt with Go 1.27.5 / x/net 0.64 yet; latest release pinned.
+    expired_at: 2027-01-31
+  - id: CVE-2026-97050
+    paths: [usr/local/bin/trivy]
+    statement: Upstream binary not rebuilt with Go 1.27.5 / x/net 0.64 yet; latest release pinned.
+    expired_at: 2027-01-31
+  - id: CVE-2026-97053
+    paths: [usr/local/bin/kubectl, usr/local/bin/trivy]
+    statement: Upstream binary not rebuilt with Go 1.27.5 / x/net 0.64 yet; latest release pinned.
+    expired_at: 2027-01-31
