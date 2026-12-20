@@ -2,8 +2,8 @@ apiVersion: v2
 name: bayplan
 description: Lightweight, self-hosted multi-cluster Kubernetes management. One binary (Go + React) plus Postgres.
 type: application
-version: 0.3.0
-appVersion: "0.3.0"
+version: 0.4.0
+appVersion: "0.4.0"
 keywords: [kubernetes, multi-cluster, dashboard, helm, gitops]
 home: https://github.com/bayplan/bayplan
 sources:
@@ -22,34 +22,34 @@ annotations:
   artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
     - name: bayplan
-      image: ghcr.io/bayplan/bayplan:0.3.0
+      image: ghcr.io/bayplan/bayplan:0.4.0
     - name: bayplan-agent
-      image: ghcr.io/bayplan/bayplan-agent:0.3.0
+      image: ghcr.io/bayplan/bayplan-agent:0.4.0
     - name: postgres
       image: docker.io/library/postgres:18.7-alpine3.25
   artifacthub.io/changes: |
     - kind: added
-      description: "Tags (key or key=value) on clusters and Kubernetes objects, stored in Bayplan: filters in every list, a global tag search (also # in Ctrl+K), pods inherit their workload's tags; API and read-only MCP tools."
+      description: "Gateway API (standard channel, v1): GatewayClasses, Gateways, HTTPRoutes and GRPCRoutes tabs, Gateway → route → Service in the topology, and attention issues and notifications for Gateways and routes that are not accepted or do not resolve."
     - kind: added
-      description: "\"Test connection\" in every form that reaches an external service: clusters, Helm repos, image registries, GitOps sources, S3 backup targets, notification channels, SMTP, OIDC and the AI provider."
+      description: "HTTPRoute form: create and edit routes without YAML (Gateway and listener, hostnames, matches, weighted Service backends for a canary) with a dry-run check."
     - kind: added
-      description: "Chart: extraEnv for server environment variables (air-gapped Trivy databases, an egress proxy)."
+      description: "LDAP directory login (Active Directory, OpenLDAP, FreeIPA) with roles from directory groups, presets and \"Test connection\"."
+    - kind: added
+      description: "Two-step verification for local and LDAP users: passkeys (WebAuthn) and authenticator app (TOTP) with recovery codes; optional per user or required for everyone."
+    - kind: added
+      description: "Profile photos: uploaded and cropped from My account, or taken from the LDAP directory or the OIDC picture claim."
     - kind: changed
-      description: "User menu with account, administration, help and the server version; add and edit forms open as centered windows from a \"+ Add\" button, and \"Add cluster\" opens in place on the dashboard."
+      description: "My account (Profile, Preferences, Security, API tokens), grouped Settings, and Users and access with users and group mappings as tabs."
     - kind: changed
-      description: "Alpine 3.25 in every image, kubectl 1.37.4, Go 1.27.5, Helm SDK 3.22.2, Kubernetes client 0.37.4 and updated frontend libraries."
-    - kind: fixed
-      description: "Key rotation and restores: settings saved after a re-encryption, all-in-one restores with rotated keys and backups of a TLS database work; configuration backups keep the target each run went to."
-    - kind: fixed
-      description: "Chart: the Let's Encrypt issuer without ingress.className is accepted by cert-manager."
-    - kind: fixed
-      description: "Log streams survive multi-byte characters and stay bounded; rollouts respect the attention grace periods; audit rows are kept when the tab closes."
+      description: "The YAML editor opens as a wide centered window and a new resource starts from a template for the kind."
+    - kind: changed
+      description: "Usernames are compared ignoring case; API tokens of LDAP users follow the directory and those of OIDC users need a sign-in within 30 days."
+    - kind: changed
+      description: "Chart: a replicaCount above 1 is refused; Bayplan runs a single instance per database."
+    - kind: changed
+      description: "Alpine 3.25.1 in the server and agent images; Go and frontend dependency updates."
     - kind: security
-      description: "Helm releases and Flux credentials can no longer be written into the panel's or the agent's protected namespace."
-    - kind: security
-      description: "Cloud metadata addresses are refused on every outbound request, Helm chart downloads and behind an egress proxy included; a stored secret is never reused against a new destination on test or save."
-    - kind: security
-      description: "Go 1.27.5 and golang.org/x/net 0.64.0 (GO-2026-7052, GO-2026-7051); Trivy 0.77.0 in the image."
+      description: "Go net/http, mime and IDNA fixes of December (CVE-2026-97044, -97047, -97048, -97049, -97050, -97053): Go 1.27.5 and golang.org/x/net 0.65 in the server and the agent."
   artifacthub.io/links: |
     - name: Website
       url: https://bayplan.io
